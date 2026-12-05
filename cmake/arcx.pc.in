@@ -1,0 +1,11 @@
+prefix=${pcfiledir}/@ARCX_PC_REL_PREFIX@
+exec_prefix=${prefix}
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: arcx
+Description: ARCX Universal Archive Engine (P1-01A Build Skeleton - UNFROZEN API)
+Version: @ARCX_VERSION_FULL@
+Libs: @ARCX_PC_LIBS@
+Libs.private: @ARCX_PC_LIBS_PRIVATE@
+Cflags: -I${includedir} @ARCX_PC_CFLAGS@

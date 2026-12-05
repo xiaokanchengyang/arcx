@@ -1,0 +1,6 @@
+=== P1-01A Scope & Dependency Boundary Audit ===
+Checking include/arcx/ for forbidden libarchive/platform headers:
+include/arcx/ clean (0 violations).
+Checking src/ for forbidden business APIs:
+src/ clean (0 violations).
+BOUNDARY_AUDIT=PASS

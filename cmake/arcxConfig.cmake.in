@@ -1,0 +1,33 @@
+@PACKAGE_INIT@
+
+# NOTE: 0.1.0-dev build infrastructure package only; public C API is UNFROZEN.
+
+include("${CMAKE_CURRENT_LIST_DIR}/arcxTargets.cmake")
+
+if(NOT TARGET arcx::libarcx)
+    set(_arcx_prefer_static FALSE)
+    if(DEFINED ARCX_USE_STATIC_LIBS AND ARCX_USE_STATIC_LIBS)
+        set(_arcx_prefer_static TRUE)
+    elseif(NOT TARGET arcx::libarcx_shared AND TARGET arcx::libarcx_static)
+        set(_arcx_prefer_static TRUE)
+    elseif("@ARCX_DEFAULT_LIB_TYPE@" STREQUAL "STATIC" AND TARGET arcx::libarcx_static AND NOT DEFINED ARCX_USE_STATIC_LIBS)
+        set(_arcx_prefer_static TRUE)
+    endif()
+
+    if(_arcx_prefer_static AND TARGET arcx::libarcx_static)
+        add_library(arcx::libarcx INTERFACE IMPORTED)
+        set_target_properties(arcx::libarcx PROPERTIES
+            INTERFACE_LINK_LIBRARIES "arcx::libarcx_static"
+        )
+    elseif(TARGET arcx::libarcx_shared)
+        add_library(arcx::libarcx INTERFACE IMPORTED)
+        set_target_properties(arcx::libarcx PROPERTIES
+            INTERFACE_LINK_LIBRARIES "arcx::libarcx_shared"
+        )
+    else()
+        set(arcx_FOUND FALSE)
+        set(arcx_NOT_FOUND_MESSAGE "Neither arcx::libarcx_shared nor arcx::libarcx_static is available in this installation.")
+    endif()
+endif()
+
+check_required_components(arcx)

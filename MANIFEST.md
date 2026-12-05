@@ -1,13 +1,16 @@
-# 文件清单（v1.0.5）
+# 文件清单（phase1-p1-01a-build-system）
 
-本交付包为 **ARCX Design Pack v1.0.5**（基线 `phase0-v1.0.5`：含外部审查修订、文档一致性整改、`PHASE0_OPEN_ISSUES.md`、`PHASE1_IMPLEMENTATION_PLAN.md`、`PRE_P1_01_REVIEW.md`、`P0-12` 双门禁/三态退出码、全量 Linux 回归日志与 `v1.0.5` Windows 实机复跑日志；macOS APFS 与 `.dylib` 为 `DEFERRED`；不含构建缓存、正式 C API 冻结与 0.1 业务代码）。
-除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），交付包共包含以下 **341 个**受控文件：
+本仓库快照处于 **`phase1-p1-01a-build-system`** 分支（基于 `phase0-v1.0.5` `39733fd`）：已完成 `P1-01A` Core Build Infrastructure 工程、目标体系、`0.1.0-dev` UNFROZEN 版本占位、最小 `--version` CLI 骨架、安装与消费者工程、最小 GitHub Actions 工作流与 Linux 全量验证日志（Windows `CMake + Ninja` 与 GitHub 云端流水线标 `NOT_TESTED` 待实跑；严禁写入 `P1-02` 及业务代码）。
+除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），受控文件共 **364 个**：
 
 - `.agents/skills/arcx-development/SKILL.md`
+- `.github/workflows/ci.yml`
 - `.gitignore`
 - `AGENTS.md`
 - `CHANGELOG.md`
+- `CMakeLists.txt`
 - `CONTRIBUTING.md`
+- `P1_01A_COMPLETION_REPORT.md`
 - `PHASE0_BATCH2_REPORT.md`
 - `PHASE0_BATCH3_REPORT.md`
 - `PHASE0_CLOSURE_REPORT.md`
@@ -22,6 +25,11 @@
 - `REVIEW_RESOLUTION.md`
 - `SECURITY.md`
 - `VERSION`
+- `cmake/ArcxCompilerWarnings.cmake`
+- `cmake/ArcxDependencies.cmake`
+- `cmake/ArcxSanitizers.cmake`
+- `cmake/arcx.pc.in`
+- `cmake/arcxConfig.cmake.in`
 - `docs/00-overview/PRODUCT_VISION.md`
 - `docs/00-overview/PROJECT_BACKGROUND.md`
 - `docs/00-overview/REQUIREMENTS.md`
@@ -66,6 +74,16 @@
 - `docs/decisions/ADR-0008-secure-extraction-commit.md`
 - `docs/decisions/ADR-0009-unicode-and-path-model.md`
 - `docs/decisions/ADR-0010-deterministic-policy-engine.md`
+- `include/arcx/export.h`
+- `include/arcx/version.h`
+- `scripts/verify_p1_01a_linux.sh`
+- `scripts/verify_p1_01a_windows.ps1`
+- `src/cli/main.c`
+- `src/libarcx/core/version.c`
+- `src/libarcx/libarcx.map`
+- `tests/consumer_smoke/CMakeLists.txt`
+- `tests/consumer_smoke/consumer_c11.c`
+- `tests/consumer_smoke/consumer_cpp17.cpp`
 - `tests/phase0/p0_01_environment/CMakeLists.txt`
 - `tests/phase0/p0_01_environment/README.md`
 - `tests/phase0/p0_01_environment/build_and_run.sh`
@@ -344,3 +362,8 @@
 - `tests/phase0/reports/p0_external_source_audit.md`
 - `tests/phase0/reports/p0_first_batch_review.md`
 - `tests/phase0/run_windows_checks.ps1`
+- `tests/phase1/p1_01a_reports/p1_01a_boundary_audit.log`
+- `tests/phase1/p1_01a_reports/p1_01a_linux_asan_mechanism.log`
+- `tests/phase1/p1_01a_reports/p1_01a_linux_clang.log`
+- `tests/phase1/p1_01a_reports/p1_01a_linux_gcc.log`
+- `tests/unit/test_version_build.c`

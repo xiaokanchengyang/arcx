@@ -1,0 +1,161 @@
+name: ARCX P1-01A Build Infrastructure CI
+
+on:
+  push:
+    branches:
+      - "phase1-*"
+      - "main"
+  pull_request:
+    branches:
+      - "phase1-*"
+      - "main"
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.cc }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cc: gcc
+            cxx: g++
+          - cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja and Clang (when selected)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config
+          if [ "${{ matrix.cc }}" = "clang" ]; then
+            sudo apt-get install -y clang binutils
+          fi
+
+      - name: Configure, Build & CTest (Shared + Static + CLI)
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DARCX_BUILD_SHARED=ON \
+            -DARCX_BUILD_STATIC=ON \
+            -DARCX_BUILD_CLI=ON \
+            -DARCX_BUILD_TESTS=ON \
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Verify ELF Dynamic Export Whitelist (nm -D)
+        run: |
+          nm -D --defined-only build/libarcx.so
+          SYM_COUNT=$(nm -D --defined-only build/libarcx.so | grep -cE ' T arcx_')
+          test "$SYM_COUNT" -eq 4
+          if nm -D --defined-only build/libarcx.so | grep -q 'arcx_internal_build_marker'; then
+            echo "ERROR: hidden internal symbol leaked into ELF dynamic export table"
+            exit 1
+          fi
+
+      - name: Install & Test Standalone Consumer (find_package + pkg-config)
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake --install build --prefix "$PWD/install_prefix"
+          cmake -S tests/consumer_smoke -B build_smoke_shared -G Ninja \
+            -DCMAKE_PREFIX_PATH="$PWD/install_prefix"
+          cmake --build build_smoke_shared
+          ./build_smoke_shared/smoke_c11_default
+          ./build_smoke_shared/smoke_cpp17_default
+          ./build_smoke_shared/smoke_c11_shared
+          ./build_smoke_shared/smoke_c11_static
+
+          cmake -S tests/consumer_smoke -B build_smoke_static -G Ninja \
+            -DCMAKE_PREFIX_PATH="$PWD/install_prefix" \
+            -DARCX_USE_STATIC_LIBS=ON
+          cmake --build build_smoke_static
+          ./build_smoke_static/smoke_c11_default
+          ./build_smoke_static/smoke_cpp17_default
+
+          PC_DIR="$(dirname "$(find "$PWD/install_prefix" -name arcx.pc | head -n 1)")"
+          PKG_CONFIG_PATH="$PC_DIR" pkg-config --cflags --libs arcx
+
+  windows:
+    name: Windows (${{ matrix.compiler }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: msvc
+            cc: cl
+            cxx: cl
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC / VS Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure, Build & CTest (Ninja + DLL + Static)
+        shell: pwsh
+        run: |
+          $env:CC = "${{ matrix.cc }}"
+          $env:CXX = "${{ matrix.cxx }}"
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DARCX_BUILD_SHARED=ON `
+            -DARCX_BUILD_STATIC=ON `
+            -DARCX_BUILD_CLI=ON `
+            -DARCX_BUILD_TESTS=ON `
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path build/arcx.dll)) { throw "Missing build/arcx.dll" }
+          if (-not (Test-Path build/arcx_static.lib)) { throw "Missing build/arcx_static.lib" }
+          ctest --test-dir build --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify PE Export Table
+        shell: pwsh
+        run: |
+          if (Get-Command llvm-readobj -ErrorAction SilentlyContinue) {
+            llvm-readobj --coff-exports build/arcx.dll | Tee-Object -Variable exports
+          } else {
+            dumpbin /EXPORTS build/arcx.dll | Tee-Object -Variable exports
+          }
+          if ($exports -match "arcx_internal_build_marker") {
+            throw "Internal symbol leaked into PE export table"
+          }
+
+      - name: Install & Test Standalone Consumer (find_package)
+        shell: pwsh
+        run: |
+          $env:CC = "${{ matrix.cc }}"
+          $env:CXX = "${{ matrix.cxx }}"
+          $prefix = Join-Path $PWD "install_prefix"
+          cmake --install build --prefix $prefix
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake -S tests/consumer_smoke -B build_smoke -G Ninja -DCMAKE_PREFIX_PATH="$prefix"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build_smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build_smoke\smoke_c11_default.exe
+          .\build_smoke\smoke_cpp17_default.exe
+          .\build_smoke\smoke_c11_static.exe
+          .\build_smoke\smoke_cpp17_static.exe
+
+          cmake -S tests/consumer_smoke -B build_smoke_static -G Ninja -DCMAKE_PREFIX_PATH="$prefix" -DARCX_USE_STATIC_LIBS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build_smoke_static
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build_smoke_static\smoke_c11_default.exe
+          .\build_smoke_static\smoke_cpp17_default.exe

@@ -1,0 +1,250 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(arcx VERSION 0.1.0 LANGUAGES C)
+
+# Enforce strict C11 with compiler extensions disabled
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+# Never auto-export all symbols via implicit .def scanning on Windows
+set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS OFF)
+
+set(ARCX_VERSION_FULL "0.1.0-dev")
+set(ARCX_API_FROZEN 0)
+
+option(ARCX_BUILD_SHARED "Build shared library target (arcx::libarcx_shared)" ON)
+option(ARCX_BUILD_STATIC "Build static library target (arcx::libarcx_static)" ON)
+option(ARCX_BUILD_CLI    "Build minimal CLI skeleton (arcx::cli)" ON)
+option(ARCX_BUILD_TESTS  "Build P1-01A build/version smoke tests" ON)
+option(ARCX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors (-Werror / /WX)" ON)
+
+if(NOT ARCX_BUILD_SHARED AND NOT ARCX_BUILD_STATIC)
+    message(FATAL_ERROR "At least one of ARCX_BUILD_SHARED or ARCX_BUILD_STATIC must be ON.")
+endif()
+
+if(ARCX_BUILD_SHARED)
+    set(_arcx_default_init "SHARED")
+else()
+    set(_arcx_default_init "STATIC")
+endif()
+
+set(ARCX_DEFAULT_LIB_TYPE "${_arcx_default_init}" CACHE STRING "Default library flavor aliased by arcx::libarcx: SHARED or STATIC")
+set_property(CACHE ARCX_DEFAULT_LIB_TYPE PROPERTY STRINGS SHARED STATIC)
+
+if(ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED" AND NOT ARCX_BUILD_SHARED)
+    set(ARCX_DEFAULT_LIB_TYPE "STATIC" CACHE STRING "Default library flavor aliased by arcx::libarcx: SHARED or STATIC" FORCE)
+elseif(ARCX_DEFAULT_LIB_TYPE STREQUAL "STATIC" AND NOT ARCX_BUILD_STATIC)
+    set(ARCX_DEFAULT_LIB_TYPE "SHARED" CACHE STRING "Default library flavor aliased by arcx::libarcx: SHARED or STATIC" FORCE)
+elseif(NOT ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED" AND NOT ARCX_DEFAULT_LIB_TYPE STREQUAL "STATIC")
+    message(FATAL_ERROR "Unsupported ARCX_DEFAULT_LIB_TYPE='${ARCX_DEFAULT_LIB_TYPE}'. Expected SHARED or STATIC.")
+endif()
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+include(ArcxCompilerWarnings)
+include(ArcxSanitizers)
+include(ArcxDependencies)
+
+arcx_configure_dependencies()
+
+set(ARCX_LIB_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/version.c"
+)
+
+set(ARCX_EXPORT_TARGETS "")
+
+if(ARCX_BUILD_SHARED)
+    add_library(libarcx_shared SHARED ${ARCX_LIB_SOURCES})
+    set_target_properties(libarcx_shared PROPERTIES
+        EXPORT_NAME "libarcx_shared"
+        OUTPUT_NAME "arcx"
+        VERSION "${PROJECT_VERSION}"
+        SOVERSION "0.1"
+        C_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+        WINDOWS_EXPORT_ALL_SYMBOLS OFF
+        POSITION_INDEPENDENT_CODE ON
+    )
+    target_include_directories(libarcx_shared PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    )
+    # ARCX_BUILDING_DLL must stay strictly PRIVATE to shared library compilation
+    target_compile_definitions(libarcx_shared PRIVATE ARCX_BUILDING_DLL)
+    arcx_apply_warnings(libarcx_shared)
+    arcx_apply_sanitizers(libarcx_shared)
+
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(_arcx_map_file "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/libarcx.map")
+        target_link_options(libarcx_shared PRIVATE
+            "-Wl,--version-script=${_arcx_map_file}"
+            "-Wl,--exclude-libs,ALL"
+        )
+        set_target_properties(libarcx_shared PROPERTIES LINK_DEPENDS "${_arcx_map_file}")
+    endif()
+
+    add_library(arcx::libarcx_shared ALIAS libarcx_shared)
+    list(APPEND ARCX_EXPORT_TARGETS libarcx_shared)
+endif()
+
+if(ARCX_BUILD_STATIC)
+    add_library(libarcx_static STATIC ${ARCX_LIB_SOURCES})
+    if(WIN32)
+        set(_arcx_static_output_name "arcx_static")
+    else()
+        set(_arcx_static_output_name "arcx")
+    endif()
+    set_target_properties(libarcx_static PROPERTIES
+        EXPORT_NAME "libarcx_static"
+        OUTPUT_NAME "${_arcx_static_output_name}"
+        C_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+    )
+    target_include_directories(libarcx_static PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    )
+    # ARCX_STATIC MUST propagate PUBLIC so consumers skip __declspec(dllimport)
+    target_compile_definitions(libarcx_static PUBLIC ARCX_STATIC)
+    arcx_apply_warnings(libarcx_static)
+    arcx_apply_sanitizers(libarcx_static)
+
+    add_library(arcx::libarcx_static ALIAS libarcx_static)
+    list(APPEND ARCX_EXPORT_TARGETS libarcx_static)
+endif()
+
+# In-tree alias ONLY; installed consumers get synthetic arcx::libarcx from arcxConfig.cmake
+if(ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED")
+    add_library(arcx::libarcx ALIAS libarcx_shared)
+else()
+    add_library(arcx::libarcx ALIAS libarcx_static)
+endif()
+
+if(ARCX_BUILD_CLI)
+    add_executable(arcx_cli
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/main.c"
+    )
+    set_target_properties(arcx_cli PROPERTIES
+        OUTPUT_NAME "arcx"
+    )
+    target_link_libraries(arcx_cli PRIVATE arcx::libarcx)
+    arcx_apply_warnings(arcx_cli)
+    arcx_apply_sanitizers(arcx_cli)
+    add_executable(arcx::cli ALIAS arcx_cli)
+endif()
+
+if(ARCX_BUILD_TESTS)
+    include(CTest)
+    enable_testing()
+
+    if(ARCX_BUILD_SHARED)
+        add_executable(test_version_shared "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_version_build.c")
+        target_link_libraries(test_version_shared PRIVATE arcx::libarcx_shared)
+        target_compile_definitions(test_version_shared PRIVATE ARCX_TEST_LINK_MODE="shared")
+        arcx_apply_warnings(test_version_shared)
+        arcx_apply_sanitizers(test_version_shared)
+        add_test(NAME P1_01A_VersionBuildShared COMMAND test_version_shared)
+        if(WIN32)
+            add_custom_command(TARGET test_version_shared POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "$<TARGET_FILE:libarcx_shared>"
+                    "$<TARGET_FILE_DIR:test_version_shared>"
+            )
+        endif()
+    endif()
+
+    if(ARCX_BUILD_STATIC)
+        add_executable(test_version_static "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_version_build.c")
+        target_link_libraries(test_version_static PRIVATE arcx::libarcx_static)
+        target_compile_definitions(test_version_static PRIVATE ARCX_TEST_LINK_MODE="static")
+        arcx_apply_warnings(test_version_static)
+        arcx_apply_sanitizers(test_version_static)
+        add_test(NAME P1_01A_VersionBuildStatic COMMAND test_version_static)
+    endif()
+
+    if(ARCX_BUILD_CLI)
+        add_test(NAME P1_01A_CliVersionSkeleton COMMAND arcx_cli --version)
+        if(WIN32 AND ARCX_BUILD_SHARED AND ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED")
+            add_custom_command(TARGET arcx_cli POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "$<TARGET_FILE:libarcx_shared>"
+                    "$<TARGET_FILE_DIR:arcx_cli>"
+            )
+        endif()
+    endif()
+endif()
+
+# Install rules & package config
+install(TARGETS ${ARCX_EXPORT_TARGETS}
+    EXPORT arcxTargets
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+)
+
+if(ARCX_BUILD_CLI)
+    install(TARGETS arcx_cli
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    )
+endif()
+
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/arcx"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    FILES_MATCHING PATTERN "*.h"
+)
+
+install(EXPORT arcxTargets
+    FILE "arcxTargets.cmake"
+    NAMESPACE "arcx::"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/arcx"
+)
+
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/arcxConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/arcxConfig.cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/arcx"
+)
+
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/arcxConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}"
+    COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/arcxConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/arcxConfigVersion.cmake"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/arcx"
+)
+
+if(ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED" AND ARCX_BUILD_SHARED)
+    set(ARCX_PC_LIBS "-L\${libdir} -larcx")
+    set(ARCX_PC_LIBS_PRIVATE "")
+    set(ARCX_PC_CFLAGS "")
+else()
+    if(WIN32)
+        set(ARCX_PC_LIBS "-L\${libdir} -larcx_static")
+    else()
+        set(ARCX_PC_LIBS "-L\${libdir} -larcx")
+    endif()
+    set(ARCX_PC_LIBS_PRIVATE "")
+    set(ARCX_PC_CFLAGS "-DARCX_STATIC")
+endif()
+
+file(RELATIVE_PATH ARCX_PC_REL_PREFIX
+    "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig"
+    "${CMAKE_INSTALL_PREFIX}"
+)
+
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/arcx.pc.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/arcx.pc"
+    @ONLY
+)
+
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/arcx.pc"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig"
+)

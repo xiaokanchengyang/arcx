@@ -1,0 +1,9 @@
+ARCX_0.1_UNFROZEN {
+  global:
+    arcx_get_version_info;
+    arcx_version_string;
+    arcx_version_numbers;
+    arcx_abi_is_frozen;
+  local:
+    *;
+};
