@@ -41,19 +41,21 @@
 | **`ARCX_SANITIZER=ASAN_UBSAN`**（Clang `-fsanitize=address,undefined` CTest `3/3`） | [`p1_01a_linux_asan_mechanism.log`](tests/phase1/p1_01a_reports/p1_01a_linux_asan_mechanism.log) | **`PASS`** (`ASAN_MECHANISM_CHECK=PASS`) |
 | **范围与接口红线扫描**（`include/` 零后端/平台头，`src/` 零禁止 API） | [`p1_01a_boundary_audit.log`](tests/phase1/p1_01a_reports/p1_01a_boundary_audit.log) | **`PASS`** (`BOUNDARY_AUDIT=PASS`) |
 
-### 2.2 Windows 与 GitHub Actions 执行状态（诚实标注未执行平台）
+### 2.2 Windows 实机验证（已真实执行 `CMake + Ninja`）与 GitHub Actions 状态
 
-| 平台 / 通道 | 状态 | 说明 |
-|---|---|---|
-| **Windows MSVC (`cl`) + Clang (`CMake + Ninja`)** | **`NOT_TESTED`（已备独立包待 Windows 实跑）** | 已导出独立可运行包 `/home/sora/agy/ARCX-Windows-Test-P1-01A`（含 `run_p1_01a_windows.ps1`），待您在 Windows NTFS 上运行并回传 `win_logs/` 后归档结果（严禁未测先写 `PASS`） |
-| **GitHub Actions 云端流水线（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）** | **`NOT_TESTED`（工作流文件已交付待推送触发）** | 本轮未触发 GitHub 云端 Runner，推送分支后即可执行 Linux + Windows 矩阵 |
-| **macOS** | **`DEFERRED`** | 延续 `OPEN-03` 规划 |
+- **工具环境（[p1_01a_win_summary.log](tests/phase1/p1_01a_reports/p1_01a_win_summary.log)）：** `Microsoft Windows NT 10.0.26300.0` (x64 NTFS, `C:\ARCX-Windows-Test-P1-01A`)、`MSVC cl 19.52.37029.0`、LLVM `clang/clang++ 23.1.4`、`lld-link`、`llvm-readobj`、`dumpbin`、`cmake`、`ninja`
+
+| 平台 / 通道 | 原始日志 | 状态 | 实测结论 |
+|---|---|---|---|
+| **Windows MSVC `cl 19.52.37029.0`**（`Ninja` + `/std:c11 /W4 /WX` + `arcx.dll` + `arcx_static.lib` + `CTest 3/3` + `llvm-readobj` + `install` + 独立 `find_package` C11/C++17 × 6 + `ARCX_USE_STATIC_LIBS=ON` × 2） | [`p1_01a_win_msvc.log`](tests/phase1/p1_01a_reports/p1_01a_win_msvc.log) *(PowerShell UTF-16LE 原始保留)*、[`p1_01a_win_summary.log`](tests/phase1/p1_01a_reports/p1_01a_win_summary.log) | **`PASS`** | `CONFIGURE=0`, `BUILD=0`, `CTEST=0 (3/3)`, `INSTALL=0`, `has_4_symbols=True`, `internal_leak=False`, 8/8 消费端全部 `PASS` |
+| **Windows LLVM `clang 23.1.4`**（`Ninja` + `-std=c11 -Werror` + `arcx.dll` + `arcx_static.lib` + `CTest 3/3` + `llvm-readobj` + `install` + 独立 `find_package` C11/C++17 × 6 + `ARCX_USE_STATIC_LIBS=ON` × 2） | [`p1_01a_win_clang.log`](tests/phase1/p1_01a_reports/p1_01a_win_clang.log)、[`p1_01a_win_summary.log`](tests/phase1/p1_01a_reports/p1_01a_win_summary.log) | **`PASS`** | `CONFIGURE=0`, `BUILD=0`, `CTEST=0 (3/3)`, `INSTALL=0`, `has_4_symbols=True`, `internal_leak=False`, 8/8 消费端全部 `PASS` |
+| **GitHub Actions 云端流水线（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）** | 待分支推送后于 GitHub Actions 实际触发 | **`NOT_TESTED`** | 工作流已就绪，云端 Runner 尚未触发（禁止伪造云端 `PASS`） |
+| **macOS** | — | **`DEFERRED`** | 延续 `OPEN-03` 规划 |
 
 ---
 
 ## 3. 未解决问题清单
 
-1. **`P1-01A` Windows MSVC & Clang `CMake + Ninja` 实测待回传：** 需运行独立 Windows 包 `run_p1_01a_windows.ps1` 验证 `arcx.dll`、`arcx_static.lib`、`llvm-readobj --coff-exports` 与 `find_package` 消费端。
-2. **GitHub Actions 云端运行记录待触发验证：** `.github/workflows/ci.yml` 已就绪，需推送分支后观察实际 runner 执行。
-3. **Windows 第三方依赖定位方案（阻塞 `P1-02`/`P1-03`，不阻塞 `P1-01A`）：** Windows 下 `utf8proc` 与 `libarchive` 获取方式（`vcpkg` / `CMAKE_PREFIX_PATH` / 离线源码）按计划在 `P1-02`/`P1-03` 引入依赖前落定（参见 `cmake/ArcxDependencies.cmake` 与 `PRE_P1_01_REVIEW.md` §8）。
-4. **延续 Phase 0 开放问题（见 [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)）：** `OPEN-01`（缺 `en_US.UTF-8`）、`OPEN-02`（`0.2+` ZIP 并发 TSan 门禁；`0.1` 保持单上下文严禁并发 ZIP 头部）、`OPEN-03`（macOS APFS & `.dylib` `DEFERRED`）、`OPEN-04`（命名与安全渠道）。
+1. **GitHub Actions 云端运行记录待触发验证：** `.github/workflows/ci.yml` 已就绪，需推送 `phase1-p1-01a-build-system` 分支后确认云端 Ubuntu + Windows 矩阵实际执行状态。
+2. **Windows 第三方依赖定位方案（阻塞 `P1-02`/`P1-03`，不阻塞 `P1-01A`）：** Windows 下 `utf8proc` 与 `libarchive` 获取方式（`vcpkg` / `CMAKE_PREFIX_PATH` / 离线源码）按计划在 `P1-02`/`P1-03` 引入依赖前落定（参见 `cmake/ArcxDependencies.cmake` 与 `PRE_P1_01_REVIEW.md` §8）。
+3. **延续 Phase 0 开放问题（见 [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)）：** `OPEN-01`（缺 `en_US.UTF-8`）、`OPEN-02`（`0.2+` ZIP 并发 TSan 门禁；`0.1` 保持单上下文严禁并发 ZIP 头部）、`OPEN-03`（macOS APFS & `.dylib` `DEFERRED`）、`OPEN-04`（命名与安全渠道）。
