@@ -2,7 +2,7 @@
 
 - **当前状态：**
   - **基线实现（`fc6be22`）：** 本地四工具链与 GitHub Actions Run [`47488443231`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47488443231) 均 **`PASS`**。
-  - **本轮技术审查修复（`P1-02A-R1`）：** **本地四工具链全量实测 `PASS`**（Linux `gcc 16.2.1` / `clang 23.1.5` / `SHARED`-only & `STATIC`-only / `pkg-config --static` C11 静态消费者 / `ASan+UBSan` / 零 suppression `TSan` `7/7`，以及 Windows 11 `MSVC 19.52.37029.0` / **本地 `LLVM Clang 23.1.4`** `7/7` + **30/30** 精确 PE 白名单）；**`P1-02A-R1` 云端 GitHub Actions 重跑待推送触发（`PENDING_RE_RUN`）**。
+  - **本轮技术审查修复（`P1-02A-R1`，核心代码 `f06a1b1`）：** **本地四工具链全量验证 `PASS`**（Linux `gcc 16.2.1` / `clang 23.1.5` / `SHARED`-only & `STATIC`-only / `pkg-config --static` C11 静态消费者 / `ASan+UBSan` / 零 suppression `TSan` `7/7`，以及 Windows 11 `MSVC 19.52.37029.0` / `LLVM Clang 23.1.4` `7/7` + 30/30 PE 白名单）；**`R1` 云端 GitHub Actions 矩阵待推送触发运行（`PENDING_RE_RUN`）**。
 - **开发分支：** `phase1-p1-02a-context-error-cancel`
 - **P1-01A 基线分支 / Commit：** `phase1-p1-01a-build-system` (`858f6921739b1c8e1c7b6a6b48b63ea871683706`)
 - **已通过 CI Run 的 Commit：** `fc6be22be58473f1813b22ade73bf2b73569c3ef` -> Actions Run [`47488443231`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47488443231)
@@ -32,7 +32,7 @@
   - **Windows 本地实机验证实际使用 LLVM `23.1.4`**（`D:\change\LLVM\bin\clang.exe`）；两者不得混淆。
 - **Pre-R1（`fc6be22`）CI 四平台结果：** `Linux (gcc)` **`PASS`**、`Linux (clang)` **`PASS`**、`Windows (msvc)` **`PASS`**、`Windows (clang, LLVM 22.1.8)` **`PASS`**；**`P1-02A-R1` 云端重跑：** **`PENDING_RE_RUN`**（提交并推送本轮修订后触发）。
 
-### 2.2 本地实机验证完整证据（`P1-02A-R1` Linux 与 Windows 本地四工具链全部 `PASS`）
+### 2.2 本地实机验证完整证据（`P1-02A` 与 `R1` 原始日志均完整保留，四工具链全绿 `PASS`）
 
 | 验证维度 | 工具链实际版本与条件 | 覆盖内容 | 原始日志 | 状态 |
 |---|---|---|---|---:|
@@ -42,8 +42,8 @@
 | **Linux ASan+UBSan (`R1`)** | `clang 23.1.5` (`-DARCX_SANITIZER=ASAN_UBSAN`, `detect_leaks=1:halt_on_error=1`) | 覆盖全部 7 项测试（`P1_01A_*` + `ErrorModel` + `ContextCancel` + 确定性 `CrossThreadCancel` + `ClockFault`），零泄漏、零未定义行为 | [`p1_02a_linux_asan_ubsan.log`](tests/phase1/p1_02a_reports/p1_02a_linux_asan_ubsan.log) | **`PASS`** |
 | **Linux TSan (零 suppression, `R1`)** | `clang 23.1.5` (`-DARCX_SANITIZER=TSAN`, `halt_on_error=1:second_deadlock_stack=1`, **0 suppression 文件**) | 覆盖 `0.1` 唯一并发边界（确定性 4 轮 `worker_polling_active` 条件变量握手 + 1,000 次 `arcx_context_request_cancel()` 并发轮询，`7/7` 全过；**不**含 `0.1` 禁用的多 Context 并发 ZIP） | [`p1_02a_linux_tsan.log`](tests/phase1/p1_02a_reports/p1_02a_linux_tsan.log) | **`PASS`** |
 | **范围与依赖红线审计 (`R1`)** | 公共头 & `src/` 静态扫描 | 零 OS 句柄/私有头暴露、零 `arcx_path`/`utf8proc`/`libarchive`/Backend/JSON、`ARCX_API_FROZEN == 0` | [`p1_02a_boundary_audit.log`](tests/phase1/p1_02a_reports/p1_02a_boundary_audit.log) | **`PASS`** |
-| **Windows 本地 MSVC (`R1`)** | `Windows NT 10.0.26300.0`：`MSVC 19.52.37029.0` (`cl` x64 `/std:c11 /W4 /WX`) + `cmake 4.3.1-msvc1` + `ninja` | Release DLL/Static/CLI + `7/7` CTest（含确定性 `P1_02A_CrossThreadCancel` `rounds=4 total_polls=4224` & `P1_02A_ClockFault`）+ `arcx.dll` & 夹具 **30/30** PE 白名单 + `install` + C11/C++17 `find_package`（保留基线 `p1_02a_win_msvc.log`） | [`p1_02a_r1_win_msvc.log`](tests/phase1/p1_02a_reports/p1_02a_r1_win_msvc.log)、[`p1_02a_r1_win_summary.log`](tests/phase1/p1_02a_reports/p1_02a_r1_win_summary.log) | **`PASS`** |
-| **Windows 本地 Clang (`R1`)** | `Windows NT 10.0.26300.0`：**本地 LLVM `23.1.4`** + `lld-link` + `llvm-readobj` (`-std=c11 -Werror`) | 同上全流程 + `7/7` CTest（含确定性 `P1_02A_CrossThreadCancel` `rounds=4 total_polls=2479` & `P1_02A_ClockFault`）+ **30/30** 精确 PE 白名单 + 全部 `find_package` 消费端（保留基线 `p1_02a_win_clang.log`） | [`p1_02a_r1_win_clang.log`](tests/phase1/p1_02a_reports/p1_02a_r1_win_clang.log)、[`p1_02a_r1_win_summary.log`](tests/phase1/p1_02a_reports/p1_02a_r1_win_summary.log) | **`PASS`** |
+| **Windows 本地 MSVC (`R1`)** | `Windows NT 10.0.26300.0`：`MSVC 19.52.37029.0` (`cl` x64 `/std:c11 /W4 /WX`) + `cmake 4.3.1-msvc1` + `ninja` + `llvm-readobj` | Release DLL/Static/CLI + `7/7` CTest（含 `P1_02A_CrossThreadCancel` `rounds=4 total_polls=4224` & `P1_02A_ClockFault`）+ `arcx.dll` & 夹具 **30/30** PE 白名单 + `install` + 全部 C11/C++17 `find_package` 消费端（前置 `fc6be22` 保留：`p1_02a_win_msvc.log`） | [`p1_02a_r1_win_msvc.log`](tests/phase1/p1_02a_reports/p1_02a_r1_win_msvc.log)、[`p1_02a_r1_win_summary.log`](tests/phase1/p1_02a_reports/p1_02a_r1_win_summary.log) | **`PASS`** |
+| **Windows 本地 Clang (`R1`)** | `Windows NT 10.0.26300.0`：**本地 LLVM `23.1.4`** + `lld-link` + `llvm-readobj` (`-std=c11 -Werror`) | 同上全流程 + `7/7` CTest（含 `P1_02A_CrossThreadCancel` `rounds=4 total_polls=2479` & `P1_02A_ClockFault`）+ `arcx.dll` & 夹具 **30/30** PE 白名单 + 全部 `find_package` 消费端（前置 `fc6be22` 保留：`p1_02a_win_clang.log`） | [`p1_02a_r1_win_clang.log`](tests/phase1/p1_02a_reports/p1_02a_r1_win_clang.log)、[`p1_02a_r1_win_summary.log`](tests/phase1/p1_02a_reports/p1_02a_r1_win_summary.log) | **`PASS`** |
 | **macOS `APFS` / `.dylib`** | — | 继续按 Phase 0 / `OPEN-03` 决议延期 | — | **`DEFERRED`** |
 
 ---
