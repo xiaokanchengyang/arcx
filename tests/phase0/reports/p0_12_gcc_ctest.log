@@ -1,0 +1,44 @@
+=== P0-12: GCC C11/C++17 Unified Build & CTest ===
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_12_quality_pipeline/build/gcc
+[1/2] Building C object p0_06_cancellation/CMakeFiles/p0_06_cancellation.dir/src/main.c.o
+[2/2] Linking C executable p0_06_cancellation/p0_06_cancellation
+
+Test project /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_12_quality_pipeline/build/gcc
+      Start  1: P0_01_EnvironmentProbe
+ 1/16 Test  #1: P0_01_EnvironmentProbe ...........   Passed    0.01 sec
+      Start  2: P0_02_FormatMatrix
+ 2/16 Test  #2: P0_02_FormatMatrix ...............   Passed    0.50 sec
+      Start  3: P0_03_FilterMatrix
+ 3/16 Test  #3: P0_03_FilterMatrix ...............   Passed    3.70 sec
+      Start  4: P0_04_NativeZstd
+ 4/16 Test  #4: P0_04_NativeZstd .................   Passed    0.01 sec
+      Start  5: P0_04_DoubleLockLzop
+ 5/16 Test  #5: P0_04_DoubleLockLzop .............   Passed    0.01 sec
+      Start  6: P0_04_DoubleLockLrzip
+ 6/16 Test  #6: P0_04_DoubleLockLrzip ............   Passed    0.01 sec
+      Start  7: P0_04_DoubleLockGrzip
+ 7/16 Test  #7: P0_04_DoubleLockGrzip ............   Passed    0.01 sec
+      Start  8: P0_05_ZipWriteReadMatrix
+ 8/16 Test  #8: P0_05_ZipWriteReadMatrix .........   Passed    0.25 sec
+      Start  9: P0_06_CancellationAndTarGz
+ 9/16 Test  #9: P0_06_CancellationAndTarGz .......   Passed    7.37 sec
+      Start 10: P0_07_LocaleGuardAndThreads
+10/16 Test #10: P0_07_LocaleGuardAndThreads ......   Passed    1.18 sec
+      Start 11: P0_08_PosixSafeExtraction
+11/16 Test #11: P0_08_PosixSafeExtraction ........   Passed    0.02 sec
+      Start 12: P0_10_PathNormalization
+12/16 Test #12: P0_10_PathNormalization ..........   Passed    0.00 sec
+      Start 13: P0_11_AbiC11Shared
+13/16 Test #13: P0_11_AbiC11Shared ...............   Passed    0.00 sec
+      Start 14: P0_11_AbiC11Static
+14/16 Test #14: P0_11_AbiC11Static ...............   Passed    0.00 sec
+      Start 15: P0_11_AbiCpp17Shared
+15/16 Test #15: P0_11_AbiCpp17Shared .............   Passed    0.00 sec
+      Start 16: P0_11_AbiC11CallsCpp17
+16/16 Test #16: P0_11_AbiC11CallsCpp17 ...........   Passed    0.00 sec
+
+100% tests passed out of 16
+
+Total Test time (real) =  13.09 sec

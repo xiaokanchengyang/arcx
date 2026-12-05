@@ -1,0 +1,3 @@
+104   execve("/usr/bin/env", ["env", "-i", "PATH=/home/sora/agy/ARCX-Design-"..., "/home/sora/agy/ARCX-Design-Docum"..., "native-only"], 0x7ffcf3351ac8 /* 41 vars */) = 0
+104   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "native-only"], 0x5bd696143190 /* 1 var */) = 0
+104   +++ exited with 0 +++

@@ -1,0 +1,29 @@
+=== Building P0-01 with CC=gcc (CMake + Ninja) ===
+-- The C compiler identification is GNU 16.2.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "3.0.11")
+-- Checking for module 'libarchive'
+--   Found libarchive, version 3.8.11
+-- Configuring done (0.5s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_01_environment/build/gcc
+[1/2] Building C object CMakeFiles/p0_01_env_probe.dir/src/main.c.o
+[2/2] Linking C executable p0_01_env_probe
+=== Running P0-01 (gcc) ===
+Compiler C Standard (__STDC_VERSION__): 201112L
+libarchive header version : libarchive 3.8.11 (3008011)
+libarchive runtime version: libarchive 3.8.11 (3008011)
+libarchive details        : libarchive 3.8.11 zlib/1.4 liblzma/5.8.4 bz2lib/1.0.8 liblz4/1.11.1 libzstd/1.6.0 libxml2/2.15.4 openssl/4.1.0 libb2/bundled libacl/2.4.0
+  zlib     : 1.4
+  libzstd  : 1.6.0
+  liblzma  : 5.8.4
+  bzlib    : 1.0.8, 13-Jul-2019
+  liblz4   : 1.11.1
+  liblzo2  : (none/not linked)
+  openssl  : 4.1.0
+  libxml2  : 2.15.4
+  libacl   : 2.4.0

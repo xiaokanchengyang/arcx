@@ -1,0 +1,88 @@
+=== Building P0-11 (CMake + Ninja + CC=clang + CXX=clang++ + ASAN=OFF) ===
+-- The C compiler identification is Clang 23.1.5
+-- The CXX compiler identification is Clang 23.1.5
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.7s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/build/clang
+[1/16] Building C object CMakeFiles/consumer_c11_static.dir/tests/consumer_c11.c.o
+[2/16] Building C object CMakeFiles/consumer_c11_calls_cpp17.dir/tests/consumer_c11.c.o
+[3/16] Building C object CMakeFiles/arcx_proto_shared.dir/src/arcx_proto.c.o
+[4/16] Building C object CMakeFiles/consumer_c11_shared.dir/tests/consumer_c11.c.o
+[5/16] Building C object CMakeFiles/arcx_proto_static.dir/src/arcx_proto.c.o
+[6/16] Building CXX object CMakeFiles/consumer_cpp17_shared.dir/tests/consumer_cpp17.cpp.o
+[7/16] Linking C shared library libarcx_proto.so.0.0.1
+[8/16] Linking C static library libarcx_proto_static.a
+[9/16] Creating library symlink libarcx_proto.so.0 libarcx_proto.so
+[10/16] Linking C executable consumer_c11_static
+[11/16] Linking C executable consumer_c11_shared
+[12/16] Linking CXX executable consumer_cpp17_shared
+[13/16] Building CXX object CMakeFiles/arcx_proto_cpp_shared.dir/src/arcx_proto_cpp_impl.cpp.o
+[14/16] Linking CXX shared library libarcx_proto_cpp.so.0.0.1
+[15/16] Creating library symlink libarcx_proto_cpp.so.0 libarcx_proto_cpp.so
+[16/16] Linking C executable consumer_c11_calls_cpp17
+
+=== 1. Consumer Execution ===
+[C11 Consumer] version=0.0.1-phase0-abi-c11 abi=0x000001
+[C11 Consumer] summary="backend=c11 budget=134217728 threads=4 flags=0x5a"
+[C11 Consumer] layout_match=YES sizeof(opts)=24 align=8 sizeof(enum)=4
+[C11 Consumer] version=0.0.1-phase0-abi-c11 abi=0x000001
+[C11 Consumer] summary="backend=c11 budget=134217728 threads=4 flags=0x5a"
+[C11 Consumer] layout_match=YES sizeof(opts)=24 align=8 sizeof(enum)=4
+[C++17 Consumer] version=0.0.1-phase0-abi-c11 abi=0x000001
+[C++17 Consumer] summary="backend=c11 budget=268435456 threads=8 flags=0xa5"
+[C++17 Consumer] layout_match=YES sizeof(opts)=24 align=8 sizeof(enum)=4
+[C11 Consumer] version=0.0.1-phase0-abi-cpp17impl abi=0x000001
+[C11 Consumer] summary="backend=cpp17-hidden-impl budget=134217728 threads=4"
+[C11 Consumer] layout_match=YES sizeof(opts)=24 align=8 sizeof(enum)=4
+
+=== 2. ELF Dynamic Symbol Audit (nm -D --defined-only) ===
+-- libarcx_proto.so --
+0000000000000000 A ARCX_PROTO_0.0
+0000000000001160 T arcx_proto_abi_version@@ARCX_PROTO_0.0
+0000000000001330 T arcx_proto_alloc_summary@@ARCX_PROTO_0.0
+00000000000011f0 T arcx_proto_ctx_create@@ARCX_PROTO_0.0
+00000000000012b0 T arcx_proto_ctx_destroy@@ARCX_PROTO_0.0
+00000000000012d0 T arcx_proto_ctx_query_budget@@ARCX_PROTO_0.0
+00000000000013b0 T arcx_proto_free@@ARCX_PROTO_0.0
+00000000000013d0 T arcx_proto_get_layout@@ARCX_PROTO_0.0
+0000000000001180 T arcx_proto_options_init@@ARCX_PROTO_0.0
+0000000000001170 T arcx_proto_version_string@@ARCX_PROTO_0.0
+-- libarcx_proto_cpp.so --
+0000000000000000 A ARCX_PROTO_0.0
+0000000000001230 T arcx_proto_abi_version@@ARCX_PROTO_0.0
+00000000000014e0 T arcx_proto_alloc_summary@@ARCX_PROTO_0.0
+00000000000012c0 T arcx_proto_ctx_create@@ARCX_PROTO_0.0
+0000000000001440 T arcx_proto_ctx_destroy@@ARCX_PROTO_0.0
+0000000000001480 T arcx_proto_ctx_query_budget@@ARCX_PROTO_0.0
+00000000000017e0 T arcx_proto_free@@ARCX_PROTO_0.0
+0000000000001800 T arcx_proto_get_layout@@ARCX_PROTO_0.0
+0000000000001250 T arcx_proto_options_init@@ARCX_PROTO_0.0
+0000000000001240 T arcx_proto_version_string@@ARCX_PROTO_0.0
+SYMBOL_AUDIT: PASS (strictly only versioned arcx_proto_* C ABI symbols exported)
+
+=== 3. readelf --dyn-syms summary (libarcx_proto.so) ===
+     1: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND free@GLIBC_2.2.5 (3)
+     3: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND snprintf@GLIBC_2.2.5 (3)
+     4: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND memset@GLIBC_2.2.5 (3)
+     5: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND calloc@GLIBC_2.2.5 (3)
+     7: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND malloc@GLIBC_2.2.5 (3)
+     9: 0000000000000000     0 FUNC    WEAK   DEFAULT  UND __cxa_finalize@GLIBC_2.2.5 (3)
+    10: 00000000000012d0    85 FUNC    GLOBAL DEFAULT   12 arcx_proto_ctx_query_budget@@ARCX_PROTO_0.0
+    12: 00000000000012b0    27 FUNC    GLOBAL DEFAULT   12 arcx_proto_ctx_destroy@@ARCX_PROTO_0.0
+    13: 00000000000013d0    84 FUNC    GLOBAL DEFAULT   12 arcx_proto_get_layout@@ARCX_PROTO_0.0
+    14: 0000000000001170    13 FUNC    GLOBAL DEFAULT   12 arcx_proto_version_string@@ARCX_PROTO_0.0
+    15: 00000000000013b0    27 FUNC    GLOBAL DEFAULT   12 arcx_proto_free@@ARCX_PROTO_0.0
+    16: 0000000000001160    11 FUNC    GLOBAL DEFAULT   12 arcx_proto_abi_version@@ARCX_PROTO_0.0
+    17: 0000000000001330   124 FUNC    GLOBAL DEFAULT   12 arcx_proto_alloc_summary@@ARCX_PROTO_0.0
+    18: 00000000000011f0   179 FUNC    GLOBAL DEFAULT   12 arcx_proto_ctx_create@@ARCX_PROTO_0.0
+    19: 0000000000001180   110 FUNC    GLOBAL DEFAULT   12 arcx_proto_options_init@@ARCX_PROTO_0.0

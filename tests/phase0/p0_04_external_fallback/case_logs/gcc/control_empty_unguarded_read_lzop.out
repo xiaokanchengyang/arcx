@@ -1,0 +1,1 @@
+UNGUARDED_READ lzop: sup=ARCHIVE_WARN(Child process exited with status 254) open=ARCHIVE_FATAL err=Child process exited with status 254

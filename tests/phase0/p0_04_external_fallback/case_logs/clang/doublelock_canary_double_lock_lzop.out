@@ -1,0 +1,2 @@
+LOCK2_WRITE lzop: ret=ARCHIVE_WARN msg=Using external lzop program for lzop compression -> freeing without open()
+LOCK2_READ  lzop: ret=ARCHIVE_WARN msg=Using external lzop program for lzop decompression -> freeing without open()

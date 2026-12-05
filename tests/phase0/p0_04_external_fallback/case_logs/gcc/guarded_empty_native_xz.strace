@@ -1,0 +1,3 @@
+270   execve("/usr/bin/env", ["env", "-i", "PATH=", "ARCX_CANARY_HIT_FILE=/home/sora/"..., "/home/sora/agy/ARCX-Design-Docum"..., "native_xz"], 0x7fff8193f190 /* 41 vars */) = 0
+270   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "native_xz"], 0x5fd193c49190 /* 2 vars */) = 0
+270   +++ exited with 0 +++

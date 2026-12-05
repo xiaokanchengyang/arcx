@@ -1,0 +1,1306 @@
+=== P0-12: clang-tidy Static Analysis (compile_commands.json from Clang build) ===
+LLVM (http://llvm.org/):
+  LLVM version 23.1.5
+  Optimized build.
+
+--- clang-tidy: p0_01_environment/main.c ---
+10 warnings generated.
+Suppressed 10 warnings (10 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_02_format_matrix/main.c ---
+39 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:65:5: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   65 |     memcpy(mb->data + mb->size, buff, length);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:65:5: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+   65 |     memcpy(mb->data + mb->size, buff, length);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:143:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  143 |         snprintf(err_buf, err_cap, "archive_read_new failed");
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:143:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  143 |         snprintf(err_buf, err_cap, "archive_read_new failed");
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:154:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  154 |         snprintf(err_buf, err_cap, "set_read_fmt=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:154:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  154 |         snprintf(err_buf, err_cap, "set_read_fmt=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:173:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  173 |         snprintf(err_buf, err_cap, "open=%s errno=%d msg=%s", ret_str(r), archive_errno(a),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:173:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  173 |         snprintf(err_buf, err_cap, "open=%s errno=%d msg=%s", ret_str(r), archive_errno(a),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:196:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  196 |             snprintf(err_buf, err_cap, "unexpected/mangled path='%s'", pathname ? pathname : "(null)");
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:196:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  196 |             snprintf(err_buf, err_cap, "unexpected/mangled path='%s'", pathname ? pathname : "(null)");
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:201:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  201 |             snprintf(err_buf, err_cap, "size mismatch for '%s': got=%lld expected=%zu",
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:201:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  201 |             snprintf(err_buf, err_cap, "size mismatch for '%s': got=%lld expected=%zu",
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:209:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  209 |             snprintf(err_buf, err_cap, "size unset on seekable read for '%s'", pathname);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:209:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  209 |             snprintf(err_buf, err_cap, "size unset on seekable read for '%s'", pathname);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:223:21: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  223 |                     snprintf(err_buf, err_cap, "overflow on '%s'", pathname);
+      |                     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:223:21: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  223 |                     snprintf(err_buf, err_cap, "overflow on '%s'", pathname);
+      |                     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:228:17: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  228 |                 memcpy(buf + offset, blk, blk_sz);
+      |                 ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:228:17: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  228 |                 memcpy(buf + offset, blk, blk_sz);
+      |                 ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:228:28: warning: Addition of a null pointer (from variable 'buf') and a probably nonzero integer value (from variable 'offset') may result in undefined behavior [clang-analyzer-core.NullPointerArithm]
+  228 |                 memcpy(buf + offset, blk, blk_sz);
+      |                        ~~~ ^ ~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:142:9: note: Assuming 'a' is non-null
+  142 |     if (!a) {
+      |         ^~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:142:10: note: 'a' is non-null
+  142 |     if (!a) {
+      |          ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:142:5: note: Taking false branch
+  142 |     if (!a) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:148:9: note: Assuming 'seekable_read' is false
+  148 |     if (!seekable_read && spec->set_read_fmt_stream != NULL) {
+      |         ^~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:148:9: note: Left side of '&&' is true
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:148:27: note: Assuming field 'set_read_fmt_stream' is not equal to NULL
+  148 |     if (!seekable_read && spec->set_read_fmt_stream != NULL) {
+      |                           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:148:5: note: Taking true branch
+  148 |     if (!seekable_read && spec->set_read_fmt_stream != NULL) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:153:9: note: Assuming the condition is false
+  153 |     if (r < ARCHIVE_WARN) {
+      |         ^~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:153:5: note: Taking false branch
+  153 |     if (r < ARCHIVE_WARN) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:164:9: note: 'seekable_read' is false
+  164 |     if (seekable_read) {
+      |         ^~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:164:5: note: Taking false branch
+  164 |     if (seekable_read) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:172:9: note: Assuming 'r' is equal to ARCHIVE_OK
+  172 |     if (r != ARCHIVE_OK) {
+      |         ^~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:172:5: note: Taking false branch
+  172 |     if (r != ARCHIVE_OK) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:182:12: note: Assuming the condition is true
+  182 |     while ((r = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
+      |            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:182:5: note: Loop condition is true.  Entering loop body
+  182 |     while ((r = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:184:13: note: Assuming 'pathname' is non-null
+  184 |         if (!pathname) pathname = archive_entry_pathname(entry);
+      |             ^~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:184:9: note: Taking false branch
+  184 |         if (!pathname) pathname = archive_entry_pathname(entry);
+      |         ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:189:28: note: Assuming 'i' is < 'n_items'
+  189 |         for (size_t i = 0; i < n_items; i++) {
+      |                            ^~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:189:9: note: Loop condition is true.  Entering loop body
+  189 |         for (size_t i = 0; i < n_items; i++) {
+      |         ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:190:17: note: 'pathname' is non-null
+  190 |             if (pathname && strcmp(pathname, items[i].path) == 0) {
+      |                 ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:190:17: note: Left side of '&&' is true
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:190:13: note: Taking true branch
+  190 |             if (pathname && strcmp(pathname, items[i].path) == 0) {
+      |             ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:192:17: note:  Execution continues on line 195
+  192 |                 break;
+      |                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:195:13: note: 'idx' is >= 0
+  195 |         if (idx < 0) {
+      |             ^~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:195:9: note: Taking false branch
+  195 |         if (idx < 0) {
+      |         ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:200:13: note: Assuming 'size_is_set' is 0
+  200 |         if (size_is_set && (size_t)declared != items[idx].size) {
+      |             ^~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:200:25: note: Left side of '&&' is false
+  200 |         if (size_is_set && (size_t)declared != items[idx].size) {
+      |                         ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:206:14: note: 'size_is_set' is 0
+  206 |         if (!size_is_set && !seekable_read) {
+      |              ^~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:206:13: note: Left side of '&&' is true
+  206 |         if (!size_is_set && !seekable_read) {
+      |             ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:206:30: note: 'seekable_read' is false
+  206 |         if (!size_is_set && !seekable_read) {
+      |                              ^~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:206:9: note: Taking true branch
+  206 |         if (!size_is_set && !seekable_read) {
+      |         ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:214:24: note: Assuming field 'size' is <= 0
+  214 |         uint8_t *buf = items[idx].size > 0 ? malloc(items[idx].size) : NULL;
+      |                        ^~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:214:24: note: '?' condition is false
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:214:9: note: 'buf' initialized to a null pointer value
+  214 |         uint8_t *buf = items[idx].size > 0 ? malloc(items[idx].size) : NULL;
+      |         ^~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:220:16: note: Assuming the condition is true
+  220 |         while ((dr = archive_read_data_block(a, &blk, &blk_sz, &offset)) == ARCHIVE_OK) {
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:220:9: note: Loop condition is true.  Entering loop body
+  220 |         while ((dr = archive_read_data_block(a, &blk, &blk_sz, &offset)) == ARCHIVE_OK) {
+      |         ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:221:17: note: Assuming 'blk_sz' is > 0
+  221 |             if (blk_sz > 0) {
+      |                 ^~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:221:13: note: Taking true branch
+  221 |             if (blk_sz > 0) {
+      |             ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:222:21: note: Assuming the condition is false
+  222 |                 if ((size_t)offset + blk_sz > items[idx].size) {
+      |                     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:222:17: note: Taking false branch
+  222 |                 if ((size_t)offset + blk_sz > items[idx].size) {
+      |                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:228:28: note: Addition of a null pointer (from variable 'buf') and a probably nonzero integer value (from variable 'offset') may result in undefined behavior
+  228 |                 memcpy(buf + offset, blk, blk_sz);
+      |                        ~~~ ^ ~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:233:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  233 |             snprintf(err_buf, err_cap, "read_data_block=%s errno=%d msg=%s", ret_str(dr),
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:233:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  233 |             snprintf(err_buf, err_cap, "read_data_block=%s errno=%d msg=%s", ret_str(dr),
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:241:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  241 |             snprintf(err_buf, err_cap, "content mismatch on '%s' (total=%zu)", pathname, total);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:241:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  241 |             snprintf(err_buf, err_cap, "content mismatch on '%s' (total=%zu)", pathname, total);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:252:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  252 |         snprintf(err_buf, err_cap, "next_header=%s errno=%d msg=%s", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:252:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  252 |         snprintf(err_buf, err_cap, "next_header=%s errno=%d msg=%s", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:260:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  260 |         snprintf(err_buf, err_cap, "entry count mismatch: got=%zu expected=%zu", seen, n_items);
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:260:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  260 |         snprintf(err_buf, err_cap, "entry count mismatch: got=%zu expected=%zu", seen, n_items);
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:265:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  265 |             snprintf(err_buf, err_cap, "missing entry '%s'", items[i].path);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:265:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  265 |             snprintf(err_buf, err_cap, "missing entry '%s'", items[i].path);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:269:5: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  269 |     snprintf(err_buf, err_cap, "OK (entries=%zu, bytes=%zu)", seen, src->size);
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:269:5: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  269 |     snprintf(err_buf, err_cap, "OK (entries=%zu, bytes=%zu)", seen, src->size);
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:279:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  279 |         snprintf(write_msg, write_cap, "archive_write_new failed");
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:279:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  279 |         snprintf(write_msg, write_cap, "archive_write_new failed");
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:284:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  284 |         snprintf(write_msg, write_cap, "set_format=%s errno=%d msg=%s", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:284:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  284 |         snprintf(write_msg, write_cap, "set_format=%s errno=%d msg=%s", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:292:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  292 |             snprintf(write_msg, write_cap, "set_opt=%s errno=%d msg=%s", ret_str(r),
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:292:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  292 |             snprintf(write_msg, write_cap, "set_opt=%s errno=%d msg=%s", ret_str(r),
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:299:5: warning: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  299 |     memset(out_mb, 0, sizeof(*out_mb));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:299:5: note: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11
+  299 |     memset(out_mb, 0, sizeof(*out_mb));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:305:23: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'int' [bugprone-implicit-widening-of-multiplication-result]
+  305 |         out_mb->cap = 1024 * 1024;
+      |                       ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:305:23: note: make conversion explicit to silence this warning
+    5 |         out_mb->cap = 1024 * 1024;
+      |                       ^~~~~~~~~~~
+      |                       (size_t)(  )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:305:23: note: perform multiplication in a wider type
+  305 |         out_mb->cap = 1024 * 1024;
+      |                       ^~~~
+      |                       (long)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:313:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  313 |         snprintf(write_msg, write_cap, "open=%s errno=%d msg=%s", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:313:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  313 |         snprintf(write_msg, write_cap, "open=%s errno=%d msg=%s", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:329:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  329 |             snprintf(write_msg, write_cap, "write_header[%s]=%s errno=%d msg=%s",
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:329:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  329 |             snprintf(write_msg, write_cap, "write_header[%s]=%s errno=%d msg=%s",
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:339:17: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  339 |                 snprintf(write_msg, write_cap, "write_data[%s]=%zd errno=%d msg=%s",
+      |                 ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:339:17: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  339 |                 snprintf(write_msg, write_cap, "write_data[%s]=%zd errno=%d msg=%s",
+      |                 ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:352:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  352 |         snprintf(write_msg, write_cap, "close=%s errno=%d msg=%s", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:352:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  352 |         snprintf(write_msg, write_cap, "close=%s errno=%d msg=%s", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:358:5: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  358 |     snprintf(write_msg, write_cap, "ARCHIVE_OK (archive_bytes=%zu)", out_mb->size);
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:358:5: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  358 |     snprintf(write_msg, write_cap, "ARCHIVE_OK (archive_bytes=%zu)", out_mb->size);
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:455:73: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+  455 |     for (size_t i = 0; i < sizeof(bin_b); i++) bin_b[i] = (uint8_t)(i & 0xFF);
+      |                                                                       ~ ^~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:458:5: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  458 |     snprintf(long_path, sizeof(long_path),
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:458:5: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  458 |     snprintf(long_path, sizeof(long_path),
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:519:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  519 |         snprintf(disk_path, sizeof(disk_path), "%s/%s", out_dir, sp->disk_ext);
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/src/main.c:519:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  519 |         snprintf(disk_path, sizeof(disk_path), "%s/%s", out_dir, sp->disk_ext);
+      |         ^~~~~~~~
+Suppressed 10 warnings (10 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_03_filter_matrix/main.c ---
+32 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:90:45: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+   90 |             buf[i] = (uint8_t)('A' + ((i >> 6) % 26));
+      |                                          ~~ ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:92:23: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+   92 |             x ^= x << 13;
+      |                    ~~ ^~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:93:23: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+   93 |             x ^= x >> 17;
+      |                    ~~ ^~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:94:23: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+   94 |             x ^= x << 5;
+      |                    ~~ ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:109:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  109 |         snprintf(err_out, err_cap, "add_write=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:109:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  109 |         snprintf(err_out, err_cap, "add_write=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:117:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  117 |             snprintf(err_out, err_cap, "level=%s (%s)", ret_str(r),
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:117:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  117 |             snprintf(err_out, err_cap, "level=%s (%s)", ret_str(r),
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:126:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  126 |             snprintf(err_out, err_cap, "threads=%s (%s)", ret_str(r),
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:126:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  126 |             snprintf(err_out, err_cap, "threads=%s (%s)", ret_str(r),
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:134:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  134 |         snprintf(err_out, err_cap, "open=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:134:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  134 |         snprintf(err_out, err_cap, "open=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:147:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  147 |         snprintf(err_out, err_cap, "header=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:147:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  147 |         snprintf(err_out, err_cap, "header=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:158:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  158 |             snprintf(err_out, err_cap, "write_data=%zd (%s)", w,
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:158:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  158 |             snprintf(err_out, err_cap, "write_data=%zd (%s)", w,
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:167:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  167 |         snprintf(err_out, err_cap, "close=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:167:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  167 |         snprintf(err_out, err_cap, "close=%s (%s)", ret_str(r),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:173:5: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  173 |     snprintf(err_out, err_cap, "OK");
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:173:5: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  173 |     snprintf(err_out, err_cap, "OK");
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:179:23: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'int' [bugprone-implicit-widening-of-multiplication-result]
+  179 |     const size_t sz = 4 * 1024 * 1024; /* 4 MiB payload with level=9 (liblzma uses 64MiB dict for level 9) */
+      |                       ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:179:23: note: make conversion explicit to silence this warning
+    3 |     const size_t sz = 4 * 1024 * 1024; /* 4 MiB payload with level=9 (liblzma uses 64MiB dict for level 9) */
+      |                       ^~~~~~~~~~~~~~~
+      |                       (size_t)(      )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:179:23: note: perform multiplication in a wider type
+  179 |     const size_t sz = 4 * 1024 * 1024; /* 4 MiB payload with level=9 (liblzma uses 64MiB dict for level 9) */
+      |                       ^~~~~~~~
+      |                       (long)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:265:9: warning: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  265 |         fprintf(stderr, "Unknown filter: %s\n", fname);
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:265:9: note: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  265 |         fprintf(stderr, "Unknown filter: %s\n", fname);
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:268:31: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+  268 |     const size_t payload_sz = 32u * 1024u * 1024u; /* 32 MiB */
+      |                               ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:268:31: note: make conversion explicit to silence this warning
+  268 |     const size_t payload_sz = 32u * 1024u * 1024u; /* 32 MiB */
+      |                               ^~~~~~~~~~~~~~~~~~~
+      |                               (size_t)(          )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:268:31: note: perform multiplication in a wider type
+  268 |     const size_t payload_sz = 32u * 1024u * 1024u; /* 32 MiB */
+      |                               ^~~~~~~~~~~
+      |                               (size_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:270:36: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+  270 |     size_t out_cap = payload_sz + (4u * 1024u * 1024u);
+      |                                    ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:270:36: note: make conversion explicit to silence this warning
+  270 |     size_t out_cap = payload_sz + (4u * 1024u * 1024u);
+      |                                    ^~~~~~~~~~~~~~~~~~
+      |                                    (size_t)(         )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:270:36: note: perform multiplication in a wider type
+  270 |     size_t out_cap = payload_sz + (4u * 1024u * 1024u);
+      |                                    ^~~~~~~~~~
+      |                                    (size_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:304:5: warning: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  304 |     fprintf(stderr, "Usage: %s --options | --bench <filter> <threads|none> <level|none>\n", argv[0]);
+      |     ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/src/main.c:304:5: note: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  304 |     fprintf(stderr, "Usage: %s --options | --bench <filter> <threads|none> <level|none>\n", argv[0]);
+      |     ^~~~~~~
+Suppressed 15 warnings (15 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_04_external_fallback/main.c ---
+12 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/src/main.c:171:9: warning: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  171 |         fprintf(stderr, "Usage: %s <case_name>\n", argv[0]);
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/src/main.c:171:9: note: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  171 |         fprintf(stderr, "Usage: %s <case_name>\n", argv[0]);
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/src/main.c:219:5: warning: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  219 |     fprintf(stderr, "Unknown case: %s\n", c);
+      |     ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/src/main.c:219:5: note: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  219 |     fprintf(stderr, "Unknown case: %s\n", c);
+      |     ^~~~~~~
+Suppressed 10 warnings (10 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_05_encryption/main.c ---
+18 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:57:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   57 |         snprintf(diag, diag_cap, "opt_err(fmt=%s comp=%s enc=%s pass=%s errno=%d msg=%s)",
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:57:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   57 |         snprintf(diag, diag_cap, "opt_err(fmt=%s comp=%s enc=%s pass=%s errno=%d msg=%s)",
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:66:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   66 |         snprintf(diag, diag_cap, "open=%s errno=%d msg=%s", ret_str(ro),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:66:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   66 |         snprintf(diag, diag_cap, "open=%s errno=%d msg=%s", ret_str(ro),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:81:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   81 |         snprintf(diag, diag_cap, "hdr=%s errno=%d msg=%s", ret_str(rh),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:81:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   81 |         snprintf(diag, diag_cap, "hdr=%s errno=%d msg=%s", ret_str(rh),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:90:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   90 |         snprintf(diag, diag_cap, "data=%zd close=%s errno=%d msg=%s", wd, ret_str(rclose),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:90:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   90 |         snprintf(diag, diag_cap, "data=%zd close=%s errno=%d msg=%s", wd, ret_str(rclose),
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:96:5: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   96 |     snprintf(diag, diag_cap, "ARCHIVE_OK");
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:96:5: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   96 |     snprintf(diag, diag_cap, "ARCHIVE_OK");
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:146:17: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  146 |                 memcpy(out_buf + out_len, blk, bsz);
+      |                 ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:146:17: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  146 |                 memcpy(out_buf + out_len, blk, bsz);
+      |                 ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:179:17: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  179 |                 snprintf(path, sizeof(path), "%s/la_%s_%s.zip", out_dir, comps[ci], ename);
+      |                 ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:179:17: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  179 |                 snprintf(path, sizeof(path), "%s/la_%s_%s.zip", out_dir, comps[ci], ename);
+      |                 ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:214:5: warning: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  214 |     fprintf(stderr, "Usage: %s --write-matrix <out_dir> | --inspect <zip_path> <passphrase>\n", argv[0]);
+      |     ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_05_encryption/src/main.c:214:5: note: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  214 |     fprintf(stderr, "Usage: %s --write-matrix <out_dir> | --inspect <zip_path> <passphrase>\n", argv[0]);
+      |     ^~~~~~~
+Suppressed 10 warnings (10 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_06_cancellation/main.c ---
+52 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:103:31: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+  103 |     size_t cap = payload_sz + 2u * 1024u * 1024u;
+      |                               ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:103:31: note: make conversion explicit to silence this warning
+    7 |     size_t cap = payload_sz + 2u * 1024u * 1024u;
+      |                               ^~~~~~~~~~~~~~~~~~
+      |                               (size_t)(         )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:103:31: note: perform multiplication in a wider type
+  103 |     size_t cap = payload_sz + 2u * 1024u * 1024u;
+      |                               ^~~~~~~~~~
+      |                               (size_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:112:9: warning: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  112 |         memset(payload, 0, payload_sz);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:112:9: note: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11
+  112 |         memset(payload, 0, payload_sz);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:118:27: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+  118 |                 x ^= x << 13;
+      |                        ~~ ^~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:119:27: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+  119 |                 x ^= x >> 17;
+      |                        ~~ ^~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:120:27: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+  120 |                 x ^= x << 5;
+      |                        ~~ ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:143:9: warning: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  143 |         fprintf(stderr, "build_sample(%s) open_memory failed: %s\n",
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:143:9: note: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  143 |         fprintf(stderr, "build_sample(%s) open_memory failed: %s\n",
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:164:13: warning: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  164 |             fprintf(stderr, "build_sample(%s) write_data failed: %s\n",
+      |             ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:164:13: note: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  164 |             fprintf(stderr, "build_sample(%s) write_data failed: %s\n",
+      |             ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:428:9: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  428 |         memcpy(bad, sb->buf, sb->size);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:428:9: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  428 |         memcpy(bad, sb->buf, sb->size);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:440:13: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  440 |             memcpy(tr, sb->buf, sb->size);
+      |             ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:440:13: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  440 |             memcpy(tr, sb->buf, sb->size);
+      |             ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:449:13: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  449 |             memcpy(unk, sb->buf, sb->size);
+      |             ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:449:13: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  449 |             memcpy(unk, sb->buf, sb->size);
+      |             ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:467:13: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  467 |             memcpy(junk, sb->buf, sb->size);
+      |             ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:467:13: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  467 |             memcpy(junk, sb->buf, sb->size);
+      |             ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:502:17: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  502 |                 snprintf(v->reason, sizeof(v->reason), "inflateReset failed (%d)", r);
+      |                 ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:502:17: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  502 |                 snprintf(v->reason, sizeof(v->reason), "inflateReset failed (%d)", r);
+      |                 ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:518:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  518 |             snprintf(v->reason, sizeof(v->reason), "zlib=%d (%s)", zr,
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:518:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  518 |             snprintf(v->reason, sizeof(v->reason), "zlib=%d (%s)", zr,
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:569:38: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  569 |         if (archive_error_string(a)) snprintf(msg_a, sizeof(msg_a), "%s", archive_error_string(a));
+      |                                      ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:569:38: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  569 |         if (archive_error_string(a)) snprintf(msg_a, sizeof(msg_a), "%s", archive_error_string(a));
+      |                                      ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:598:38: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  598 |         if (archive_error_string(a)) snprintf(msg_b, sizeof(msg_b), "%s", archive_error_string(a));
+      |                                      ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:598:38: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  598 |         if (archive_error_string(a)) snprintf(msg_b, sizeof(msg_b), "%s", archive_error_string(a));
+      |                                      ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:606:5: warning: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  606 |     memset(&v, 0, sizeof(v));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:606:5: note: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11
+  606 |     memset(&v, 0, sizeof(v));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:609:5: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  609 |     snprintf(v.reason, sizeof(v.reason), "ok");
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:609:5: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  609 |     snprintf(v.reason, sizeof(v.reason), "ok");
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:649:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  649 |             snprintf(v.reason, sizeof(v.reason), "tar=%s", ret_str(res_c_tar));
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:649:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  649 |             snprintf(v.reason, sizeof(v.reason), "tar=%s", ret_str(res_c_tar));
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:652:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  652 |             snprintf(v.reason, sizeof(v.reason), "eof_before_Z_STREAM_END");
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:652:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  652 |             snprintf(v.reason, sizeof(v.reason), "eof_before_Z_STREAM_END");
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:677:5: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  677 |     memcpy(bad_crc, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:677:5: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  677 |     memcpy(bad_crc, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:683:5: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  683 |     memcpy(bad_isize, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:683:5: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  683 |     memcpy(bad_isize, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:692:5: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  692 |     memcpy(junk, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:692:5: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  692 |     memcpy(junk, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:702:5: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  702 |     memcpy(cat, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:702:5: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  702 |     memcpy(cat, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:703:5: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  703 |     memcpy(cat + gz->size, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:703:5: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  703 |     memcpy(cat + gz->size, gz->buf, gz->size);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:717:33: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+  717 |     if (build_sample("zip",     32u * 1024u * 1024u, 0, NULL, &s.large_zip) != 0 ||
+      |                                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:717:33: note: make conversion explicit to silence this warning
+  717 |     if (build_sample("zip",     32u * 1024u * 1024u, 0, NULL, &s.large_zip) != 0 ||
+      |                                 ^~~~~~~~~~~~~~~~~~~
+      |                                 (size_t)(          )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:717:33: note: perform multiplication in a wider type
+  717 |     if (build_sample("zip",     32u * 1024u * 1024u, 0, NULL, &s.large_zip) != 0 ||
+      |                                 ^~~~~~~~~~~
+      |                                 (size_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:718:33: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+  718 |         build_sample("tar_zst", 32u * 1024u * 1024u, 0, NULL, &s.large_zst) != 0 ||
+      |                                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:718:33: note: make conversion explicit to silence this warning
+  718 |         build_sample("tar_zst", 32u * 1024u * 1024u, 0, NULL, &s.large_zst) != 0 ||
+      |                                 ^~~~~~~~~~~~~~~~~~~
+      |                                 (size_t)(          )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:718:33: note: perform multiplication in a wider type
+  718 |         build_sample("tar_zst", 32u * 1024u * 1024u, 0, NULL, &s.large_zst) != 0 ||
+      |                                 ^~~~~~~~~~~
+      |                                 (size_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:719:33: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+  719 |         build_sample("tar_xz",  16u * 1024u * 1024u, 0, "compression-level=1", &s.large_xz) != 0 ||
+      |                                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:719:33: note: make conversion explicit to silence this warning
+  719 |         build_sample("tar_xz",  16u * 1024u * 1024u, 0, "compression-level=1", &s.large_xz) != 0 ||
+      |                                 ^~~~~~~~~~~~~~~~~~~
+      |                                 (size_t)(          )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:719:33: note: perform multiplication in a wider type
+  719 |         build_sample("tar_xz",  16u * 1024u * 1024u, 0, "compression-level=1", &s.large_xz) != 0 ||
+      |                                 ^~~~~~~~~~~
+      |                                 (size_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:720:33: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+  720 |         build_sample("zip",     128u * 1024u * 1024u, 1, NULL, &s.bomb_zip) != 0 ||
+      |                                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:720:33: note: make conversion explicit to silence this warning
+  720 |         build_sample("zip",     128u * 1024u * 1024u, 1, NULL, &s.bomb_zip) != 0 ||
+      |                                 ^~~~~~~~~~~~~~~~~~~~
+      |                                 (size_t)(           )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:720:33: note: perform multiplication in a wider type
+  720 |         build_sample("zip",     128u * 1024u * 1024u, 1, NULL, &s.bomb_zip) != 0 ||
+      |                                 ^~~~~~~~~~~~
+      |                                 (size_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:721:33: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+  721 |         build_sample("tar_zst", 128u * 1024u * 1024u, 1, NULL, &s.bomb_zst) != 0 ||
+      |                                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:721:33: note: make conversion explicit to silence this warning
+  721 |         build_sample("tar_zst", 128u * 1024u * 1024u, 1, NULL, &s.bomb_zst) != 0 ||
+      |                                 ^~~~~~~~~~~~~~~~~~~~
+      |                                 (size_t)(           )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:721:33: note: perform multiplication in a wider type
+  721 |         build_sample("tar_zst", 128u * 1024u * 1024u, 1, NULL, &s.bomb_zst) != 0 ||
+      |                                 ^~~~~~~~~~~~
+      |                                 (size_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:722:33: warning: performing an implicit widening conversion to type 'size_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+  722 |         build_sample("tar_xz",  128u * 1024u * 1024u, 1, NULL, &s.bomb_xz) != 0 ||
+      |                                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:722:33: note: make conversion explicit to silence this warning
+  722 |         build_sample("tar_xz",  128u * 1024u * 1024u, 1, NULL, &s.bomb_xz) != 0 ||
+      |                                 ^~~~~~~~~~~~~~~~~~~~
+      |                                 (size_t)(           )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:722:33: note: perform multiplication in a wider type
+  722 |         build_sample("tar_xz",  128u * 1024u * 1024u, 1, NULL, &s.bomb_xz) != 0 ||
+      |                                 ^~~~~~~~~~~~
+      |                                 (size_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:727:9: warning: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  727 |         fprintf(stderr, "Failed to build shared samples\n");
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/src/main.c:727:9: note: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  727 |         fprintf(stderr, "Failed to build shared samples\n");
+      |         ^~~~~~~
+Suppressed 21 warnings (21 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_07_locale/main.c ---
+33 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:36:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   36 |         snprintf(out, out_cap, "NULL");
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:36:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   36 |         snprintf(out, out_cap, "NULL");
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:47:28: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   47 |             pos += (size_t)snprintf(out + pos, out_cap - pos, "\\x%02X", b);
+      |                            ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:47:28: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   47 |             pos += (size_t)snprintf(out + pos, out_cap - pos, "\\x%02X", b);
+      |                            ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:75:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   75 |             snprintf(opt, sizeof(opt), "hdrcharset=%s", cs);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:75:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   75 |             snprintf(opt, sizeof(opt), "hdrcharset=%s", cs);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:94:19: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   94 |         if (werr) snprintf(werr_copy, sizeof(werr_copy), "%s", werr);
+      |                   ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:94:19: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   94 |         if (werr) snprintf(werr_copy, sizeof(werr_copy), "%s", werr);
+      |                   ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:149:9: warning: use of invalidated pointer 'applied ? applied : "NULL"' in a function call [clang-analyzer-security.cert.env.InvalidPtr]
+  149 |         printf("--- Locale req=%s -> setlocale=%s | active LC_CTYPE=%s CODESET=%s ---\n",
+      |         ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5: note: Calling 'run_locale_matrix_in_child'
+  479 |     run_locale_matrix_in_child("C");
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:140:9: note: Assuming 'pid' is >= 0
+  140 |     if (pid < 0) return;
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:140:5: note: Taking false branch
+  140 |     if (pid < 0) return;
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:141:9: note: Assuming 'pid' is equal to 0
+  141 |     if (pid == 0) {
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:141:5: note: Taking true branch
+  141 |     if (pid == 0) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:144:13: note: 'locale_req' is not equal to NULL
+  144 |         if (locale_req != NULL) {
+      |             ^~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:144:9: note: Taking true branch
+  144 |         if (locale_req != NULL) {
+      |         ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:145:23: note: previous function call was here
+  145 |             applied = setlocale(LC_ALL, locale_req);
+      |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:147:27: note: 'setlocale' call may invalidate the result of the previous 'setlocale'
+  147 |         const char *cur = setlocale(LC_CTYPE, NULL);
+      |                           ^~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:150:16: note: 'locale_req' is non-null
+  150 |                locale_req ? locale_req : "(none)",
+      |                ^~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:150:16: note: '?' condition is true
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:151:16: note: Assuming 'applied' is non-null
+  151 |                applied ? applied : "NULL",
+      |                ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:151:16: note: '?' condition is true
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:152:16: note: Assuming 'cur' is null
+  152 |                cur ? cur : "NULL",
+      |                ^~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:152:16: note: '?' condition is false
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:153:16: note: Assuming 'codeset' is null
+  153 |                codeset ? codeset : "NULL");
+      |                ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:153:16: note: '?' condition is false
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:149:9: note: use of invalidated pointer 'applied ? applied : "NULL"' in a function call
+  149 |         printf("--- Locale req=%s -> setlocale=%s | active LC_CTYPE=%s CODESET=%s ---\n",
+      |         ^
+  150 |                locale_req ? locale_req : "(none)",
+  151 |                applied ? applied : "NULL",
+      |                ~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:193:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  193 |             snprintf(path, sizeof(path), "t%d/iter_%d_\xE4\xB8\xAD\xE6\x96\x87.txt", wa->tid, i);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:193:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  193 |             snprintf(path, sizeof(path), "t%d/iter_%d_\xE4\xB8\xAD\xE6\x96\x87.txt", wa->tid, i);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:195:13: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  195 |             snprintf(path, sizeof(path), "t%d/iter_%d_ascii.txt", wa->tid, i);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:195:13: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  195 |             snprintf(path, sizeof(path), "t%d/iter_%d_ascii.txt", wa->tid, i);
+      |             ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:198:20: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  198 |         int plen = snprintf(payload, sizeof(payload), "thread=%d iter=%d data=0x%08x",
+      |                    ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:198:20: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  198 |         int plen = snprintf(payload, sizeof(payload), "thread=%d iter=%d data=0x%08x",
+      |                    ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:275:13: warning: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  275 |             fprintf(stderr, "pthread_create failed at %d\n", i);
+      |             ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:275:13: note: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  275 |             fprintf(stderr, "pthread_create failed at %d\n", i);
+      |             ^~~~~~~
+Suppressed 24 warnings (24 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_08_posix_safety/main.c ---
+105 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:314:9: warning: Value stored to 'rc' is never read [clang-analyzer-deadcode.DeadStores]
+  314 |         rc = ARCX_ERR_UNSAFE_FILETYPE;
+      |         ^    ~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:314:9: note: Value stored to 'rc' is never read
+  314 |         rc = ARCX_ERR_UNSAFE_FILETYPE;
+      |         ^    ~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:351:9: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  351 |         memcpy(comp_name, comps.items[i].ptr, comps.items[i].len);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:351:9: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  351 |         memcpy(comp_name, comps.items[i].ptr, comps.items[i].len);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:373:5: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  373 |     memcpy(leaf_buf, leaf->ptr, leaf->len);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:373:5: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  373 |     memcpy(leaf_buf, leaf->ptr, leaf->len);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:474:5: warning: The 2nd argument to 'symlinkat' is -1 but should be a valid file descriptor or AT_FDCWD [clang-analyzer-unix.StdCLibraryFunctions]
+  474 |     symlinkat("/tmp/arcx_p0_08_outside_target", stage_fd, "planted_sym");
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:10: note: 'sbox' is non-null
+  734 |     if (!sbox) {
+      |          ^~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:10: note: 'sbox' is non-null
+  734 |     if (!sbox) {
+      |          ^~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:5: note: Taking false branch
+  734 |     if (!sbox) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:739:9: note: 'sandbox_fd' is >= 0
+  739 |     if (sandbox_fd < 0) {
+      |         ^~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:739:5: note: Taking false branch
+  739 |     if (sandbox_fd < 0) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:744:5: note: Calling 'run_attack_tests'
+  744 |     run_attack_tests(sandbox_fd);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:471:20: note: Assuming that 'openat' fails
+  471 |     int stage_fd = openat(sandbox_fd, stage_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:471:5: note: 'stage_fd' initialized here
+  471 |     int stage_fd = openat(sandbox_fd, stage_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+      |     ^~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:474:5: note: The 2nd argument to 'symlinkat' is -1 but should be a valid file descriptor or AT_FDCWD
+  474 |     symlinkat("/tmp/arcx_p0_08_outside_target", stage_fd, "planted_sym");
+      |     ^                                           ~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:490:25: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  490 |         dpos += (size_t)snprintf(deep_path + dpos, sizeof(deep_path) - dpos, "d%d/", d);
+      |                         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:490:25: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  490 |         dpos += (size_t)snprintf(deep_path + dpos, sizeof(deep_path) - dpos, "d%d/", d);
+      |                         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:492:21: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  492 |     dpos += (size_t)snprintf(deep_path + dpos, sizeof(deep_path) - dpos, "leaf.txt");
+      |                     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:492:21: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  492 |     dpos += (size_t)snprintf(deep_path + dpos, sizeof(deep_path) - dpos, "leaf.txt");
+      |                     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:527:25: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  527 |         vpos += (size_t)snprintf(valid_deep + vpos, sizeof(valid_deep) - vpos, "l%d/", d);
+      |                         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:527:25: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  527 |         vpos += (size_t)snprintf(valid_deep + vpos, sizeof(valid_deep) - vpos, "l%d/", d);
+      |                         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:529:21: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  529 |     vpos += (size_t)snprintf(valid_deep + vpos, sizeof(valid_deep) - vpos, "deep_ok.txt");
+      |                     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:529:21: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  529 |     vpos += (size_t)snprintf(valid_deep + vpos, sizeof(valid_deep) - vpos, "deep_ok.txt");
+      |                     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:583:14: warning: The 1st argument to 'openat' is -1 but should be a valid file descriptor or AT_FDCWD [clang-analyzer-unix.StdCLibraryFunctions]
+  583 |     int kf = openat(dfd_b, "keep.txt", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+      |              ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:10: note: 'sbox' is non-null
+  734 |     if (!sbox) {
+      |          ^~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:10: note: 'sbox' is non-null
+  734 |     if (!sbox) {
+      |          ^~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:5: note: Taking false branch
+  734 |     if (!sbox) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:739:9: note: 'sandbox_fd' is >= 0
+  739 |     if (sandbox_fd < 0) {
+      |         ^~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:739:5: note: Taking false branch
+  739 |     if (sandbox_fd < 0) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:745:5: note: Calling 'run_staging_commit_tests'
+  745 |     run_staging_commit_tests(sandbox_fd);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:560:33: note: 'dfd_a' is < 0
+  560 |            arcx_status_str(ca), dfd_a >= 0 ? "OK" : "FAIL");
+      |                                 ^~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:560:33: note: '?' condition is false
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:561:9: note: 'dfd_a' is < 0
+  561 |     if (dfd_a >= 0) close(dfd_a);
+      |         ^~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:561:5: note: Taking false branch
+  561 |     if (dfd_a >= 0) close(dfd_a);
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:573:9: note: Assuming 'mid_err' is equal to ARCX_OK
+  573 |     if (mid_err != ARCX_OK) rm_tree_at(sandbox_fd, ".stage_fail");
+      |         ^~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:573:5: note: Taking false branch
+  573 |     if (mid_err != ARCX_OK) rm_tree_at(sandbox_fd, ".stage_fail");
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:575:92: note: Left side of '&&' is false
+  575 |     int stage_gone = (fstatat(sandbox_fd, ".stage_fail", &rb_st, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT);
+      |                                                                                            ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:576:98: note: Left side of '&&' is false
+  576 |     int dest_untouched = (fstatat(sandbox_fd, "dest_rollback", &rb_st, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT);
+      |                                                                                                  ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:582:17: note: Assuming that 'openat' fails
+  582 |     int dfd_b = openat(sandbox_fd, "dest_b", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:582:5: note: 'dfd_b' initialized here
+  582 |     int dfd_b = openat(sandbox_fd, "dest_b", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+      |     ^~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:583:14: note: The 1st argument to 'openat' is -1 but should be a valid file descriptor or AT_FDCWD
+  583 |     int kf = openat(dfd_b, "keep.txt", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+      |              ^      ~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:589:15: warning: The 1st argument to 'openat' is -1 but should be a valid file descriptor or AT_FDCWD [clang-analyzer-unix.StdCLibraryFunctions]
+  589 |     int sf1 = openat(sfd_b, "new_file.txt", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+      |               ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:10: note: 'sbox' is non-null
+  734 |     if (!sbox) {
+      |          ^~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:10: note: 'sbox' is non-null
+  734 |     if (!sbox) {
+      |          ^~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:5: note: Taking false branch
+  734 |     if (!sbox) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:739:9: note: 'sandbox_fd' is >= 0
+  739 |     if (sandbox_fd < 0) {
+      |         ^~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:739:5: note: Taking false branch
+  739 |     if (sandbox_fd < 0) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:745:5: note: Calling 'run_staging_commit_tests'
+  745 |     run_staging_commit_tests(sandbox_fd);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:560:33: note: 'dfd_a' is < 0
+  560 |            arcx_status_str(ca), dfd_a >= 0 ? "OK" : "FAIL");
+      |                                 ^~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:560:33: note: '?' condition is false
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:561:9: note: 'dfd_a' is < 0
+  561 |     if (dfd_a >= 0) close(dfd_a);
+      |         ^~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:561:5: note: Taking false branch
+  561 |     if (dfd_a >= 0) close(dfd_a);
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:573:9: note: Assuming 'mid_err' is equal to ARCX_OK
+  573 |     if (mid_err != ARCX_OK) rm_tree_at(sandbox_fd, ".stage_fail");
+      |         ^~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:573:5: note: Taking false branch
+  573 |     if (mid_err != ARCX_OK) rm_tree_at(sandbox_fd, ".stage_fail");
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:575:92: note: Left side of '&&' is false
+  575 |     int stage_gone = (fstatat(sandbox_fd, ".stage_fail", &rb_st, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT);
+      |                                                                                            ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:576:98: note: Left side of '&&' is false
+  576 |     int dest_untouched = (fstatat(sandbox_fd, "dest_rollback", &rb_st, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT);
+      |                                                                                                  ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:584:9: note: 'kf' is < 0
+  584 |     if (kf >= 0) { write(kf, "orig", 4); close(kf); }
+      |         ^~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:584:5: note: Taking false branch
+  584 |     if (kf >= 0) { write(kf, "orig", 4); close(kf); }
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:588:17: note: Assuming that 'openat' fails
+  588 |     int sfd_b = openat(sandbox_fd, ".stage_b", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:588:5: note: 'sfd_b' initialized here
+  588 |     int sfd_b = openat(sandbox_fd, ".stage_b", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+      |     ^~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:589:15: note: The 1st argument to 'openat' is -1 but should be a valid file descriptor or AT_FDCWD
+  589 |     int sf1 = openat(sfd_b, "new_file.txt", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+      |               ^      ~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:696:5: warning: The 1st argument to 'fstat' is -1 but should be >= 0 [clang-analyzer-unix.StdCLibraryFunctions]
+  696 |     fstat(out_fd, &out_st);
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:10: note: 'sbox' is non-null
+  734 |     if (!sbox) {
+      |          ^~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:10: note: 'sbox' is non-null
+  734 |     if (!sbox) {
+      |          ^~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:734:5: note: Taking false branch
+  734 |     if (!sbox) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:739:9: note: 'sandbox_fd' is >= 0
+  739 |     if (sandbox_fd < 0) {
+      |         ^~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:739:5: note: Taking false branch
+  739 |     if (sandbox_fd < 0) {
+      |     ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:746:5: note: Calling 'run_compression_input_safety_tests'
+  746 |     run_compression_input_safety_tests(sandbox_fd);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:693:18: note: Assuming that 'openat' fails
+  693 |     int out_fd = openat(sandbox_fd, "output.tar", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+      |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:693:5: note: 'out_fd' initialized here
+  693 |     int out_fd = openat(sandbox_fd, "output.tar", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+      |     ^~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:696:5: note: The 1st argument to 'fstat' is -1 but should be >= 0
+  696 |     fstat(out_fd, &out_st);
+      |     ^     ~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:735:9: warning: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  735 |         fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:735:9: note: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  735 |         fprintf(stderr, "mkdtemp failed: %s\n", strerror(errno));
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:740:9: warning: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  740 |         fprintf(stderr, "open sandbox failed: %s\n", strerror(errno));
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/src/main.c:740:9: note: Call to function 'fprintf' is insecure as it does not provide bounding of the memory buffer or security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+  740 |         fprintf(stderr, "open sandbox failed: %s\n", strerror(errno));
+      |         ^~~~~~~
+Suppressed 92 warnings (92 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_10_path_normalization/main.c ---
+36 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:118:32: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  118 |                 pos += (size_t)snprintf(out + pos, cap - pos, "\\x%02X", c);
+      |                                ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:118:32: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  118 |                 pos += (size_t)snprintf(out + pos, cap - pos, "\\x%02X", c);
+      |                                ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:129:32: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  129 |                 pos += (size_t)snprintf(out + pos, cap - pos, "\\x%02X", c);
+      |                                ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:129:32: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  129 |                 pos += (size_t)snprintf(out + pos, cap - pos, "\\x%02X", c);
+      |                                ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:183:9: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  183 |         memcpy(k, comp, len);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:183:9: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  183 |         memcpy(k, comp, len);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:228:24: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+  228 |         (unsigned int)(UTF8PROC_STABLE | UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD)
+      |                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:240:5: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  240 |     memcpy(k, mapped, (size_t)mlen);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:240:5: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  240 |     memcpy(k, mapped, (size_t)mlen);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:269:10: warning: multilevel pointer conversion from 'char **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]
+  269 |     free(pp->keys);
+      |          ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:271:10: warning: multilevel pointer conversion from 'char **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]
+  271 |     free(pp->raw_comps);
+      |          ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:273:5: warning: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  273 |     memset(pp, 0, sizeof(*pp));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:273:5: note: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11
+  273 |     memset(pp, 0, sizeof(*pp));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:278:5: warning: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  278 |     memset(out, 0, sizeof(*out));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:278:5: note: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11
+  278 |     memset(out, 0, sizeof(*out));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:293:5: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  293 |     memcpy(out->raw_bytes, raw, raw_len);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:293:5: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  293 |     memcpy(out->raw_bytes, raw, raw_len);
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:308:17: warning: multilevel pointer conversion from 'void *' to 'char **', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]
+  308 |     out->keys = calloc(cap, sizeof(char *));
+      |                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:310:22: warning: multilevel pointer conversion from 'void *' to 'char **', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]
+  310 |     out->raw_comps = calloc(cap, sizeof(char *));
+      |                      ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:348:25: warning: 'out->keys' may be set to null if 'realloc' fails, which may result in a leak of the original buffer [bugprone-suspicious-realloc-usage]
+  348 |             out->keys = realloc(out->keys, cap * sizeof(char *));
+      |             ~~~~~~~~~   ^       ~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:348:25: warning: multilevel pointer conversion from 'void *' to 'char **', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:348:33: warning: multilevel pointer conversion from 'char **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]
+  348 |             out->keys = realloc(out->keys, cap * sizeof(char *));
+      |                                 ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:349:29: warning: 'out->key_lens' may be set to null if 'realloc' fails, which may result in a leak of the original buffer [bugprone-suspicious-realloc-usage]
+  349 |             out->key_lens = realloc(out->key_lens, cap * sizeof(size_t));
+      |             ~~~~~~~~~~~~~   ^       ~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:350:30: warning: 'out->raw_comps' may be set to null if 'realloc' fails, which may result in a leak of the original buffer [bugprone-suspicious-realloc-usage]
+  350 |             out->raw_comps = realloc(out->raw_comps, cap * sizeof(char *));
+      |             ~~~~~~~~~~~~~~   ^       ~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:350:30: warning: multilevel pointer conversion from 'void *' to 'char **', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:350:38: warning: multilevel pointer conversion from 'char **' to 'void *', please use explicit cast [bugprone-multi-level-implicit-pointer-conversion]
+  350 |             out->raw_comps = realloc(out->raw_comps, cap * sizeof(char *));
+      |                                      ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:351:34: warning: 'out->raw_comp_lens' may be set to null if 'realloc' fails, which may result in a leak of the original buffer [bugprone-suspicious-realloc-usage]
+  351 |             out->raw_comp_lens = realloc(out->raw_comp_lens, cap * sizeof(size_t));
+      |             ~~~~~~~~~~~~~~~~~~   ^       ~~~~~~~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:362:9: warning: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  362 |         memcpy(rc, cp, clen);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:362:9: note: Call to function 'memcpy' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memcpy_s' in case of C11
+  362 |         memcpy(rc, cp, clen);
+      |         ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:433:49: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+  433 |                                            &na, UTF8PROC_STABLE | UTF8PROC_DECOMPOSE);
+      |                                                 ^~~~~~~~~~~~~~~ ~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:436:49: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+  436 |                                            &nb, UTF8PROC_STABLE | UTF8PROC_DECOMPOSE);
+      |                                                 ^~~~~~~~~~~~~~~ ~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:453:41: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  453 |     if (out_raw_check && check_cap > 0) snprintf(out_raw_check, check_cap, "rejected");
+      |                                         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:453:41: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  453 |     if (out_raw_check && check_cap > 0) snprintf(out_raw_check, check_cap, "rejected");
+      |                                         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:459:9: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+  459 |         snprintf(out_raw_check, check_cap, "%s", intact ? "INTACT" : "MUTATED");
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:459:9: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+  459 |         snprintf(out_raw_check, check_cap, "%s", intact ? "INTACT" : "MUTATED");
+      |         ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:491:24: warning: 'idx->entries' may be set to null if 'realloc' fails, which may result in a leak of the original buffer [bugprone-suspicious-realloc-usage]
+  491 |         idx->entries = realloc(idx->entries, idx->cap * sizeof(index_entry_t));
+      |         ~~~~~~~~~~~~   ^       ~~~~~~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:497:16: warning: Excessive padding in 'struct path_pair_case' (8 padding bytes, where 0 is optimal). Optimal fields order: label, first, first_len, second, second_len, first_is_dir, second_is_dir, consider reordering the fields or adding explicit padding members [clang-analyzer-optin.performance.Padding]
+  497 | typedef struct path_pair_case {
+      |         ~~~~~~~^~~~~~~~~~~~~~~~
+  498 |     const char *label;
+      |     ~~~~~~~~~~~~~~~~~~
+  499 |     const char *first;
+      |     ~~~~~~~~~~~~~~~~~~
+  500 |     size_t first_len;
+      |     ~~~~~~~~~~~~~~~~~
+  501 |     int first_is_dir;
+      |     ~~~~~~~~~~~~~~~~~
+  502 |     const char *second; /* optional second colliding/adjacent path */
+      |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  503 |     size_t second_len;
+      |     ~~~~~~~~~~~~~~~~~~
+  504 |     int second_is_dir;
+      |     ~~~~~~~~~~~~~~~~~~
+  505 | } path_pair_case_t;
+      | ~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/src/main.c:497:16: note: Excessive padding in 'struct path_pair_case' (8 padding bytes, where 0 is optimal). Optimal fields order: label, first, first_len, second, second_len, first_is_dir, second_is_dir, consider reordering the fields or adding explicit padding members
+  497 | typedef struct path_pair_case {
+      |         ~~~~~~~^~~~~~~~~~~~~~~~
+  498 |     const char *label;
+      |     ~~~~~~~~~~~~~~~~~~
+  499 |     const char *first;
+      |     ~~~~~~~~~~~~~~~~~~
+  500 |     size_t first_len;
+      |     ~~~~~~~~~~~~~~~~~
+  501 |     int first_is_dir;
+      |     ~~~~~~~~~~~~~~~~~
+  502 |     const char *second; /* optional second colliding/adjacent path */
+      |     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  503 |     size_t second_len;
+      |     ~~~~~~~~~~~~~~~~~~
+  504 |     int second_is_dir;
+      |     ~~~~~~~~~~~~~~~~~~
+  505 | } path_pair_case_t;
+      | ~
+Suppressed 8 warnings (8 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_11_abi_prototype/arcx_proto.c ---
+[1/1] (1/2) Processing file /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c.
+6 warnings generated.
+[1/1] (2/2) Processing file /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c.
+12 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c:21:37: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+   21 |     return (ARCX_PROTO_ABI_MAJOR << 16) | (ARCX_PROTO_ABI_MINOR << 8) | ARCX_PROTO_ABI_PATCH;
+      |                                  ~~ ^~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c:21:68: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+   21 |     return (ARCX_PROTO_ABI_MAJOR << 16) | (ARCX_PROTO_ABI_MINOR << 8) | ARCX_PROTO_ABI_PATCH;
+      |                                                                 ~~ ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c:35:5: warning: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   35 |     memset(opts, 0, sizeof(*opts));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c:35:5: note: Call to function 'memset' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'memset_s' in case of C11
+   35 |     memset(opts, 0, sizeof(*opts));
+      |     ^~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c:37:30: warning: performing an implicit widening conversion to type 'uint64_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+   37 |     opts->max_bytes_budget = 64u * 1024u * 1024u;
+      |                              ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c:37:30: note: make conversion explicit to silence this warning
+    4 |     opts->max_bytes_budget = 64u * 1024u * 1024u;
+      |                              ^~~~~~~~~~~~~~~~~~~
+      |                              (uint64_t)(        )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c:37:30: note: perform multiplication in a wider type
+   37 |     opts->max_bytes_budget = 64u * 1024u * 1024u;
+      |                              ^~~~~~~~~~~
+      |                              (uint64_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c:88:5: warning: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   88 |     snprintf(s, 128, "backend=c11 budget=%llu threads=%d flags=0x%x",
+      |     ^~~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto.c:88:5: note: Call to function 'snprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'snprintf_s' in case of C11
+   88 |     snprintf(s, 128, "backend=c11 budget=%llu threads=%d flags=0x%x",
+      |     ^~~~~~~~
+Suppressed 2 warnings (2 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_11_abi_prototype/arcx_proto_cpp_impl.cpp ---
+19 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto_cpp_impl.cpp:25:37: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+   25 |     return (ARCX_PROTO_ABI_MAJOR << 16) | (ARCX_PROTO_ABI_MINOR << 8) | ARCX_PROTO_ABI_PATCH;
+      |                                  ~~ ^~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto_cpp_impl.cpp:25:68: warning: use of a signed integer operand with a binary bitwise operator [bugprone-signed-bitwise]
+   25 |     return (ARCX_PROTO_ABI_MAJOR << 16) | (ARCX_PROTO_ABI_MINOR << 8) | ARCX_PROTO_ABI_PATCH;
+      |                                                                 ~~ ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto_cpp_impl.cpp:41:30: warning: performing an implicit widening conversion to type 'uint64_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+   41 |     opts->max_bytes_budget = 64u * 1024u * 1024u;
+      |                              ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto_cpp_impl.cpp:41:30: note: make conversion explicit to silence this warning
+   41 |     opts->max_bytes_budget = 64u * 1024u * 1024u;
+      |                              ^~~~~~~~~~~~~~~~~~~
+      |                              static_cast<uint64_t>( )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/src/arcx_proto_cpp_impl.cpp:41:30: note: perform multiplication in a wider type
+   41 |     opts->max_bytes_budget = 64u * 1024u * 1024u;
+      |                              ^~~~~~~~~~~
+      |                              static_cast<uint64_t>( )
+Suppressed 16 warnings (16 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_11_abi_prototype/consumer_c11.c ---
+[1/1] (1/3) Processing file /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c.
+7 warnings generated.
+[1/1] (2/3) Processing file /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c.
+14 warnings generated.
+[1/1] (3/3) Processing file /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c.
+21 warnings generated.
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:12:9: warning: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   12 |         fprintf(stderr, "FAIL: struct_size guard did not trigger\n");
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:12:9: note: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+   12 |         fprintf(stderr, "FAIL: struct_size guard did not trigger\n");
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:19:29: warning: performing an implicit widening conversion to type 'uint64_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+   19 |     opts.max_bytes_budget = 128u * 1024u * 1024u;
+      |                             ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:19:29: note: make conversion explicit to silence this warning
+    4 | #include <stdio.h>
+    5 | 
+    6 | int main(void) {
+    7 |     printf("[C11 Consumer] version=%s abi=0x%06x\n",
+    8 |            arcx_proto_version_string(), arcx_proto_abi_version());
+    9 | 
+   10 |     arcx_proto_options_t bad_opts;
+   11 |     if (arcx_proto_options_init(&bad_opts, 4u) != ARCX_PROTO_ERR_STRUCT_SIZE) {
+   12 |         fprintf(stderr, "FAIL: struct_size guard did not trigger\n");
+   13 |         return 1;
+   14 |     }
+   15 | 
+   16 |     arcx_proto_options_t opts;
+   17 |     if (arcx_proto_options_init(&opts, (uint32_t)sizeof(opts)) != ARCX_PROTO_OK) return 1;
+   18 |     opts.flags = 0x5Au;
+   19 |     opts.max_bytes_budget = 128u * 1024u * 1024u;
+      |                             ^~~~~~~~~~~~~~~~~~~~
+      |                             (uint64_t)(         )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:19:29: note: perform multiplication in a wider type
+   19 |     opts.max_bytes_budget = 128u * 1024u * 1024u;
+      |                             ^~~~~~~~~~~~
+      |                             (uint64_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:25:9: warning: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   25 |         fprintf(stderr, "FAIL: ctx_create st=%d\n", (int)st);
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:25:9: note: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+   25 |         fprintf(stderr, "FAIL: ctx_create st=%d\n", (int)st);
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:32:14: warning: performing an implicit widening conversion to type 'uint64_t' (aka 'unsigned long') of a multiplication performed in type 'unsigned int' [bugprone-implicit-widening-of-multiplication-result]
+   32 |         b != 128u * 1024u * 1024u || t != 4) {
+      |              ^
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:32:14: note: make conversion explicit to silence this warning
+   32 |         b != 128u * 1024u * 1024u || t != 4) {
+      |              ^~~~~~~~~~~~~~~~~~~~
+      |              (uint64_t)(         )
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:32:14: note: perform multiplication in a wider type
+   32 |         b != 128u * 1024u * 1024u || t != 4) {
+      |              ^~~~~~~~~~~~
+      |              (uint64_t)
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:33:9: warning: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   33 |         fprintf(stderr, "FAIL: query_budget mismatch\n");
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:33:9: note: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+   33 |         fprintf(stderr, "FAIL: query_budget mismatch\n");
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:50:9: warning: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11 [clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling]
+   50 |         fprintf(stderr, "FAIL: C11 layout mismatch!\n");
+      |         ^~~~~~~
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/tests/consumer_c11.c:50:9: note: Call to function 'fprintf' is insecure as it does not provide security checks introduced in the C11 standard. Replace with analogous functions that support length arguments or provides boundary checks such as 'fprintf_s' in case of C11
+   50 |         fprintf(stderr, "FAIL: C11 layout mismatch!\n");
+      |         ^~~~~~~
+Suppressed 3 warnings (3 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+--- clang-tidy: p0_11_abi_prototype/consumer_cpp17.cpp ---
+4 warnings generated.
+Suppressed 4 warnings (4 in non-user code).
+Use -header-filter=.* or leave it as default to display errors from all non-system headers. Use -system-headers to display errors from system headers as well.
+CLANG_TIDY_DONE (tidy_fail=0)

@@ -1,0 +1,3 @@
+908   execve("/usr/bin/env", ["env", "-i", "PATH=/home/sora/.gemini/antigrav"..., "ARCX_CANARY_HIT_FILE=/home/sora/"..., "/home/sora/agy/ARCX-Design-Docum"..., "native_gzip"], 0x7ffdd6376de0 /* 41 vars */) = 0
+908   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/clang/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "native_gzip"], 0x586688c3f190 /* 2 vars */) = 0
+908   +++ exited with 0 +++

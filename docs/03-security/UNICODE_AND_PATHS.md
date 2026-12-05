@@ -1,0 +1,96 @@
+# 统一路径与 Unicode 处理模型（v1.0.1）
+
+本文档解决 v1.0.0 缺失跨平台非 UTF-8 路径表示、Unicode 规范化破坏风险以及不同文件系统路径碰撞规则的问题。
+
+## 1. 核心原则（`DECIDED`）
+
+1. **禁止全局破坏性 Unicode 规范化：**  
+   **不得**把归档内的所有路径统一转换为 NFC 或 NFD 后再写出或存入新归档！Linux/POSIX 传统文件名及某些历史项目依赖原始字节序列（例如同时兼容既有构造或精确校验和），盲目规范化会破坏原始文件名语义、导致校验工具找不到文件或产生隐蔽覆盖。
+2. **分离“存储/传输表示”与“碰撞检测键”：**
+   - **原始路径（Raw Identity）：** 尽可能无损保留原始字节序列及编码属性；
+   - **碰撞归一化键（Collision Key）：** 仅在内存索引中计算，用于判断“在目标平台上，两个条目是否会映射到同一个物理文件”。
+3. **路径不是普通 C 字符串：**  
+   必须严格区分四种路径语义：`host_input_path`（宿主机输入路径）、`archive_entry_path`（归档内部相对路径）、`dest_root_path`（目标根目录）和 `display_utf8`（人类日志/JSON 展示文本）。
+
+---
+
+## 2. 统一路径数据结构 `arcx_path`（`DECIDED` / API 形态 `TO_VALIDATE`）
+
+在核心引擎与公共 C API 中，路径通过结构化视图/不透明句柄表达（草案形态，Phase 0 后定型）：
+
+```c
+typedef enum arcx_path_encoding {
+    ARCX_PATH_ENC_UNKNOWN = 0,   /* 未知编码原始字节 */
+    ARCX_PATH_ENC_UTF8 = 1,      /* 经验证合法 UTF-8 */
+    ARCX_PATH_ENC_RAW_POSIX = 2, /* 含非 UTF-8 字节的 POSIX 路径 */
+    ARCX_PATH_ENC_UTF16_ORIG = 3 /* 来自 Windows UTF-16 转换 */
+} arcx_path_encoding;
+
+typedef struct arcx_path_view {
+    const uint8_t *raw_bytes;    /* 原始路径字节（不可含内嵌 NUL），长度由 raw_len 指定 */
+    size_t raw_len;
+    arcx_path_encoding encoding;
+    const char *display_utf8;    /* 保证为 NUL 结尾的合法 UTF-8 安全展示串（非法字节转义/替换） */
+} arcx_path_view;
+```
+
+**关键约束：**
+- 不依赖 `NUL` 结尾截断来判断长度，明确记录 `raw_len`，在组件解析器首步拒绝内部包含 `\0` 字节的伪造路径。
+- `display_utf8` **仅用于日志、错误信息、进度显示和人类列表**，严禁拿 `display_utf8` 直接作为文件系统 `open()` 参数！
+- 序列化到 JSON 时，若 `encoding == ARCX_PATH_ENC_UTF8` 直接输出标准字段；若含非 UTF-8 字节，见 [`JSON_OUTPUT_SPEC.md`](../06-interface/JSON_OUTPUT_SPEC.md) 的原始字节编码补充字段（如 base64/hex + 安全展示串）。
+
+---
+
+## 3. 各平台与文件系统路径规则
+
+### 3.1 Linux / POSIX（`DECIDED`）
+- 文件名本质是除 `/` 和 `\0` 外的任意字节序列。
+- **压缩时：** 直接保留原始字节写入 TAR/PAX 等支持原始字节的容器，不因宿主机 `LC_CTYPE` 为 `"C"` 而破坏非 ASCII 文件名；对于要求 UTF-8 的格式（如标注 UTF-8 标志的 ZIP），若遇到非 UTF-8 字节，必须按策略报错或明确剥离 UTF-8 标志并告警，不得静默改写成 `?`。
+- **解压时：** 如果目标文件系统为典型区分大小写、支持任意字节的 POSIX 挂载点（如常规 ext4/xfs），合法非 UTF-8 路径可按原始字节写出（除非调用方显式开启 `--require-utf8` 安全策略）；若路径包含 `\0`、前缀 `/`、组件 `.` 或 `..`，一律拒绝。
+- **特殊情况：** Linux ext4/f2fs 目录若启用了内核 `casefold` 属性，行为接近大小写不敏感文件系统，碰撞检测需覆盖之（`PLANNED`）。
+
+### 3.2 Windows（`DECIDED` / `P0-09 PASS`）
+- Win32 原生文件系统路径基于 **UTF-16LE**。
+- **边界转换：** 引擎内部 UTF-8 ↔ UTF-16 转换必须使用严格校验（禁止替换非法代理对 `U+D800`–`U+DFFF` 后静默继续！遇到无法无损映射到 UTF-16 的非 UTF-8 POSIX 路径，在 Windows 上必须直接以 `SECURITY_REJECTED` / `UNSUPPORTED_FORMAT` 或明确编码错误拒绝该条目，**绝不替换成 `?` 或 `_` 写盘造成碰撞**）。
+- **Windows 特有安全校验清单（逐组件检查）：**
+  1. 拒绝盘符（`C:`）、UNC（`\\host\share`）、设备路径（`\\.\`、`\\?\`）；
+  2. 拒绝反斜杠与正斜杠混用带来的穿越歧义（归档路径规范中按 `/` 切分，若组件内部出现 `\` 在严格跨平台/安全模式下默认拒绝或按平台策略明确拒绝）；
+  3. 拒绝非法字符 `< > : " / \ | ? *` 及 ASCII 控制字符 `0x00`–`0x1F`；
+  4. **拒绝 Windows 保留设备名：** `CON`、`PRN`、`AUX`、`NUL`、`COM1`–`COM9`、`LPT1`–`LPT9`（大小写不敏感，且包括带任意扩展名的变体如 `NUL.txt`、`con.tar.gz`）；
+  5. **拒绝组件尾部空格与尾部句点：** Win32 普通路径 API 会静默剥离文件名末尾的 `.` 和 `' '`（例如 `"evil. "` 变成 `"evil"`），这会绕过后缀检查或覆盖同名文件，因此组件末尾含 `' '` 或 `'.'`（除去已被禁止的 `.` 与 `..`）在安全解压中必须拒绝！
+  6. **长路径处理：** 平台层在调用 Win32 宽字符 API 时通过受控方式规范化并使用 `\\?\` 绝对前缀突破 260 字符限制（仅在引擎路径解析验证完毕后于 `platform/win32` 内部拼接，绝不信任归档输入自带 `\\?\`）。
+
+### 3.3 macOS APFS / HFS+（`DECIDED` / `P0-10 TO_VALIDATE`）
+- **大小写不敏感 + 大小写保留：** 默认 APFS 卷对 `"Readme"` 与 `"readme"` 视为同一物理文件。
+- **NFC / NFD Unicode 行为：**
+  - HFS+ 强制将文件名转为近似 NFD 存储；APFS 默认保留创建时的字节形式，但对规范等价（Canonical Equivalence，NFC vs NFD）的字符串执行**规范化不敏感比较**（即同一目录下不能同时存在 NFC 的 `café` 与 NFD 的 `café`，后者会覆盖前者或冲突）。
+  - 某些跨平台归档（如 Linux 打包的 NFC 文件与 macOS 打包的 NFD 文件混合，或恶意构造同时含 NFC 和 NFD 同名条目的归档）会在 macOS 上触发隐蔽覆盖！
+
+---
+
+## 4. 跨文件系统碰撞检测矩阵（`DECIDED`）
+
+为了在不修改原始文件名的前提下阻止碰撞攻击，ARCX 在内存条目表中为目标目录生成**碰撞键（Collision Key）**：
+
+| 目标文件系统策略 | 碰撞键规则 | 说明 |
+|---|---|---|
+| `STRICT_POSIX_BYTES` | 原始合法字节序列（无折叠） | 仅检测完全字节重复 |
+| `CASE_INSENSITIVE`（Windows NTFS / exFAT / FAT / ext4-casefold） | Unicode 简单大小写折叠（Simple Case Folding） | 检测 `a.txt` vs `A.txt` |
+| `MACOS_APFS` | Unicode 大小写折叠 + NFD/NFC 规范化等价折叠 | 同时检测大小写碰撞与 NFC/NFD 碰撞 |
+| `CROSS_PLATFORM_STRICT`（默认安全基线或可选严格策略） | 全开启：大小写折叠 + NFC/NFD 折叠 + Windows 保留名/非法字符检查 | 保证任何平台上都不发生跨条目覆盖 |
+
+**选型验证结论（`P0-10 PARTIAL` —— 逻辑矩阵 `utf8proc 2.12.0` 已验证，待 Windows NTFS / macOS APFS 实卷复测）：**  
+1. 已在 Linux GCC / Clang / ASan+UBSan 下基于 `utf8proc 2.12.0`（MIT，`358 KB` 动态库，支持 Unicode `18.0.0`，无 C++ 运行时依赖）验证 17 组路径规则 × 4 种文件系统策略：
+   - 严格隔离 `raw_bytes`（实测 Accepted 条目 `raw=INTACT`）、`display_utf8` 与 `collision_key`；
+   - `NTFS_WIN32` 采用 `utf8proc_tolower()` 1:1 映射（精确对齐 NTFS 不合并 NFC/NFD 且保留 `straße` vs `STRASSE` 差异的特性）并拦截保留名/非法字符/尾随空格点；
+   - `MACOS_APFS` 与 `CROSS_PLATFORM_STRICT` 采用 `UTF8PROC_STABLE | UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD` 同时检出 NFC/NFD 碰撞与 Unicode 大小写折叠碰撞及文件/目录前缀碰撞；
+2. 决定首版采用轻量 MIT 许可 **`utf8proc`** 计算内存碰撞键（不用于篡改原始路径）。
+
+---
+
+## 5. `libarchive` 与全局 `locale` 陷阱（`DECIDED` / `P0-07 + TASK-02 PARTIAL`）
+
+C 程序作为库被宿主应用嵌入时，**严禁调用 `setlocale()` 修改进程全局状态**（非线程安全，且破坏宿主程序）。`P0-07` 与 `TASK-02` 已实测证实：
+- 在 `"C"`/`"POSIX"` locale（`CODESET=ANSI_X3.4-1968`）下调用 `archive_entry_update_pathname_utf8()` 写入非 ASCII PAX 路径（及在 `C.utf8` + `hdrcharset=BINARY` 下写入非 UTF-8 字节）会触发 `libarchive 3.8.11` **`SIGSEGV`**（`archive_write_set_format_pax.c:338,1172`）。
+- 适配器必须只读检查 `nl_langinfo(CODESET)` 并预先执行严格 RFC-3629 UTF-8 校验：在非 UTF-8 locale 下严禁调用 `update_pathname_utf8()`；按策略区分 `REQUIRE_UTF8`（直接拒绝 `REJECT_NON_UTF8_LOCALE`/`REJECT_INVALID_BYTES`）与 `ALLOW_RAW_FALLBACK`（仅在明确允许保留 POSIX 原始字节时显式切为 `hdrcharset=BINARY` + `set_pathname()`），**绝不拿 `BINARY` 充当所有编码问题的通用掩盖手段**。
+- 读取侧优先读取 `archive_entry_pathname_utf8()`；若返回 `NULL`（如 `BINARY` 或老式无标志字节），回退 `archive_entry_pathname()` 并经 `validate_utf8_strict` 标注为 `ARCX_PATH_ENC_RAW_POSIX`。

@@ -1,0 +1,1 @@
+UNGUARDED_WRITE grzip: add=ARCHIVE_WARN(Error closing program: grzip) open=ARCHIVE_OK hdr=ARCHIVE_OK wd=19 close=ARCHIVE_FATAL bytes=0 err=Error closing program: grzip

@@ -1,0 +1,3 @@
+440   execve("/usr/bin/env", ["env", "-i", "PATH=/home/sora/agy/ARCX-Design-"..., "ARCX_CANARY_HIT_FILE=/home/sora/"..., "/home/sora/agy/ARCX-Design-Docum"..., "builtin_compress"], 0x7fff1a665b90 /* 41 vars */) = 0
+440   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "builtin_compress"], 0x5d546f6f8190 /* 2 vars */) = 0
+440   +++ exited with 0 +++

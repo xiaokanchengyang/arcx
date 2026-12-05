@@ -1,0 +1,8 @@
+806   execve("/usr/bin/env", ["env", "-i", "PATH=/home/sora/agy/ARCX-Design-"..., "ARCX_CANARY_HIT_FILE=/home/sora/"..., "/home/sora/agy/ARCX-Design-Docum"..., "unguarded_read_grzip"], 0x7fff3ee963c0 /* 41 vars */) = 0
+806   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "unguarded_read_grzip"], 0x62494beb7190 /* 2 vars */) = 0
+806   vfork( <unfinished ...>
+807   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/grzip", ["grzip", "-d"], 0x7fff7451a5c0 /* 2 vars */ <unfinished ...>
+806   <... vfork resumed>)              = 807
+807   <... execve resumed>)             = 0
+807   +++ exited with 1 +++
+806   +++ exited with 0 +++

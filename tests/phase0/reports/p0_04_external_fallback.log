@@ -1,0 +1,143 @@
+=== Building P0-04 (CMake + Ninja + CC=gcc) ===
+-- The C compiler identification is GNU 16.2.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "3.0.11")
+-- Checking for module 'libarchive'
+--   Found libarchive, version 3.8.11
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc
+[1/2] Building C object CMakeFiles/p0_04_external_fallback.dir/src/main.c.o
+[2/2] Linking C executable p0_04_external_fallback
+
+=== Suite 1: Guarded Native Filters & Builtins (Normal / Empty / Canary PATH) ===
+guarded_normal_native_gzip                   | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE gzip (ver=1.4, archive_bytes=116)
+guarded_normal_native_zstd                   | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE zstd (ver=1.6.0, archive_bytes=113)
+guarded_normal_native_xz                     | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE xz (ver=5.8.4, archive_bytes=160)
+guarded_normal_native_bzip2                  | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE bzip2 (ver=1.0.8, 13-Jul-2019, archive_bytes=131)
+guarded_normal_native_lz4                    | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE lz4 (ver=1.11.1, archive_bytes=145)
+guarded_normal_builtin_compress              | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE compress (ver=builtin, archive_bytes=156)
+guarded_normal_builtin_b64                   | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE b64encode (ver=builtin, archive_bytes=2792)
+guarded_empty_native_gzip                    | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE gzip (ver=1.4, archive_bytes=116)
+guarded_empty_native_zstd                    | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE zstd (ver=1.6.0, archive_bytes=113)
+guarded_empty_native_xz                      | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE xz (ver=5.8.4, archive_bytes=160)
+guarded_empty_native_bzip2                   | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE bzip2 (ver=1.0.8, 13-Jul-2019, archive_bytes=131)
+guarded_empty_native_lz4                     | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE lz4 (ver=1.11.1, archive_bytes=145)
+guarded_empty_builtin_compress               | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE compress (ver=builtin, archive_bytes=156)
+guarded_empty_builtin_b64                    | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE b64encode (ver=builtin, archive_bytes=2792)
+guarded_canary_native_gzip                   | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE gzip (ver=1.4, archive_bytes=116)
+guarded_canary_native_zstd                   | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE zstd (ver=1.6.0, archive_bytes=113)
+guarded_canary_native_xz                     | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE xz (ver=5.8.4, archive_bytes=160)
+guarded_canary_native_bzip2                  | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE bzip2 (ver=1.0.8, 13-Jul-2019, archive_bytes=131)
+guarded_canary_native_lz4                    | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE lz4 (ver=1.11.1, archive_bytes=145)
+guarded_canary_builtin_compress              | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE compress (ver=builtin, archive_bytes=156)
+guarded_canary_builtin_b64                   | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: PASS_NATIVE b64encode (ver=builtin, archive_bytes=2792)
+
+=== Suite 2: Double-Lock Abort on Unlinked Filters (Canary PATH) ===
+doublelock_canary_double_lock_lzop           | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: LOCK2_WRITE lzop: ret=ARCHIVE_WARN msg=Using external lzop program for lzop compression -> freeing without open()
+    out: LOCK2_READ  lzop: ret=ARCHIVE_WARN msg=Using external lzop program for lzop decompression -> freeing without open()
+doublelock_canary_double_lock_lrzip          | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: LOCK2_WRITE lrzip: ret=ARCHIVE_WARN msg=Using external lrzip program for lrzip compression -> freeing without open()
+    out: LOCK2_READ  lrzip: ret=ARCHIVE_WARN msg=Using external lrzip program for lrzip decompression -> freeing without open()
+doublelock_canary_double_lock_grzip          | rc=0   | sig=none       | sigpipe=0  | fork/clone=0  | ext_exec=0  | canary=0  | PASS
+    out: LOCK2_WRITE grzip: ret=ARCHIVE_WARN msg=Using external grzip program for grzip compression -> freeing without open()
+    out: LOCK2_READ  grzip: ret=ARCHIVE_WARN msg=Using external grzip program for grzip decompression -> freeing without open()
+
+=== Suite 3: Unguarded Control Cases (Proving External Fallback & SIGPIPE Hazard) ===
+control_empty_unguarded_write_lzop           | rc=141 | sig=signal_13  | sigpipe=2  | fork/clone=1  | ext_exec=1  | canary=0  | HAZARD_CRASH(signal_13)
+    strace: 533   vfork( <unfinished ...>
+    strace: 534   execve("lzop", ["lzop"], 0x7fff14ae8520 /* 2 vars */) = -1 ENOENT (No such file or directory)
+    strace: 533   <... vfork resumed>)              = 534
+    strace: 533   --- SIGPIPE {si_signo=SIGPIPE, si_code=SI_USER, si_pid=533, si_uid=1000} ---
+    strace: 533   +++ killed by SIGPIPE +++
+control_empty_unguarded_write_lrzip          | rc=141 | sig=signal_13  | sigpipe=2  | fork/clone=1  | ext_exec=1  | canary=0  | HAZARD_CRASH(signal_13)
+    strace: 556   vfork( <unfinished ...>
+    strace: 557   execve("lrzip", ["lrzip", "-q"], 0x7ffc5b1ad4c0 /* 2 vars */) = -1 ENOENT (No such file or directory)
+    strace: 556   <... vfork resumed>)              = 557
+    strace: 556   --- SIGPIPE {si_signo=SIGPIPE, si_code=SI_USER, si_pid=556, si_uid=1000} ---
+    strace: 556   +++ killed by SIGPIPE +++
+control_empty_unguarded_write_grzip          | rc=141 | sig=signal_13  | sigpipe=2  | fork/clone=1  | ext_exec=1  | canary=0  | HAZARD_CRASH(signal_13)
+    strace: 579   vfork( <unfinished ...>
+    strace: 580   execve("grzip", ["grzip"], 0x7ffe5794b200 /* 2 vars */) = -1 ENOENT (No such file or directory)
+    strace: 579   <... vfork resumed>)              = 580
+    strace: 579   --- SIGPIPE {si_signo=SIGPIPE, si_code=SI_USER, si_pid=579, si_uid=1000} ---
+    strace: 579   +++ killed by SIGPIPE +++
+control_empty_unguarded_read_lzop            | rc=0   | sig=none       | sigpipe=0  | fork/clone=1  | ext_exec=1  | canary=0  | HAZARD_SPAWN
+    out: UNGUARDED_READ lzop: sup=ARCHIVE_WARN(Child process exited with status 254) open=ARCHIVE_FATAL err=Child process exited with status 254
+    strace: 602   vfork( <unfinished ...>
+    strace: 603   execve("lzop", ["lzop", "-d"], 0x7ffe02fb0000 /* 2 vars */) = -1 ENOENT (No such file or directory)
+    strace: 602   <... vfork resumed>)              = 603
+control_empty_unguarded_read_lrzip           | rc=0   | sig=none       | sigpipe=0  | fork/clone=1  | ext_exec=1  | canary=0  | HAZARD_SPAWN
+    out: UNGUARDED_READ lrzip: sup=ARCHIVE_WARN(Child process exited with status 254) open=ARCHIVE_FATAL err=Child process exited with status 254
+    strace: 625   vfork( <unfinished ...>
+    strace: 626   execve("lrzip", ["lrzip", "-d", "-q"], 0x7ffde51fe680 /* 2 vars */) = -1 ENOENT (No such file or directory)
+    strace: 625   <... vfork resumed>)              = 626
+control_empty_unguarded_read_grzip           | rc=0   | sig=none       | sigpipe=0  | fork/clone=1  | ext_exec=1  | canary=0  | HAZARD_SPAWN
+    out: UNGUARDED_READ grzip: sup=ARCHIVE_WARN(Child process exited with status 254) open=ARCHIVE_FATAL err=Child process exited with status 254
+    strace: 648   vfork( <unfinished ...>
+    strace: 649   execve("grzip", ["grzip", "-d"], 0x7fff0d61b390 /* 2 vars */) = -1 ENOENT (No such file or directory)
+    strace: 648   <... vfork resumed>)              = 649
+control_canary_unguarded_write_lzop          | rc=0   | sig=none       | sigpipe=0  | fork/clone=1  | ext_exec=1  | canary=1  | HAZARD_SPAWN
+    out: UNGUARDED_WRITE lzop: add=ARCHIVE_WARN(Error closing program: lzop) open=ARCHIVE_OK hdr=ARCHIVE_OK wd=19 close=ARCHIVE_FATAL bytes=0 err=Error closing program: lzop
+    hit: CANARY_EXECUTED tool=lzop args=
+    strace: 671   vfork( <unfinished ...>
+    strace: 672   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/lzop", ["lzop"], 0x7ffe8785dcd0 /* 2 vars */ <unfinished ...>
+    strace: 671   <... vfork resumed>)              = 672
+control_canary_unguarded_write_lrzip         | rc=0   | sig=none       | sigpipe=0  | fork/clone=1  | ext_exec=1  | canary=1  | HAZARD_SPAWN
+    out: UNGUARDED_WRITE lrzip: add=ARCHIVE_WARN(Error closing program: lrzip) open=ARCHIVE_OK hdr=ARCHIVE_OK wd=19 close=ARCHIVE_FATAL bytes=0 err=Error closing program: lrzip
+    hit: CANARY_EXECUTED tool=lrzip args=-q
+    strace: 698   vfork( <unfinished ...>
+    strace: 699   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/lrzip", ["lrzip", "-q"], 0x7fff5ec9f320 /* 2 vars */ <unfinished ...>
+    strace: 698   <... vfork resumed>)              = 699
+control_canary_unguarded_write_grzip         | rc=0   | sig=none       | sigpipe=0  | fork/clone=1  | ext_exec=1  | canary=1  | HAZARD_SPAWN
+    out: UNGUARDED_WRITE grzip: add=ARCHIVE_WARN(Error closing program: grzip) open=ARCHIVE_OK hdr=ARCHIVE_OK wd=19 close=ARCHIVE_FATAL bytes=0 err=Error closing program: grzip
+    hit: CANARY_EXECUTED tool=grzip args=
+    strace: 725   vfork( <unfinished ...>
+    strace: 726   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/grzip", ["grzip"], 0x7ffd191ada10 /* 2 vars */ <unfinished ...>
+    strace: 725   <... vfork resumed>)              = 726
+control_canary_unguarded_read_lzop           | rc=0   | sig=none       | sigpipe=0  | fork/clone=1  | ext_exec=1  | canary=1  | HAZARD_SPAWN
+    out: UNGUARDED_READ lzop: sup=ARCHIVE_WARN(Child process exited with status 1) open=ARCHIVE_FATAL err=Child process exited with status 1
+    hit: CANARY_EXECUTED tool=lzop args=-d
+    strace: 752   vfork( <unfinished ...>
+    strace: 753   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/lzop", ["lzop", "-d"], 0x7fffc6ec66b0 /* 2 vars */ <unfinished ...>
+    strace: 752   <... vfork resumed>)              = 753
+control_canary_unguarded_read_lrzip          | rc=0   | sig=none       | sigpipe=0  | fork/clone=1  | ext_exec=1  | canary=1  | HAZARD_SPAWN
+    out: UNGUARDED_READ lrzip: sup=ARCHIVE_WARN(Child process exited with status 1) open=ARCHIVE_FATAL err=Child process exited with status 1
+    hit: CANARY_EXECUTED tool=lrzip args=-d -q
+    strace: 779   vfork( <unfinished ...>
+    strace: 780   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/lrzip", ["lrzip", "-d", "-q"], 0x7ffcf65685f0 /* 2 vars */ <unfinished ...>
+    strace: 779   <... vfork resumed>)              = 780
+control_canary_unguarded_read_grzip          | rc=0   | sig=none       | sigpipe=0  | fork/clone=1  | ext_exec=1  | canary=1  | HAZARD_SPAWN
+    out: UNGUARDED_READ grzip: sup=ARCHIVE_WARN(Child process exited with status 1) open=ARCHIVE_FATAL err=Child process exited with status 1
+    hit: CANARY_EXECUTED tool=grzip args=-d
+    strace: 806   vfork( <unfinished ...>
+    strace: 807   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/grzip", ["grzip", "-d"], 0x7fff7451a5c0 /* 2 vars */ <unfinished ...>
+    strace: 806   <... vfork resumed>)              = 807
+
+=== Guarded Suite Hard Failures (gcc): 0 ===

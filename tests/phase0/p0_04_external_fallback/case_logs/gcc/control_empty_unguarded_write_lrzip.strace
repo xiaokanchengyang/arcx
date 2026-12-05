@@ -1,0 +1,8 @@
+556   execve("/usr/bin/env", ["env", "-i", "PATH=", "ARCX_CANARY_HIT_FILE=/home/sora/"..., "/home/sora/agy/ARCX-Design-Docum"..., "unguarded_write_lrzip"], 0x7ffddede1440 /* 41 vars */) = 0
+556   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "unguarded_write_lrzip"], 0x58fcbe871190 /* 2 vars */) = 0
+556   vfork( <unfinished ...>
+557   execve("lrzip", ["lrzip", "-q"], 0x7ffc5b1ad4c0 /* 2 vars */) = -1 ENOENT (No such file or directory)
+556   <... vfork resumed>)              = 557
+557   +++ exited with 254 +++
+556   --- SIGPIPE {si_signo=SIGPIPE, si_code=SI_USER, si_pid=556, si_uid=1000} ---
+556   +++ killed by SIGPIPE +++

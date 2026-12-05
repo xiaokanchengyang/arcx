@@ -1,0 +1,7 @@
+648   execve("/usr/bin/env", ["env", "-i", "PATH=", "ARCX_CANARY_HIT_FILE=/home/sora/"..., "/home/sora/agy/ARCX-Design-Docum"..., "unguarded_read_grzip"], 0x7ffec8fdc970 /* 41 vars */) = 0
+648   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "unguarded_read_grzip"], 0x576cf3ad0190 /* 2 vars */) = 0
+648   vfork( <unfinished ...>
+649   execve("grzip", ["grzip", "-d"], 0x7fff0d61b390 /* 2 vars */) = -1 ENOENT (No such file or directory)
+648   <... vfork resumed>)              = 649
+649   +++ exited with 254 +++
+648   +++ exited with 0 +++

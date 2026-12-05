@@ -1,0 +1,2 @@
+LOCK2_WRITE lrzip: ret=ARCHIVE_WARN msg=Using external lrzip program for lrzip compression -> freeing without open()
+LOCK2_READ  lrzip: ret=ARCHIVE_WARN msg=Using external lrzip program for lrzip decompression -> freeing without open()

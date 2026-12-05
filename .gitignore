@@ -1,0 +1,43 @@
+# Build directories (keep scripts such as build_and_run.sh)
+build/
+build_*/
+cmake-build-*/
+out/
+win_build/
+win_logs/
+tests/phase0/*/build/
+tests/phase0/*/build_*/
+
+# Compiled objects, binaries, libraries & debug symbols
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+
+# CMake / Ninja generated files
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json
+.ninja_deps
+.ninja_log
+build.ninja
+
+# OS / Editor / WSL artifacts
+*:Zone.Identifier
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+*.swp
+*.swo
+*~

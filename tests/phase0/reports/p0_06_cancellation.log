@@ -1,0 +1,58 @@
+=== Building P0-06 (CMake + Ninja + CC=gcc) ===
+-- The C compiler identification is GNU 16.2.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "3.0.11")
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Checking for module 'libarchive'
+--   Found libarchive, version 3.8.11
+-- Checking for module 'zlib'
+--   Found zlib, version 1.4
+-- Configuring done (0.6s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_06_cancellation/build/gcc
+[1/2] Building C object CMakeFiles/p0_06_cancellation.dir/src/main.c.o
+[2/2] Linking C executable p0_06_cancellation
+
+=== P0-06: Cancellation, Timeout & Error Granularity (libarchive 3.8.11) ===
+Fixture build elapsed: 7050.3 ms (zip=18855554B zst=16980593B xz=8819660B bomb_zip=130588B bomb_zst=4184B bomb_xz=19708B)
+=== 1. Cancellation & High-Ratio Bomb Tests (Guarded Subprocess) ===
+  large_zip_cancel_10ms          | arch=18855554B | dec=1749247B | cb=60(abort=0) | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_OK errno=0 msg="none" | elapsed=10.39ms latency=0.06ms
+  large_zstd_cancel_10ms         | arch=16980593B | dec=13499904B | cb=421(abort=1) | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FATAL errno=-1 msg="Truncated tar archive detected while reading data" | elapsed=10.26ms latency=0.01ms
+  large_xz_cancel_10ms           | arch=8819660B | dec=589312B | cb=19(abort=0) | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_OK errno=0 msg="none" | elapsed=10.39ms latency=0.09ms
+  bomb128M_zip_cb_only_5ms       | arch=130588B | dec=4174700B | cb=2(abort=1) | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FATAL errno=134 msg="Truncated ZIP file body" | elapsed=5.46ms latency=0.18ms
+  bomb128M_zstd_cb_only_5ms      | arch=4184B | dec=131464704B | cb=2(abort=1) | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FATAL errno=-1 msg="Truncated tar archive detected while reading data" | elapsed=21.67ms latency=16.45ms
+  bomb128M_xz_cb_only_5ms        | arch=19708B | dec=27196928B | cb=2(abort=1) | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FATAL errno=-1 msg="Truncated tar archive detected while reading data" | elapsed=52.30ms latency=47.05ms
+  bomb128M_xz_with_outer_5ms     | arch=19708B | dec=2948608B | cb=1(abort=0) | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_OK errno=0 msg="none" | elapsed=5.53ms latency=0.08ms
+  large_xz_timeout_20ms          | arch=8819660B | dec=1179136B | cb=38(abort=0) | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_OK errno=0 msg="none" | elapsed=20.32ms latency=20.32ms
+  bomb128M_zstd_timeout_5ms      | arch=4184B | dec=31194624B | cb=1(abort=0) | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_OK errno=0 msg="none" | elapsed=5.00ms latency=5.00ms
+
+=== 2. Cancellation During archive_read_next_header (Pre-data phase) ===
+  pre_cancelled_open_hdr: open=ARCHIVE_FATAL hdr=ARCHIVE_FATAL errno=125 msg="Cancelled in read_callback" cb=1(abort=1) elapsed=0.02ms
+
+=== 3. Error Granularity Matrix (CRC Error / Truncation / Unknown Method) ===
+  truncated_zip                | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FATAL hdr2=ARCHIVE_OK errno=-1 msg="ZIP decompression failed (-5)" | dec=65495
+  crc_corrupt_zip              | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FAILED hdr2=ARCHIVE_OK errno=-1 msg="ZIP bad CRC: 0xf54894b4 should be 0x2e2850f3" | dec=0
+  unknown_method99_zip         | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FAILED hdr2=ARCHIVE_OK errno=134 msg="Unsupported ZIP compression method (99: aes)" | dec=0
+  truncated_tar_gz             | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FATAL hdr2=ARCHIVE_OK errno=-1 msg="Truncated tar archive detected while reading data" | dec=65024
+  payload_corrupt_tar_gz       | open=ARCHIVE_FATAL hdr=ARCHIVE_FATAL blk=ARCHIVE_OK hdr2=ARCHIVE_FATAL errno=-1 msg="gzip decompression failed" | dec=0
+  crc_trailer_corrupt_tar_gz   | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_EOF hdr2=ARCHIVE_EOF errno=0 msg="none" | dec=131072
+  truncated_tar_zst            | open=ARCHIVE_FATAL hdr=ARCHIVE_FATAL blk=ARCHIVE_OK hdr2=ARCHIVE_FATAL errno=-1 msg="Truncated zstd input" | dec=0
+  crc_corrupt_tar_zst          | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FATAL hdr2=ARCHIVE_OK errno=-1 msg="Truncated tar archive detected while reading data" | dec=130560
+  truncated_tar_xz             | open=ARCHIVE_OK hdr=ARCHIVE_OK blk=ARCHIVE_FATAL hdr2=ARCHIVE_OK errno=-1 msg="Truncated tar archive detected while reading data" | dec=65024
+  crc_corrupt_tar_xz           | open=ARCHIVE_FATAL hdr=ARCHIVE_FATAL blk=ARCHIVE_OK hdr2=ARCHIVE_FATAL errno=-1 msg="Lzma library error: Corrupted input data" | dec=0
+  invalid_magic_for_tarxz      | open=ARCHIVE_FATAL hdr=ARCHIVE_FATAL blk=ARCHIVE_OK hdr2=ARCHIVE_FATAL errno=134 msg="Unrecognized archive format" | dec=0
+
+=== 4. TASK-01: .tar.gz Integrity Verification (Logical TAR EOF vs Physical GZIP Trailer) ===
+  targz_valid              | expect=VALID | default=ARCHIVE_EOF(e=0,"none") | concat1=ARCHIVE_EOF(e=0,"none") | arcx_zlib=PASS("ok",m=1) match=OK
+  targz_corrupt_crc32      | expect=FAIL  | default=ARCHIVE_EOF(e=0,"none") | concat1=ARCHIVE_EOF(e=0,"none") | arcx_zlib=REJECT_ZLIB("zlib=-3 (incorrect data check)",m=0) match=OK
+  targz_corrupt_isize      | expect=FAIL  | default=ARCHIVE_EOF(e=0,"none") | concat1=ARCHIVE_EOF(e=0,"none") | arcx_zlib=REJECT_ZLIB("zlib=-3 (incorrect length check)",m=0) match=OK
+  targz_trunc_trailer4B    | expect=FAIL  | default=ARCHIVE_FATAL(e=-1,"Truncated tar archive detected while reading data") | concat1=ARCHIVE_FATAL(e=-1,"Truncated tar archive detected while reading data") | arcx_zlib=REJECT_TAR("tar=ARCHIVE_FATAL",m=0) match=OK
+  targz_trunc_mid50        | expect=FAIL  | default=ARCHIVE_FATAL(e=-1,"Truncated tar archive detected while reading data") | concat1=ARCHIVE_FATAL(e=-1,"Truncated tar archive detected while reading data") | arcx_zlib=REJECT_TAR("tar=ARCHIVE_FATAL",m=0) match=OK
+  targz_trailing_garbage   | expect=FAIL  | default=ARCHIVE_EOF(e=0,"none") | concat1=ARCHIVE_EOF(e=0,"none") | arcx_zlib=REJECT_ZLIB("zlib=-3 (incorrect header check)",m=1) match=OK
+  targz_concat_2members    | expect=VALID | default=ARCHIVE_EOF(e=0,"none") | concat1=ARCHIVE_EOF(e=0,"none") | arcx_zlib=PASS("ok",m=2) match=OK

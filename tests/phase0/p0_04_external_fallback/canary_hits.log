@@ -1,0 +1,6 @@
+CANARY_EXECUTED:lzop args=
+CANARY_EXECUTED:lrzip args=-q
+CANARY_EXECUTED:grzip args=
+CANARY_EXECUTED:lzop args=-d
+CANARY_EXECUTED:lrzip args=-d -q
+CANARY_EXECUTED:grzip args=-d

@@ -1,0 +1,349 @@
+=== Building P0-07 (CMake + Ninja + CC=clang) ===
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/build/clang
+[1/2] Building C object CMakeFiles/p0_07_locale.dir/src/main.c.o
+[2/2] Linking C executable p0_07_locale
+
+=== P0-07: Locale, Pathname Encoding & Thread Safety (libarchive 3.8.11) ===
+
+=== 1. Pathname Encoding & Locale Matrix ===
+--- Locale req=(none) -> setlocale=SKIPPED(initial-C) | active LC_CTYPE=C CODESET=ANSI_X3.4-1968 ---
+  fmt=pax cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_zh   | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=utf8_emj  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=raw_nonu8 | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=utf8_nfc  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=utf8_nfd  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_zh   | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=utf8_emj  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=raw_nonu8 | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfc  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfd  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_zh   | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=utf8_emj  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=raw_nonu8 | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfc  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfd  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=zip cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=ascii     | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_zh   | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_emj  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=raw_nonu8 | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfc  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfd  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=ascii     | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_zh   | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_emj  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=raw_nonu8 | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfc  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfd  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+--- Locale req=C -> setlocale=C | active LC_CTYPE=C CODESET=ANSI_X3.4-1968 ---
+  fmt=pax cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_zh   | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=utf8_emj  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=raw_nonu8 | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=utf8_nfc  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=utf8_nfd  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_zh   | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=utf8_emj  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=raw_nonu8 | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfc  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfd  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_zh   | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=utf8_emj  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=raw_nonu8 | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfc  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfd  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=zip cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=ascii     | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_zh   | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_emj  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=raw_nonu8 | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfc  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfd  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=ascii     | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_zh   | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_emj  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=raw_nonu8 | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfc  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfd  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+--- Locale req=POSIX -> setlocale=C | active LC_CTYPE=C CODESET=ANSI_X3.4-1968 ---
+  fmt=pax cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_zh   | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=utf8_emj  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=raw_nonu8 | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=utf8_nfc  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=default set=u8  case=utf8_nfd  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_zh   | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=utf8_emj  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=raw_nonu8 | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfc  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfd  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_zh   | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=utf8_emj  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=raw_nonu8 | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfc  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfd  | CRASHED signal=11 (SIGSEGV) inside libarchive!
+  fmt=zip cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=ascii     | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_zh   | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_emj  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=raw_nonu8 | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfc  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfd  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=ascii     | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_zh   | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_emj  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=raw_nonu8 | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfc  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfd  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+--- Locale req=C.utf8 -> setlocale=C.utf8 | active LC_CTYPE=C.utf8 CODESET=UTF-8 ---
+  fmt=pax cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=pax cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=dir/cafe\xCC\x81_nfd.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=-20 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=ascii     | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_zh   | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_emj  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=raw_nonu8 | opt=-30 s=0 wh=0 rh=-20 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfc  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfd  | opt=-30 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=ascii     | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_zh   | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_emj  | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=raw_nonu8 | opt=-30 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfc  | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfd  | opt=-30 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+--- Locale req=en_US.UTF-8 -> setlocale=NULL | active LC_CTYPE=C CODESET=ANSI_X3.4-1968 ---
+  SKIPPED locale tests because setlocale(LC_ALL, "en_US.UTF-8") returned NULL on host.
+
+=== 2. TASK-02: ARCX Safe PAX Pathname Guard Regression (0 SIGSEGV, 0 setlocale) ===
+--- Guard regression in locale=C (CODESET=ANSI_X3.4-1968) ---
+  pol=REQUIRE_UTF8 case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_zh   | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_emj  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=raw_nonu8 | guard=REJECT_INVALID_BYTES    read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfc  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfd  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=ALLOW_RAW    case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=ALLOW_RAW    case=utf8_zh   | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_emj  | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=raw_nonu8 | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfc  | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfd  | guard=OK_BINARY_FALLBACK      read_ok=1
+--- Guard regression in locale=C (CODESET=ANSI_X3.4-1968) ---
+  pol=REQUIRE_UTF8 case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_zh   | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_emj  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=raw_nonu8 | guard=REJECT_INVALID_BYTES    read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfc  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfd  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=ALLOW_RAW    case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=ALLOW_RAW    case=utf8_zh   | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_emj  | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=raw_nonu8 | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfc  | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfd  | guard=OK_BINARY_FALLBACK      read_ok=1
+--- Guard regression in locale=C.utf8 (CODESET=UTF-8) ---
+  pol=REQUIRE_UTF8 case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_zh   | guard=OK_UTF8                 read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_emj  | guard=OK_UTF8                 read_ok=1
+  pol=REQUIRE_UTF8 case=raw_nonu8 | guard=REJECT_INVALID_BYTES    read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfc  | guard=OK_UTF8                 read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_nfd  | guard=OK_UTF8                 read_ok=1
+  pol=ALLOW_RAW    case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=ALLOW_RAW    case=utf8_zh   | guard=OK_UTF8                 read_ok=1
+  pol=ALLOW_RAW    case=utf8_emj  | guard=OK_UTF8                 read_ok=1
+  pol=ALLOW_RAW    case=raw_nonu8 | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfc  | guard=OK_UTF8                 read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfd  | guard=OK_UTF8                 read_ok=1
+
+=== 3. Multithreaded Concurrent Independent Handles (8 threads x 125 = 1000 roundtrips each) ===
+  mt_1000_initial_C_ascii        | roundtrips=1000 | failures=0 | LC_CTYPE=C
+  mt_1000_C_utf8_nonascii        | roundtrips=1000 | failures=0 | LC_CTYPE=C.utf8

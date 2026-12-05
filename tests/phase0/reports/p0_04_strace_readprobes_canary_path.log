@@ -1,0 +1,21 @@
+146   execve("/usr/bin/env", ["env", "-i", "PATH=/home/sora/agy/ARCX-Design-"..., "/home/sora/agy/ARCX-Design-Docum"..., "read-probes"], 0x7ffc6ac53ff8 /* 41 vars */) = 0
+146   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "read-probes"], 0x60b69bd0c190 /* 1 var */) = 0
+146   vfork( <unfinished ...>
+147   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/lzop", ["lzop", "-d"], 0x7ffdc2fb6060 /* 1 var */ <unfinished ...>
+146   <... vfork resumed>)              = 147
+147   <... execve resumed>)             = 0
+147   +++ exited with 1 +++
+146   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=147, si_uid=1000, si_status=1, si_utime=0, si_stime=0} ---
+146   vfork( <unfinished ...>
+148   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/lrzip", ["lrzip", "-d", "-q"], 0x7ffdc2fb6060 /* 1 var */ <unfinished ...>
+146   <... vfork resumed>)              = 148
+148   <... execve resumed>)             = 0
+148   +++ exited with 1 +++
+146   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=148, si_uid=1000, si_status=1, si_utime=0, si_stime=0} ---
+146   vfork( <unfinished ...>
+149   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/grzip", ["grzip", "-d"], 0x7ffdc2fb6060 /* 1 var */ <unfinished ...>
+146   <... vfork resumed>)              = 149
+149   <... execve resumed>)             = 0
+149   +++ exited with 1 +++
+146   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=149, si_uid=1000, si_status=1, si_utime=0, si_stime=0} ---
+146   +++ exited with 0 +++

@@ -1,0 +1,35 @@
+=== Building P0-08 (CMake + Ninja + CC=clang + ASAN=OFF) ===
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/build/clang
+[1/2] Building C object CMakeFiles/p0_08_posix_safety.dir/src/main.c.o
+[2/2] Linking C executable p0_08_posix_safety
+
+=== P0-08: POSIX Safe Extraction & Compression Input Validation (libarchive 3.8.11) ===
+=== 1. Extraction Attack Matrix (10 Attack Scenarios + Safe Control) ===
+  control_safe_file (0644)     | status=ARCX_OK               | applied_mode=0644
+  01_rel_parent_traversal    | status=ERR_TRAVERSAL         | applied_mode=00
+  02_abs_path                | status=ERR_TRAVERSAL         | applied_mode=00
+  03_embedded_dotdot_escape  | status=ERR_TRAVERSAL         | applied_mode=00
+  04a_symlink_entry_in_arch  | status=ERR_SYMLINK_FORBIDDEN | applied_mode=00
+  04b_write_thru_planted_sym | status=ERR_SYMLINK_FORBIDDEN | applied_mode=00
+  05_hardlink_escape         | status=ERR_TRAVERSAL         | applied_mode=00
+  06_backslash_traversal     | status=ERR_TRAVERSAL         | applied_mode=00
+  07_embedded_nul_byte       | status=ERR_INVALID_PATH      | applied_mode=00
+  08_excessive_depth_70      | status=ERR_LIMIT             | applied_mode=00
+  09a_duplicate_entry        | status=ERR_CONFLICT          | applied_mode=00
+  09b_file_dir_conflict      | status=ERR_CONFLICT          | applied_mode=00
+  10a_special_fifo           | status=ERR_UNSAFE_FILETYPE   | applied_mode=00
+  10b_suid_sgid_strip        | status=ARCX_OK               | applied_mode=0755
+  valid_deep_heap_stack_33   | status=ARCX_OK               | depth=33 applied_mode=0644
+
+=== 2. Staging, Commit (Mode A & Mode B / renameat2 RENAME_NOREPLACE) & Rollback ===
+  mode_a_new_dir_commit      | commit=ARCX_OK            | dest_file_open=OK
+  mode_a_mid_fail_rollback   | mid_err=ERR_TRAVERSAL     | stage_cleaned=1 dest_absent=1
+  renameat2(RENAME_NOREPLACE)| supported=YES | new=ARCX_OK conflict=ERR_CONFLICT pre_symlink=ERR_SYMLINK_FORBIDDEN
+
+=== 3. Compression-Side Input Safety Tests (Self-Exclusion & Mid-Write Races) ===
+  comp_normal_input          | status=ARCX_OK
+  comp_output_self_exclusion | status=ERR_CONFLICT (dev=2096 ino=67332 matched)
+  comp_mid_write_growth      | status=ERR_CONCURRENT_MOD
+  comp_mid_write_truncation  | status=ERR_TRUNCATED

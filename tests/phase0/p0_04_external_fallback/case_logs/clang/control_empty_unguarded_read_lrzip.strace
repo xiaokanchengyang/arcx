@@ -1,0 +1,7 @@
+1416  execve("/usr/bin/env", ["env", "-i", "PATH=", "ARCX_CANARY_HIT_FILE=/home/sora/"..., "/home/sora/agy/ARCX-Design-Docum"..., "unguarded_read_lrzip"], 0x7ffc73955e20 /* 41 vars */) = 0
+1416  execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/clang/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "unguarded_read_lrzip"], 0x590fac534190 /* 2 vars */) = 0
+1416  vfork( <unfinished ...>
+1417  execve("lrzip", ["lrzip", "-d", "-q"], 0x7ffdc1bcd940 /* 2 vars */) = -1 ENOENT (No such file or directory)
+1416  <... vfork resumed>)              = 1417
+1417  +++ exited with 254 +++
+1416  +++ exited with 0 +++

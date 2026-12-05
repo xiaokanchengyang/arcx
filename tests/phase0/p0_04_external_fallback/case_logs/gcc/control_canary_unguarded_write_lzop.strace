@@ -1,0 +1,8 @@
+671   execve("/usr/bin/env", ["env", "-i", "PATH=/home/sora/agy/ARCX-Design-"..., "ARCX_CANARY_HIT_FILE=/home/sora/"..., "/home/sora/agy/ARCX-Design-Docum"..., "unguarded_write_lzop"], 0x7ffe74505a20 /* 41 vars */) = 0
+671   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "unguarded_write_lzop"], 0x584eaa213190 /* 2 vars */) = 0
+671   vfork( <unfinished ...>
+672   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/canary_bin/lzop", ["lzop"], 0x7ffe8785dcd0 /* 2 vars */ <unfinished ...>
+671   <... vfork resumed>)              = 672
+672   <... execve resumed>)             = 0
+672   +++ exited with 1 +++
+671   +++ exited with 0 +++

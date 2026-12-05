@@ -1,0 +1,244 @@
+=== Building P0-02 (CMake + Ninja + CC=clang) ===
+-- The C compiler identification is Clang 23.1.5
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "3.0.11")
+-- Checking for module 'libarchive'
+--   Found libarchive, version 3.8.11
+-- Configuring done (0.7s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/build/clang
+[1/2] Building C object CMakeFiles/p0_02_format_matrix.dir/src/main.c.o
+[2/2] Linking C executable p0_02_format_matrix
+
+=== Running P0-02 Format Matrix (clang) ===
+=== P0-02: libarchive libarchive 3.8.11 Core Format Matrix ===
+Long path test length: 271 bytes
+
+[tar_ustar]
+  write(seek_mem)  : FAIL -> write_header[deep/level_01/level_02/level_03/level_04/level_05/level_06/level_07/segment_aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd/segment_eeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/segment_iiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll/long_filename_0123456789_0
+  write(stream_cb) : FAIL -> write_header[deep/level_01/level_02/level_03/level_04/level_05/level_06/level_07/segment_aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd/segment_eeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/segment_iiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll/long_filename_0123456789_0
+  write(disk)      : FAIL -> /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/ustar.tar (write_header[deep/level_01/level_02/level_03/level_04/level_05/level_06/level_07/segment_aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd/segment_eeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/segment_iiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll/long_filename_0123456789_0)
+  L4_PROBE tar_ustar         : write=ARCHIVE_OK read=ARCHIVE_OK bytes=2048 latency=0.032 ms
+
+[tar_gnutar]
+  write(seek_mem)  : PASS -> ARCHIVE_OK (archive_bytes=10752)
+  read(seek_mem)   : PASS -> OK (entries=5, bytes=10752)
+  read(stream_cb)  : PASS -> OK (entries=5, bytes=10752)
+  write(stream_cb) : PASS -> ARCHIVE_OK (archive_bytes=20480)
+  read_from_stream(seek)   : PASS -> OK (entries=5, bytes=20480)
+  read_from_stream(stream) : PASS -> OK (entries=5, bytes=20480)
+  write(disk)      : PASS -> /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/gnutar.tar (ARCHIVE_OK (archive_bytes=0))
+  L4_PROBE tar_gnutar        : write=ARCHIVE_OK read=ARCHIVE_OK bytes=2048 latency=0.004 ms
+
+[pax_restricted]
+  write(seek_mem)  : PASS -> ARCHIVE_OK (archive_bytes=10752)
+  read(seek_mem)   : PASS -> OK (entries=5, bytes=10752)
+  read(stream_cb)  : PASS -> OK (entries=5, bytes=10752)
+  write(stream_cb) : PASS -> ARCHIVE_OK (archive_bytes=20480)
+  read_from_stream(seek)   : PASS -> OK (entries=5, bytes=20480)
+  read_from_stream(stream) : PASS -> OK (entries=5, bytes=20480)
+  write(disk)      : PASS -> /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/pax_restr.tar (ARCHIVE_OK (archive_bytes=0))
+  L4_PROBE pax_restricted    : write=ARCHIVE_OK read=ARCHIVE_OK bytes=2048 latency=0.005 ms
+
+[pax]
+  write(seek_mem)  : PASS -> ARCHIVE_OK (archive_bytes=10752)
+  read(seek_mem)   : PASS -> OK (entries=5, bytes=10752)
+  read(stream_cb)  : PASS -> OK (entries=5, bytes=10752)
+  write(stream_cb) : PASS -> ARCHIVE_OK (archive_bytes=20480)
+  read_from_stream(seek)   : PASS -> OK (entries=5, bytes=20480)
+  read_from_stream(stream) : PASS -> OK (entries=5, bytes=20480)
+  write(disk)      : PASS -> /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/pax.tar (ARCHIVE_OK (archive_bytes=0))
+  L4_PROBE pax               : write=ARCHIVE_OK read=ARCHIVE_OK bytes=2048 latency=0.004 ms
+
+[zip_deflate]
+  write(seek_mem)  : PASS -> ARCHIVE_OK (archive_bytes=1596)
+  read(seek_mem)   : PASS -> OK (entries=5, bytes=1596)
+  read(stream_cb)  : PASS -> OK (entries=5, bytes=1596)
+  write(stream_cb) : PASS -> ARCHIVE_OK (archive_bytes=10240)
+  read_from_stream(seek)   : PASS -> OK (entries=5, bytes=10240)
+  read_from_stream(stream) : PASS -> OK (entries=5, bytes=10240)
+  write(disk)      : PASS -> /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/deflate.zip (ARCHIVE_OK (archive_bytes=0))
+  L4_PROBE zip_deflate       : write=ARCHIVE_OK read=ARCHIVE_OK bytes=135 latency=0.011 ms
+
+[zip_store]
+  write(seek_mem)  : PASS -> ARCHIVE_OK (archive_bytes=6375)
+  read(seek_mem)   : PASS -> OK (entries=5, bytes=6375)
+  read(stream_cb)  : PASS -> OK (entries=5, bytes=6375)
+  write(stream_cb) : PASS -> ARCHIVE_OK (archive_bytes=10240)
+  read_from_stream(seek)   : PASS -> OK (entries=5, bytes=10240)
+  read_from_stream(stream) : PASS -> OK (entries=5, bytes=10240)
+  write(disk)      : PASS -> /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/store.zip (ARCHIVE_OK (archive_bytes=0))
+  L4_PROBE zip_store         : write=ARCHIVE_OK read=ARCHIVE_OK bytes=133 latency=0.008 ms
+
+[zip_zstd]
+  write(seek_mem)  : PASS -> ARCHIVE_OK (archive_bytes=1600)
+  read(seek_mem)   : PASS -> OK (entries=5, bytes=1600)
+  read(stream_cb)  : PASS -> OK (entries=5, bytes=1600)
+  write(stream_cb) : PASS -> ARCHIVE_OK (archive_bytes=10240)
+  read_from_stream(seek)   : PASS -> OK (entries=5, bytes=10240)
+  read_from_stream(stream) : PASS -> OK (entries=5, bytes=10240)
+  write(disk)      : PASS -> /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/zstd.zip (ARCHIVE_OK (archive_bytes=0))
+  L4_PROBE zip_zstd          : write=ARCHIVE_OK read=ARCHIVE_OK bytes=142 latency=32.872 ms
+
+[7zip]
+  write(seek_mem)  : PASS -> ARCHIVE_OK (archive_bytes=648)
+  read(seek_mem)   : PASS -> OK (entries=5, bytes=648)
+  read(stream_cb)  : FAIL -> next_header=ARCHIVE_FATAL errno=-1 msg=Seek error
+  write(stream_cb) : PASS -> ARCHIVE_OK (archive_bytes=10240)
+  read_from_stream(seek)   : PASS -> OK (entries=5, bytes=10240)
+  read_from_stream(stream) : FAIL -> next_header=ARCHIVE_FATAL errno=-1 msg=Seek error
+  write(disk)      : PASS -> /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/archive.7z (ARCHIVE_OK (archive_bytes=0))
+  L4_PROBE 7zip              : write=ARCHIVE_OK read=ARCHIVE_OK bytes=113 latency=1.529 ms
+
+=== External CLI Cross-Check (tar / unzip / 7z) ===
+-- tar -tf gnutar.tar --
+hello.txt
+empty.bin
+dir/alpha_4k.txt
+dir/binary_1k.bin
+deep/level_01/level_02/level_03/level_04/level_05/level_06/level_07/segment_aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd/segment_eeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/segment_iiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll/long_filename_0123456789_0123456789_0123456789_test.txt
+-- tar -tf pax.tar --
+hello.txt
+empty.bin
+dir/alpha_4k.txt
+dir/binary_1k.bin
+deep/level_01/level_02/level_03/level_04/level_05/level_06/level_07/segment_aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd/segment_eeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/segment_iiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll/long_filename_0123456789_0123456789_0123456789_test.txt
+-- tar -tf pax_restr.tar --
+hello.txt
+empty.bin
+dir/alpha_4k.txt
+dir/binary_1k.bin
+deep/level_01/level_02/level_03/level_04/level_05/level_06/level_07/segment_aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd/segment_eeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/segment_iiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll/long_filename_0123456789_0123456789_0123456789_test.txt
+-- tar -tf ustar.tar --
+hello.txt
+empty.bin
+dir/alpha_4k.txt
+dir/binary_1k.bin
+-- unzip -t deflate.zip --
+Archive:  /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/deflate.zip
+    testing: hello.txt                OK
+    testing: empty.bin                OK
+    testing: dir/alpha_4k.txt         OK
+    testing: dir/binary_1k.bin        OK
+    testing: deep/level_01/level_02/level_03/level_04/level_05/level_06/level_07/segment_aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd/segment_eeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/segment_iiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll/long_filename_0123456789_0123456789_0123456789_test.txt   OK
+No errors detected in compressed data of /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/deflate.zip.
+-- unzip -t store.zip --
+Archive:  /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/store.zip
+    testing: hello.txt                OK
+    testing: empty.bin                OK
+    testing: dir/alpha_4k.txt         OK
+    testing: dir/binary_1k.bin        OK
+    testing: deep/level_01/level_02/level_03/level_04/level_05/level_06/level_07/segment_aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd/segment_eeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/segment_iiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll/long_filename_0123456789_0123456789_0123456789_test.txt   OK
+No errors detected in compressed data of /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/store.zip.
+-- unzip -t zstd.zip --
+Archive:  /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/zstd.zip
+   skipping: hello.txt               need PK compat. v6.3 (can do v4.6)
+   skipping: empty.bin               need PK compat. v6.3 (can do v4.6)
+   skipping: dir/alpha_4k.txt        need PK compat. v6.3 (can do v4.6)
+   skipping: dir/binary_1k.bin       need PK compat. v6.3 (can do v4.6)
+   skipping: deep/level_01/level_02/level_03/level_04/level_05/level_06/level_07/segment_aaaaaaaaaabbbbbbbbbbccccccccccdddddddddd/segment_eeeeeeeeeeffffffffffgggggggggghhhhhhhhhh/segment_iiiiiiiiiiijjjjjjjjjjkkkkkkkkkkllllllllll/long_filename_0123456789_0123456789_0123456789_test.txt  need PK compat. v6.3 (can do v4.6)
+Caution:  zero files tested in /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/zstd.zip.
+5 files skipped because of unsupported compression or encoding.
+-- 7z t archive.7z --
+
+7-Zip 26.06 (x64) : Copyright (c) 1999-2026 Igor Pavlov : 2026-11-06
+ 64-bit locale=C.UTF-8 Threads:20 OPEN_MAX:4096, ASM
+
+Scanning the drive for archives:
+1 file, 648 bytes (1 KiB)
+
+Testing archive: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/archive.7z
+--
+Path = /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/archive.7z
+Type = 7z
+Physical Size = 648
+Headers Size = 342
+Method = LZMA:23
+Solid = +
+Blocks = 1
+
+Everything is Ok
+
+Files: 5
+Size:       5159
+Compressed: 648
+-- 7z t deflate.zip --
+
+7-Zip 26.06 (x64) : Copyright (c) 1999-2026 Igor Pavlov : 2026-11-06
+ 64-bit locale=C.UTF-8 Threads:20 OPEN_MAX:4096, ASM
+
+Scanning the drive for archives:
+1 file, 1596 bytes (2 KiB)
+
+Testing archive: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/deflate.zip
+--
+Path = /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/deflate.zip
+Type = zip
+Physical Size = 1596
+
+Everything is Ok
+
+Files: 5
+Size:       5159
+Compressed: 1596
+-- 7z t store.zip --
+
+7-Zip 26.06 (x64) : Copyright (c) 1999-2026 Igor Pavlov : 2026-11-06
+ 64-bit locale=C.UTF-8 Threads:20 OPEN_MAX:4096, ASM
+
+Scanning the drive for archives:
+1 file, 6375 bytes (7 KiB)
+
+Testing archive: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/store.zip
+--
+Path = /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/store.zip
+Type = zip
+Physical Size = 6375
+
+Everything is Ok
+
+Files: 5
+Size:       5159
+Compressed: 6375
+-- 7z t zstd.zip --
+
+7-Zip 26.06 (x64) : Copyright (c) 1999-2026 Igor Pavlov : 2026-11-06
+ 64-bit locale=C.UTF-8 Threads:20 OPEN_MAX:4096, ASM
+
+Scanning the drive for archives:
+1 file, 1600 bytes (2 KiB)
+
+Testing archive: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/zstd.zip
+--
+Path = /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/zstd.zip
+Type = zip
+Physical Size = 1600
+
+Everything is Ok
+
+Files: 5
+Size:       5159
+Compressed: 1600
+
+=== Reverse Cross-Check: External CLI created -> libarchive read ===
+-rw-rw-rw- 1 sora sora  188 Dec  4 16:20 /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/ext_7z.7z
+-rw-rw-rw- 1 sora sora  10K Dec  4 16:20 /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/ext_gnutar.tar
+-rw-rw-rw- 1 sora sora  336 Dec  4 16:20 /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/ext_infozip.zip
+
+/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/ext_src:
+total 4.0K
+-rw-rw-rw- 1 sora sora  0 Dec  4 16:20 empty.txt
+-rw-rw-rw- 1 sora sora 20 Dec  4 16:20 sample.txt
+  [OK] sample.txt (decl=20, read=20)
+  [OK] empty.txt (decl=0, read=0)
+verify-file /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/ext_gnutar.tar: status=ARCHIVE_EOF entries=2
+  [OK] sample.txt (decl=20, read=20)
+  [OK] empty.txt (decl=0, read=0)
+verify-file /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/ext_infozip.zip: status=ARCHIVE_EOF entries=2
+  [OK] empty.txt (decl=0, read=0)
+  [OK] sample.txt (decl=20, read=20)
+verify-file /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_02_format_matrix/artifacts/clang/ext_7z.7z: status=ARCHIVE_EOF entries=2

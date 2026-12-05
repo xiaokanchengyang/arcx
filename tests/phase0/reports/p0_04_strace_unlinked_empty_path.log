@@ -1,0 +1,21 @@
+116   execve("/usr/bin/env", ["env", "-i", "PATH=", "/home/sora/agy/ARCX-Design-Docum"..., "unlinked-write"], 0x7ffd810661a8 /* 41 vars */) = 0
+116   execve("/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_04_external_fallback/build/gcc/p0_04_external_fallback", ["/home/sora/agy/ARCX-Design-Docum"..., "unlinked-write"], 0x61c69ce0c190 /* 1 var */) = 0
+116   vfork( <unfinished ...>
+117   execve("lzop", ["lzop"], 0x7ffef27c6c50 /* 1 var */) = -1 ENOENT (No such file or directory)
+117   +++ exited with 254 +++
+116   <... vfork resumed>)              = 117
+116   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=117, si_uid=1000, si_status=254, si_utime=0, si_stime=0} ---
+116   --- SIGPIPE {si_signo=SIGPIPE, si_code=SI_USER, si_pid=116, si_uid=1000} ---
+116   vfork( <unfinished ...>
+118   execve("lrzip", ["lrzip", "-q"], 0x7ffef27c6c50 /* 1 var */) = -1 ENOENT (No such file or directory)
+118   +++ exited with 254 +++
+116   <... vfork resumed>)              = 118
+116   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=118, si_uid=1000, si_status=254, si_utime=0, si_stime=0} ---
+116   --- SIGPIPE {si_signo=SIGPIPE, si_code=SI_USER, si_pid=116, si_uid=1000} ---
+116   vfork( <unfinished ...>
+119   execve("grzip", ["grzip"], 0x7ffef27c6c50 /* 1 var */) = -1 ENOENT (No such file or directory)
+119   +++ exited with 254 +++
+116   <... vfork resumed>)              = 119
+116   --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=119, si_uid=1000, si_status=254, si_utime=0, si_stime=0} ---
+116   --- SIGPIPE {si_signo=SIGPIPE, si_code=SI_USER, si_pid=116, si_uid=1000} ---
+116   +++ exited with 0 +++

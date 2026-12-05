@@ -1,0 +1,114 @@
+=== Building P0-03 (CMake + Ninja + CC=clang) ===
+-- The C compiler identification is Clang 23.1.5
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "3.0.11")
+-- Checking for module 'libarchive'
+--   Found libarchive, version 3.8.11
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_03_filter_matrix/build/clang
+[1/2] Building C object CMakeFiles/p0_03_filter_matrix.dir/src/main.c.o
+[2/2] Linking C executable p0_03_filter_matrix
+
+=== Option & Parameter Probing Matrix (libarchive libarchive 3.8.11) ===
+[gzip]
+  write_opt(gzip , compression-level  = 6         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(gzip , compression-level  = 99        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level invalid
+  write_opt(gzip , compression-level  = badstr    ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level invalid
+  write_opt(gzip , threads            = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `gzip:threads=1'
+  write_opt(gzip , threads            = 4         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `gzip:threads=4'
+  write_opt(gzip , threads            = 0         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `gzip:threads=0'
+  write_opt(gzip , threads            = -1        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `gzip:threads=-1'
+  write_opt(gzip , memlimit           = 16777216  ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `gzip:memlimit=16777216'
+  write_opt(gzip , windowLog          = 20        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `gzip:windowLog=20'
+  write_opt(gzip , unknown-option     = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `gzip:unknown-option=1'
+  read_opt (gzip , memlimit           = 16777216  ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `gzip'
+  read_opt (gzip , threads            = 2         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `gzip'
+  read_opt (gzip , unknown-option     = 1         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `gzip'
+
+[zstd]
+  write_opt(zstd , compression-level  = 6         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(zstd , compression-level  = 999       ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level out of range
+  write_opt(zstd , compression-level  = badstr    ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level invalid
+  write_opt(zstd , threads            = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(zstd , threads            = 4         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(zstd , threads            = 0         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(zstd , threads            = -1        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=threads out of rnage
+  write_opt(zstd , memlimit           = 16777216  ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `zstd:memlimit=16777216'
+  write_opt(zstd , windowLog          = 20        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `zstd:windowLog=20'
+  write_opt(zstd , unknown-option     = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `zstd:unknown-option=1'
+  read_opt (zstd , memlimit           = 16777216  ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `zstd'
+  read_opt (zstd , threads            = 2         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `zstd'
+  read_opt (zstd , unknown-option     = 1         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `zstd'
+
+[xz]
+  write_opt(xz   , compression-level  = 6         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(xz   , compression-level  = 99        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level invalid
+  write_opt(xz   , compression-level  = badstr    ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level invalid
+  write_opt(xz   , threads            = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(xz   , threads            = 4         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(xz   , threads            = 0         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(xz   , threads            = -1        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=threads invalid
+  write_opt(xz   , memlimit           = 16777216  ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `xz:memlimit=16777216'
+  write_opt(xz   , windowLog          = 20        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `xz:windowLog=20'
+  write_opt(xz   , unknown-option     = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `xz:unknown-option=1'
+  read_opt (xz   , memlimit           = 16777216  ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `xz'
+  read_opt (xz   , threads            = 2         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `xz'
+  read_opt (xz   , unknown-option     = 1         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `xz'
+
+[bzip2]
+  write_opt(bzip2, compression-level  = 6         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(bzip2, compression-level  = 99        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level invalid
+  write_opt(bzip2, compression-level  = badstr    ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level invalid
+  write_opt(bzip2, threads            = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `bzip2:threads=1'
+  write_opt(bzip2, threads            = 4         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `bzip2:threads=4'
+  write_opt(bzip2, threads            = 0         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `bzip2:threads=0'
+  write_opt(bzip2, threads            = -1        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `bzip2:threads=-1'
+  write_opt(bzip2, memlimit           = 16777216  ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `bzip2:memlimit=16777216'
+  write_opt(bzip2, windowLog          = 20        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `bzip2:windowLog=20'
+  write_opt(bzip2, unknown-option     = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `bzip2:unknown-option=1'
+  read_opt (bzip2, memlimit           = 16777216  ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `bzip2'
+  read_opt (bzip2, threads            = 2         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `bzip2'
+  read_opt (bzip2, unknown-option     = 1         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `bzip2'
+
+[lz4]
+  write_opt(lz4  , compression-level  = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_OK msg=none
+  write_opt(lz4  , compression-level  = 99        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level invalid
+  write_opt(lz4  , compression-level  = badstr    ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=compression-level invalid
+  write_opt(lz4  , threads            = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `lz4:threads=1'
+  write_opt(lz4  , threads            = 4         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `lz4:threads=4'
+  write_opt(lz4  , threads            = 0         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `lz4:threads=0'
+  write_opt(lz4  , threads            = -1        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `lz4:threads=-1'
+  write_opt(lz4  , memlimit           = 16777216  ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `lz4:memlimit=16777216'
+  write_opt(lz4  , windowLog          = 20        ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `lz4:windowLog=20'
+  write_opt(lz4  , unknown-option     = 1         ) -> add=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Undefined option: `lz4:unknown-option=1'
+  read_opt (lz4  , memlimit           = 16777216  ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `lz4'
+  read_opt (lz4  , threads            = 2         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `lz4'
+  read_opt (lz4  , unknown-option     = 1         ) -> sup=ARCHIVE_OK opt=ARCHIVE_FAILED msg=Unknown module name: `lz4'
+
+=== Decompression Memory Limit Enforcement Test (XZ level=9 -> 64 MiB dict) ===
+  XZ-9 archive created: 1492808 bytes
+  xz read memlimit=1048576    -> set_opt=ARCHIVE_FAILED open=ARCHIVE_OK hdr=ARCHIVE_OK data=0 total=4194304 err=none
+  xz read memlimit=8388608    -> set_opt=ARCHIVE_FAILED open=ARCHIVE_OK hdr=ARCHIVE_OK data=0 total=4194304 err=none
+  xz read memlimit=134217728  -> set_opt=ARCHIVE_FAILED open=ARCHIVE_OK hdr=ARCHIVE_OK data=0 total=4194304 err=none
+  xz read memlimit=0          -> set_opt=ARCHIVE_FAILED open=ARCHIVE_OK hdr=ARCHIVE_OK data=0 total=4194304 err=none
+  xz read memlimit=notanumber -> set_opt=ARCHIVE_FAILED open=ARCHIVE_OK hdr=ARCHIVE_OK data=0 total=4194304 err=none
+  ZSTD-19 archive created: 1458368 bytes
+  zstd read_opt(memlimit         = 1048576) -> ARCHIVE_FAILED err=Unknown module name: `zstd'
+  zstd read_opt(windowLog        = 1048576) -> ARCHIVE_FAILED err=Unknown module name: `zstd'
+  zstd read_opt(max-window-size  = 1048576) -> ARCHIVE_FAILED err=Unknown module name: `zstd'
+
+=== Isolated Multi-Thread Benchmarks (32 MiB payload, separate process per run for isolated ru_maxrss) ===
+BENCH zstd  threads=1  level=6  | status=PASS | wall=419.5 ms | cpu=461.3 ms | out=11370625 bytes | rss_kb=92700 | msg=OK
+BENCH zstd  threads=2  level=6  | status=PASS | wall=229.4 ms | cpu=487.6 ms | out=11370625 bytes | rss_kb=97924 | msg=OK
+BENCH zstd  threads=4  level=6  | status=PASS | wall=180.5 ms | cpu=559.1 ms | out=11370625 bytes | rss_kb=106256 | msg=OK
+BENCH xz    threads=1  level=3  | status=PASS | wall=7267.1 ms | cpu=7216.7 ms | out=11976064 bytes | rss_kb=83180 | msg=OK
+BENCH xz    threads=2  level=3  | status=PASS | wall=3588.9 ms | cpu=6166.2 ms | out=11954480 bytes | rss_kb=151160 | msg=OK
+BENCH xz    threads=4  level=3  | status=PASS | wall=1883.4 ms | cpu=4991.2 ms | out=11954480 bytes | rss_kb=190736 | msg=OK
+BENCH gzip  threads=-  level=6  | status=PASS | wall=594.0 ms | cpu=593.9 ms | out=12296797 bytes | rss_kb=52352 | msg=OK
+BENCH bzip2 threads=-  level=6  | status=PASS | wall=1276.7 ms | cpu=1276.5 ms | out=11973726 bytes | rss_kb=56212 | msg=OK
+BENCH lz4   threads=-  level=1  | status=PASS | wall=52.5 ms | cpu=52.5 ms | out=15315192 bytes | rss_kb=64676 | msg=OK

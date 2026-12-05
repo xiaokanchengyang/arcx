@@ -1,0 +1,5 @@
+#!/bin/sh
+if [ -n "${ARCX_CANARY_HIT_FILE:-}" ]; then
+    echo "CANARY_EXECUTED tool=${0##*/} args=$*" >> "$ARCX_CANARY_HIT_FILE"
+fi
+exit 1

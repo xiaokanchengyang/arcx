@@ -1,0 +1,14 @@
+ARCX_PROTO_0.0 {
+  global:
+    arcx_proto_abi_version;
+    arcx_proto_version_string;
+    arcx_proto_options_init;
+    arcx_proto_ctx_create;
+    arcx_proto_ctx_destroy;
+    arcx_proto_ctx_query_budget;
+    arcx_proto_alloc_summary;
+    arcx_proto_free;
+    arcx_proto_get_layout;
+  local:
+    *;
+};

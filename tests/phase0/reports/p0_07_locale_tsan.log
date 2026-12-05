@@ -1,0 +1,1540 @@
+=== Building Instrumented libarchive 3.8.11 static lib (CC=clang -fsanitize=thread) ===
+(Using existing instrumented archive_static at /tmp/libarchive-3.8.11-tsan-build/libarchive/libarchive.a)
+=== Building P0-07 (CMake + Ninja + CC=clang + TSan + instrumented libarchive.a) ===
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/build/tsan
+[1/2] Building C object CMakeFiles/p0_07_locale.dir/src/main.c.o
+[2/2] Linking C executable p0_07_locale
+
+=== P0-07: Locale, Pathname Encoding & Thread Safety (libarchive 3.8.11) ===
+
+=== 1. Pathname Encoding & Locale Matrix ===
+--- Locale req=(none) -> setlocale=SKIPPED(initial-C) | active LC_CTYPE=C CODESET=ANSI_X3.4-1968 ---
+  fmt=pax cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+ThreadSanitizer:DEADLYSIGNAL
+==65==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T65)
+==65==The signal is caused by a READ memory access.
+==65==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==65==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159b68  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159b50  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==65==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==68==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T68)
+==68==The signal is caused by a READ memory access.
+==68==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==68==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff71590d0  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff71590b8  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==68==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==71==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T71)
+==71==The signal is caused by a READ memory access.
+==71==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==71==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159e50  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159e38  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==71==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==74==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T74)
+==74==The signal is caused by a READ memory access.
+==74==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==74==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158d70  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158d58  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==74==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==77==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T77)
+==77==The signal is caused by a READ memory access.
+==77==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==77==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158f18  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158f00  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==77==ABORTING
+  fmt=pax cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+ThreadSanitizer:DEADLYSIGNAL
+==94==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T94)
+==94==The signal is caused by a READ memory access.
+==94==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==94==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff715a2b0  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff715a298  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==94==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==97==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T97)
+==97==The signal is caused by a READ memory access.
+==97==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==97==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159770  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159758  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==97==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==100==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T100)
+==100==The signal is caused by a READ memory access.
+==100==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==100==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff715a508  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff715a4f0  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==100==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==103==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T103)
+==103==The signal is caused by a READ memory access.
+==103==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==103==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159418  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159400  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==103==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==106==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T106)
+==106==The signal is caused by a READ memory access.
+==106==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==106==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159608  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff71595f0  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==106==ABORTING
+  fmt=pax cs=BINARY  set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+ThreadSanitizer:DEADLYSIGNAL
+==123==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T123)
+==123==The signal is caused by a READ memory access.
+==123==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==123==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159148  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159130  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==123==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==126==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T126)
+==126==The signal is caused by a READ memory access.
+==126==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==126==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff71588d8  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff71588c0  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==126==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==129==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T129)
+==129==The signal is caused by a READ memory access.
+==129==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==129==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159368  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159350  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==129==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==132==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T132)
+==132==The signal is caused by a READ memory access.
+==132==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==132==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158600  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff71585e8  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==132==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==135==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T135)
+==135==The signal is caused by a READ memory access.
+==135==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:478:5 (p0_07_locale+0xf1d1a) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==135==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff71587b0  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158798  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==135==ABORTING
+  fmt=zip cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=ascii     | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_zh   | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_emj  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=raw_nonu8 | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfc  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfd  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=ascii     | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_zh   | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_emj  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=raw_nonu8 | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfc  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfd  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+--- Locale req=C -> setlocale=C | active LC_CTYPE=C CODESET=ANSI_X3.4-1968 ---
+  fmt=pax cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+ThreadSanitizer:DEADLYSIGNAL
+==226==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T226)
+==226==The signal is caused by a READ memory access.
+==226==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==226==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159c80  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159c68  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==226==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==229==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T229)
+==229==The signal is caused by a READ memory access.
+==229==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==229==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159128  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159110  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==229==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==232==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T232)
+==232==The signal is caused by a READ memory access.
+==232==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==232==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159ef0  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159ed8  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==232==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==235==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T235)
+==235==The signal is caused by a READ memory access.
+==235==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==235==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158e08  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158df0  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==235==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==238==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T238)
+==238==The signal is caused by a READ memory access.
+==238==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==238==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158fb0  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158f98  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==238==ABORTING
+  fmt=pax cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+ThreadSanitizer:DEADLYSIGNAL
+==255==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T255)
+==255==The signal is caused by a READ memory access.
+==255==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==255==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff715a2d0  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff715a2b8  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==255==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==258==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T258)
+==258==The signal is caused by a READ memory access.
+==258==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==258==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff71598b0  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159898  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==258==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==261==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T261)
+==261==The signal is caused by a READ memory access.
+==261==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==261==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff715a578  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff715a560  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==261==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==264==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T264)
+==264==The signal is caused by a READ memory access.
+==264==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==264==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159488  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159470  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==264==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==267==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T267)
+==267==The signal is caused by a READ memory access.
+==267==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==267==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159680  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159668  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==267==ABORTING
+  fmt=pax cs=BINARY  set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+ThreadSanitizer:DEADLYSIGNAL
+==284==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T284)
+==284==The signal is caused by a READ memory access.
+==284==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==284==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159228  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159210  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==284==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==287==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T287)
+==287==The signal is caused by a READ memory access.
+==287==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==287==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158958  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158940  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==287==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==290==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T290)
+==290==The signal is caused by a READ memory access.
+==290==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==290==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159458  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159440  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==290==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==293==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T293)
+==293==The signal is caused by a READ memory access.
+==293==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==293==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158698  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158680  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==293==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==296==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T296)
+==296==The signal is caused by a READ memory access.
+==296==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:479:5 (p0_07_locale+0xf1d29) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==296==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158840  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158828  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==296==ABORTING
+  fmt=zip cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=ascii     | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_zh   | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_emj  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=raw_nonu8 | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfc  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfd  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=ascii     | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_zh   | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_emj  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=raw_nonu8 | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfc  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfd  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+--- Locale req=POSIX -> setlocale=C | active LC_CTYPE=C CODESET=ANSI_X3.4-1968 ---
+  fmt=pax cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+ThreadSanitizer:DEADLYSIGNAL
+==387==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T387)
+==387==The signal is caused by a READ memory access.
+==387==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==387==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159c10  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159bf8  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==387==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==390==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T390)
+==390==The signal is caused by a READ memory access.
+==390==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==390==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159198  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159180  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==390==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==393==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T393)
+==393==The signal is caused by a READ memory access.
+==393==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==393==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159f10  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159ef8  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==393==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==396==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T396)
+==396==The signal is caused by a READ memory access.
+==396==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==396==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158e18  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158e00  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==396==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==399==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T399)
+==399==The signal is caused by a READ memory access.
+==399==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==399==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158fe8  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158fd0  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==399==ABORTING
+  fmt=pax cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+ThreadSanitizer:DEADLYSIGNAL
+==416==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T416)
+==416==The signal is caused by a READ memory access.
+==416==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==416==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff715a370  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff715a358  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==416==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==419==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T419)
+==419==The signal is caused by a READ memory access.
+==419==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==419==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff71598c8  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff71598b0  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==419==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==422==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T422)
+==422==The signal is caused by a READ memory access.
+==422==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==422==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff715a668  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff715a650  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==422==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==425==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T425)
+==425==The signal is caused by a READ memory access.
+==425==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==425==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159510  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff71594f8  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==425==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==428==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T428)
+==428==The signal is caused by a READ memory access.
+==428==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==428==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159700  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff71596e8  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==428==ABORTING
+  fmt=pax cs=BINARY  set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+ThreadSanitizer:DEADLYSIGNAL
+==445==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T445)
+==445==The signal is caused by a READ memory access.
+==445==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==445==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7159288  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7159270  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==445==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==448==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T448)
+==448==The signal is caused by a READ memory access.
+==448==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==448==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158990  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158978  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==448==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==451==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T451)
+==451==The signal is caused by a READ memory access.
+==451==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==451==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff71594d0  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff71594b8  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==451==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==454==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T454)
+==454==The signal is caused by a READ memory access.
+==454==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==454==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff71586f8  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff71586e0  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==454==ABORTING
+ThreadSanitizer:DEADLYSIGNAL
+==457==ERROR: ThreadSanitizer: SEGV on unknown address 0x000000000000 (pc 0x7ffff738979c bp 0x0000ffffffec sp 0x7ffffffed808 T457)
+==457==The signal is caused by a READ memory access.
+==457==HINT: address points to the zero page.
+    #0 <null> <null> (libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #1 strlen <null> (p0_07_locale+0x75548) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 add_pax_attr /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c:338:38 (p0_07_locale+0x122928) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 archive_write_pax_header /tmp/libarchive-3.8.11/libarchive/archive_write_set_format_pax.c (p0_07_locale+0x122928)
+    #4 _archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_write.c:827:8 (p0_07_locale+0x11ef51) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 archive_write_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:117:10 (p0_07_locale+0x11d3f9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 run_single_path_case /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:89:39 (p0_07_locale+0xf21df) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 run_locale_matrix_in_child /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:167:25 (p0_07_locale+0xf21df)
+    #8 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:480:5 (p0_07_locale+0xf1d38) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #9 <null> <null> (libc.so.6+0x27780) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #10 __libc_start_main <null> (libc.so.6+0x278b8) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #11 _start <null> (p0_07_locale+0x34834) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+==457==Register values:
+rax = 0x0000000000000000  rbx = 0x00007ffff74d67c0  rcx = 0x0000555555676929  rdx = 0x00007ffff7158898  
+rdi = 0x0000000000000000  rsi = 0x00007ffff74d67c0  rbp = 0x00000000ffffffec  rsp = 0x00007ffffffed808  
+ r8 = 0x00015555559da4a6   r9 = 0x0000000000000001  r10 = 0x00007ffff7158880  r11 = 0x0000000000091420  
+r12 = 0x0000000000000000  r13 = 0x0000722400000060  r14 = 0x0000000000000000  r15 = 0x00005555555c94ba  
+ThreadSanitizer can not provide additional info.
+SUMMARY: ThreadSanitizer: SEGV (/usr/lib/libc.so.6+0x18979c) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1) 
+==457==ABORTING
+  fmt=zip cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=ascii     | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_zh   | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_emj  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=raw_nonu8 | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfc  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfd  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=NULL | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=ascii     | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_zh   | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_emj  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=raw_nonu8 | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfc  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfd  | opt=-30 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+--- Locale req=C.utf8 -> setlocale=C.utf8 | active LC_CTYPE=C.utf8 CODESET=UTF-8 ---
+  fmt=pax cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=pax cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=default set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=NULL  w=0 | mbs_val=dir/raw_\xFF\xFE\x80\x99.bin | u8_val=NULL | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=BINARY  set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/cafe\xCC\x81_nfd.txt | u8_val=dir/cafe\xCC\x81_nfd.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=pax cs=BINARY  set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=default set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=default set=mbs case=raw_nonu8 | opt=0 s=0 wh=0 rh=-20 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=default set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=default set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=default set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=default set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=ascii     | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_zh   | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_emj  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=raw_nonu8 | opt=0 s=0 wh=-20 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfc  | opt=0 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=UTF-8   set=mbs case=utf8_nfd  | opt=0 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=ascii     | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_zh   | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_emj  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=raw_nonu8 | opt=0 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfc  | opt=0 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=UTF-8   set=u8  case=utf8_nfd  | opt=0 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=ascii     | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_zh   | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_emj  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=raw_nonu8 | opt=-30 s=0 wh=0 rh=-20 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfc  | opt=-30 s=0 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=BINARY  set=mbs case=utf8_nfd  | opt=-30 s=0 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=ascii     | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/hello_ascii.txt | u8_val=dir/hello_ascii.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_zh   | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | u8_val=dir/\xE4\xB8\xAD\xE6\x96\x87\xE6\x96\x87\xE4\xBB\xB6.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_emj  | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/\xF0\x9F\x9A\x80_rocket.txt | u8_val=dir/\xF0\x9F\x9A\x80_rocket.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=raw_nonu8 | opt=-30 s=0 wh=-25 rh=-99 | mbs=N/A   u8=N/A   w=-1 | mbs_val=N/A | u8_val=N/A | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfc  | opt=-30 s=1 wh=0 rh=0 | mbs=EXACT u8=EXACT w=1 | mbs_val=dir/caf\xC3\xA9_nfc.txt | u8_val=dir/caf\xC3\xA9_nfc.txt | werr="none"
+  fmt=zip cs=BINARY  set=u8  case=utf8_nfd  | opt=-30 s=1 wh=0 rh=0 | mbs=DIFF  u8=DIFF  w=1 | mbs_val=dir/caf\xC3\xA9_nfd.txt | u8_val=dir/caf\xC3\xA9_nfd.txt | werr="none"
+--- Locale req=en_US.UTF-8 -> setlocale=NULL | active LC_CTYPE=C CODESET=ANSI_X3.4-1968 ---
+  SKIPPED locale tests because setlocale(LC_ALL, "en_US.UTF-8") returned NULL on host.
+
+=== 2. TASK-02: ARCX Safe PAX Pathname Guard Regression (0 SIGSEGV, 0 setlocale) ===
+--- Guard regression in locale=C (CODESET=ANSI_X3.4-1968) ---
+  pol=REQUIRE_UTF8 case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_zh   | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_emj  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=raw_nonu8 | guard=REJECT_INVALID_BYTES    read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfc  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfd  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=ALLOW_RAW    case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=ALLOW_RAW    case=utf8_zh   | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_emj  | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=raw_nonu8 | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfc  | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfd  | guard=OK_BINARY_FALLBACK      read_ok=1
+--- Guard regression in locale=C (CODESET=ANSI_X3.4-1968) ---
+  pol=REQUIRE_UTF8 case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_zh   | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_emj  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=raw_nonu8 | guard=REJECT_INVALID_BYTES    read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfc  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfd  | guard=REJECT_NON_UTF8_LOCALE  read_ok=0
+  pol=ALLOW_RAW    case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=ALLOW_RAW    case=utf8_zh   | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_emj  | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=raw_nonu8 | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfc  | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfd  | guard=OK_BINARY_FALLBACK      read_ok=1
+--- Guard regression in locale=C.utf8 (CODESET=UTF-8) ---
+  pol=REQUIRE_UTF8 case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_zh   | guard=OK_UTF8                 read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_emj  | guard=OK_UTF8                 read_ok=1
+  pol=REQUIRE_UTF8 case=raw_nonu8 | guard=REJECT_INVALID_BYTES    read_ok=0
+  pol=REQUIRE_UTF8 case=utf8_nfc  | guard=OK_UTF8                 read_ok=1
+  pol=REQUIRE_UTF8 case=utf8_nfd  | guard=OK_UTF8                 read_ok=1
+  pol=ALLOW_RAW    case=ascii     | guard=OK_ASCII                read_ok=1
+  pol=ALLOW_RAW    case=utf8_zh   | guard=OK_UTF8                 read_ok=1
+  pol=ALLOW_RAW    case=utf8_emj  | guard=OK_UTF8                 read_ok=1
+  pol=ALLOW_RAW    case=raw_nonu8 | guard=OK_BINARY_FALLBACK      read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfc  | guard=OK_UTF8                 read_ok=1
+  pol=ALLOW_RAW    case=utf8_nfd  | guard=OK_UTF8                 read_ok=1
+
+=== 3. Multithreaded Concurrent Independent Handles (8 threads x 125 = 1000 roundtrips each) ===
+==================
+WARNING: ThreadSanitizer: data race (pid=48)
+  Write of size 8 at 0x720400001020 by thread T1:
+    #0 free <null> (p0_07_locale+0x6a112) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 <null> <null> (libc.so.6+0xd9736) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #2 __archive_dos_to_unix /tmp/libarchive-3.8.11/libarchive/archive_time.c:80:6 (p0_07_locale+0x11c5d9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 slurp_central_directory /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:4397:22 (p0_07_locale+0x10a151) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #4 archive_read_format_zip_seekable_read_header /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:4723:7 (p0_07_locale+0x10a151)
+    #5 _archive_read_next_header2 /tmp/libarchive-3.8.11/libarchive/archive_read.c:689:7 (p0_07_locale+0xfda93) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 _archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_read.c:744:8 (p0_07_locale+0xfd863) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:148:10 (p0_07_locale+0x11d574) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #8 worker_fn /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:246:13 (p0_07_locale+0xf32c1) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+  Previous write of size 8 at 0x720400001020 by thread T3:
+    #0 malloc <null> (p0_07_locale+0x695b5) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 strdup <null> (libc.so.6+0xaf33f) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #2 __archive_dos_to_unix /tmp/libarchive-3.8.11/libarchive/archive_time.c:80:6 (p0_07_locale+0x11c5d9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 zip_read_local_file_header /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:1301:22 (p0_07_locale+0x10b160) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #4 archive_read_format_zip_seekable_read_header /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:4764:6 (p0_07_locale+0x10a742) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 _archive_read_next_header2 /tmp/libarchive-3.8.11/libarchive/archive_read.c:689:7 (p0_07_locale+0xfda93) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 _archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_read.c:744:8 (p0_07_locale+0xfd863) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:148:10 (p0_07_locale+0x11d574) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #8 worker_fn /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:246:13 (p0_07_locale+0xf32c1) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+  Thread T1 (tid=687, running) created by main thread at:
+    #0 pthread_create <null> (p0_07_locale+0x6b9be) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 run_mt_suite /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:274:13 (p0_07_locale+0xf2d1f) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:492:14 (p0_07_locale+0xf1d9b) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+  Thread T3 (tid=689, running) created by main thread at:
+    #0 pthread_create <null> (p0_07_locale+0x6b9be) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 run_mt_suite /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:274:13 (p0_07_locale+0xf2d1f) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:492:14 (p0_07_locale+0xf1d9b) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+SUMMARY: ThreadSanitizer: data race (/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/build/tsan/p0_07_locale+0x6a112) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652) in free
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=48)
+  Write of size 8 at 0x720400001020 by thread T8:
+    #0 free <null> (p0_07_locale+0x6a112) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 <null> <null> (libc.so.6+0xd9736) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #2 __archive_dos_to_unix /tmp/libarchive-3.8.11/libarchive/archive_time.c:80:6 (p0_07_locale+0x11c5d9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 slurp_central_directory /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:4397:22 (p0_07_locale+0x10a151) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #4 archive_read_format_zip_seekable_read_header /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:4723:7 (p0_07_locale+0x10a151)
+    #5 _archive_read_next_header2 /tmp/libarchive-3.8.11/libarchive/archive_read.c:689:7 (p0_07_locale+0xfda93) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 _archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_read.c:744:8 (p0_07_locale+0xfd863) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:148:10 (p0_07_locale+0x11d574) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #8 worker_fn /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:246:13 (p0_07_locale+0xf32c1) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+  Previous write of size 8 at 0x720400001020 by thread T4:
+    #0 malloc <null> (p0_07_locale+0x695b5) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 strdup <null> (libc.so.6+0xaf33f) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #2 __archive_dos_to_unix /tmp/libarchive-3.8.11/libarchive/archive_time.c:80:6 (p0_07_locale+0x11c5d9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 slurp_central_directory /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:4397:22 (p0_07_locale+0x10a151) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #4 archive_read_format_zip_seekable_read_header /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:4723:7 (p0_07_locale+0x10a151)
+    #5 _archive_read_next_header2 /tmp/libarchive-3.8.11/libarchive/archive_read.c:689:7 (p0_07_locale+0xfda93) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 _archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_read.c:744:8 (p0_07_locale+0xfd863) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:148:10 (p0_07_locale+0x11d574) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #8 worker_fn /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:246:13 (p0_07_locale+0xf32c1) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+  Thread T8 (tid=694, running) created by main thread at:
+    #0 pthread_create <null> (p0_07_locale+0x6b9be) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 run_mt_suite /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:274:13 (p0_07_locale+0xf2d1f) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:492:14 (p0_07_locale+0xf1d9b) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+  Thread T4 (tid=690, running) created by main thread at:
+    #0 pthread_create <null> (p0_07_locale+0x6b9be) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 run_mt_suite /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:274:13 (p0_07_locale+0xf2d1f) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:492:14 (p0_07_locale+0xf1d9b) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+SUMMARY: ThreadSanitizer: data race (/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/build/tsan/p0_07_locale+0x6a112) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652) in free
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=48)
+  Write of size 8 at 0x720400001020 by thread T4:
+    #0 free <null> (p0_07_locale+0x6a112) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 <null> <null> (libc.so.6+0xd9736) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #2 __archive_dos_to_unix /tmp/libarchive-3.8.11/libarchive/archive_time.c:80:6 (p0_07_locale+0x11c5d9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 zip_read_local_file_header /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:1301:22 (p0_07_locale+0x10b160) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #4 archive_read_format_zip_seekable_read_header /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:4764:6 (p0_07_locale+0x10a742) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 _archive_read_next_header2 /tmp/libarchive-3.8.11/libarchive/archive_read.c:689:7 (p0_07_locale+0xfda93) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 _archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_read.c:744:8 (p0_07_locale+0xfd863) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:148:10 (p0_07_locale+0x11d574) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #8 worker_fn /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:246:13 (p0_07_locale+0xf32c1) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+  Previous write of size 8 at 0x720400001020 by thread T2:
+    #0 malloc <null> (p0_07_locale+0x695b5) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 strdup <null> (libc.so.6+0xaf33f) (BuildId: 6961407ef2e7877eabf5ed8c5a39aea9de7194c1)
+    #2 __archive_dos_to_unix /tmp/libarchive-3.8.11/libarchive/archive_time.c:80:6 (p0_07_locale+0x11c5d9) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #3 zip_read_local_file_header /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:1301:22 (p0_07_locale+0x10b160) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #4 archive_read_format_zip_seekable_read_header /tmp/libarchive-3.8.11/libarchive/archive_read_support_format_zip.c:4764:6 (p0_07_locale+0x10a742) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #5 _archive_read_next_header2 /tmp/libarchive-3.8.11/libarchive/archive_read.c:689:7 (p0_07_locale+0xfda93) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #6 _archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_read.c:744:8 (p0_07_locale+0xfd863) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #7 archive_read_next_header /tmp/libarchive-3.8.11/libarchive/archive_virtual.c:148:10 (p0_07_locale+0x11d574) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #8 worker_fn /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:246:13 (p0_07_locale+0xf32c1) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+  Thread T4 (tid=690, running) created by main thread at:
+    #0 pthread_create <null> (p0_07_locale+0x6b9be) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 run_mt_suite /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:274:13 (p0_07_locale+0xf2d1f) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:492:14 (p0_07_locale+0xf1d9b) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+  Thread T2 (tid=688, running) created by main thread at:
+    #0 pthread_create <null> (p0_07_locale+0x6b9be) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #1 run_mt_suite /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:274:13 (p0_07_locale+0xf2d1f) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+    #2 main /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/src/main.c:492:14 (p0_07_locale+0xf1d9b) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652)
+
+SUMMARY: ThreadSanitizer: data race (/home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/build/tsan/p0_07_locale+0x6a112) (BuildId: 259cacf863ce411b983d695da0228eaeaffa1652) in free
+==================
+  mt_1000_initial_C_ascii        | roundtrips=1000 | failures=0 | LC_CTYPE=C
+  mt_1000_C_utf8_nonascii        | roundtrips=1000 | failures=0 | LC_CTYPE=C.utf8
+ThreadSanitizer: reported 3 warnings

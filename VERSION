@@ -1,0 +1,3 @@
+ARCX Design Pack 1.0.3
+Generated: 2026-12-05
+Status: Phase 0 Linux + Windows validation & risk closure complete (P0-09 PASS, P0-11 PASS; macOS APFS volume check & en_US.UTF-8 deferred to cross-platform CI); public C API unfrozen; no production 0.1 implementation included.

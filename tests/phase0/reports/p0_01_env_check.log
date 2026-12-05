@@ -1,0 +1,77 @@
+=== ARCX Phase 0 (P0-01) Read-Only Environment Check ===
+2026-12-04T15:16:55+08:00
+Linux sandbox 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 GNU/Linux
+
+=== Toolchain Commands ===
+[OK] gcc -> /usr/bin/gcc
+     gcc (GCC) 16.2.1 20260810
+     Copyright (C) 2026 Free Software Foundation, Inc.
+[OK] clang -> /usr/bin/clang
+     clang version 23.1.5
+     Target: x86_64-pc-linux-gnu
+[OK] cmake -> /usr/bin/cmake
+     cmake version 4.5.1
+     
+[OK] ninja -> /usr/bin/ninja
+     1.13.2
+[OK] pkg-config -> /usr/bin/pkg-config
+     3.0.11
+[OK] strace -> /usr/bin/strace
+     strace -- version 7.3
+     Copyright (c) 1991-2026 The strace developers <https://strace.io>.
+[OK] gdb -> /usr/bin/gdb
+     GNU gdb (GDB) 18.1
+     Copyright (C) 2026 Free Software Foundation, Inc.
+
+=== pkg-config Checks ===
+[OK] libarchive: 3.8.11 | -larchive
+[OK] zlib: 1.4 | -lz
+[OK] libzstd: 1.6.0 | -lzstd
+[OK] liblzma: 5.8.4 | -llzma
+[OK] bzip2: 1.0.8 | -lbz2
+[OK] liblz4: 1.11.1 | -llz4
+
+=== Development Headers ===
+[OK] /usr/include/archive.h
+[OK] /usr/include/archive_entry.h
+[OK] /usr/include/zlib.h
+[OK] /usr/include/zstd.h
+[OK] /usr/include/lzma.h
+[OK] /usr/include/bzlib.h
+[OK] /usr/include/lz4.h
+
+=== Arch Linux Packages (pacman -Q) ===
+[OK] gcc 16.2.1+r23+gd564253eb6c8-1
+[OK] clang 23.1.5-1
+[OK] cmake 4.5.1-1
+[OK] ninja 1.13.2-3
+[OK] pkgconf 3.0.11-1
+[OK] libarchive 3.8.11-2
+[OK] zlib 1:1.4-1
+[OK] zstd 1.6.0-1
+[OK] xz 5.8.4-1
+[OK] bzip2 1.0.8-6
+[OK] lz4 1:1.11.1-1
+[OK] strace 7.3-1
+[MISSING] time
+
+=== libarchive Shared Library Linkage (ldd) ===
+  	linux-vdso.so.1 (0x00007e88e9e9a000)
+  	libcrypto.so.4 => /usr/lib/libcrypto.so.4 (0x00007e88e9600000)
+  	libacl.so.1 => /usr/lib/libacl.so.1 (0x00007e88e9d95000)
+  	libzstd.so.1 => /usr/lib/libzstd.so.1 (0x00007e88e9cdb000)
+  	liblz4.so.1 => /usr/lib/liblz4.so.1 (0x00007e88e9caf000)
+  	libbz2.so.1.0 => /usr/lib/libbz2.so.1.0 (0x00007e88e9c9c000)
+  	libz.so.1 => /usr/lib/libz.so.1 (0x00007e88e9c7f000)
+  	liblzma.so.5 => /usr/lib/liblzma.so.5 (0x00007e88e9c49000)
+  	libxml2.so.16 => /usr/lib/libxml2.so.16 (0x00007e88e94bb000)
+  	libc.so.6 => /usr/lib/libc.so.6 (0x00007e88e9200000)
+  	libbrotlienc.so.1 => /usr/lib/libbrotlienc.so.1 (0x00007e88e913b000)
+  	libbrotlidec.so.1 => /usr/lib/libbrotlidec.so.1 (0x00007e88e9c39000)
+  	libm.so.6 => /usr/lib/libm.so.6 (0x00007e88e9004000)
+  	libicuuc.so.78 => /usr/lib/libicuuc.so.78 (0x00007e88e8c00000)
+  	/usr/lib64/ld-linux-x86-64.so.2 (0x00007e88e9e9c000)
+  	libbrotlicommon.so.1 => /usr/lib/libbrotlicommon.so.1 (0x00007e88e9c14000)
+  	libicudata.so.78 => /usr/lib/libicudata.so.78 (0x00007e88e6c00000)
+  	libstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007e88e6800000)
+  	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007e88e9be5000)

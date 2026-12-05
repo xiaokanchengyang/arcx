@@ -1,0 +1,72 @@
+# Changelog — ARCX Design Pack
+
+## [1.0.3] - 2026-12-05
+
+在 v1.0.2 基础上，于真实 Windows 11 NTFS（`Microsoft Windows NT 10.0.26300.0`）完成 `P0-09`（Windows 文件安全、长路径、Junction、文件锁与真实 NTFS 卷语义）及 `P0-11` Windows DLL 导出验证（LLVM `clang 23.1.4` + 原生 MSVC `cl 19.52.37029` 全数 `RC=0`），仍**未冻结正式公共 C API**，未进入 `0.1` 业务开发。
+
+### 新增 Windows 原型与实测报告
+- `tests/phase0/p0_09_windows_safety/` & `tests/phase0/run_windows_checks.ps1`：包含纯 C11 Win32 安全与 NTFS 原型及 Windows 一键编译审计脚本。
+- `PHASE0_WINDOWS_REPORT.md` & `tests/phase0/reports/WINDOWS_SAFETY_AND_NTFS_VALIDATION.md`：完整分析报告与 4 份原始日志（`p0_09_windows_env_summary.log`、`p0_09_windows_safety_clang.log`、`p0_09_windows_safety_msvc_cl.log`、`p0_11_windows_dll.log`）。
+
+### 实测状态更新与关键工程发现
+- **`P0-09` 正式更新为 `PASS`：** 严格 UTF-8→UTF-16LE（`MB_ERR_INVALID_CHARS`、`win_err=1113`）、12 条保留名/尾点空格/UNC/盘符规则、`\\?\` `357 wchar` 深路径非递归清理、无特权 `FSCTL_SET_REPARSE_POINT` NTFS Junction 创建与 `FILE_FLAG_OPEN_REPARSE_POINT` 拦截（`ERR_REPARSE_POINT`, `outside_file_exists=0`）在 Clang 与原生 MSVC `cl` 下均全部通过。
+- **`P0-11` 正式更新为 `PASS`：** Linux ELF `.so` + Windows `arcx_proto.dll`/`arcx_proto_cpp.dll`（C11/C++17 双向调用、`sizeof(opts)=24`、`llvm-readobj --coff-exports` 严格 9 符号导出）全部通过（仍不冻结正式公共 ABI）。
+- **`P0-10` 补充真实 NTFS 卷实测：** 确认当前 NTFS 上 `Readme.md` vs `README.MD` 碰撞（`win_err=80`），而 `café` NFC 与 NFD 保持 `DISTINCT`（`win_err=0`），与 `NTFS_WIN32` 碰撞策略一致；仍标注 `PARTIAL` 待 macOS APFS 真卷测试。
+- **重要真机发现回写：** 实测证实以 `GENERIC_READ, FILE_SHARE_READ` 占用目标文件时，`CreateFileW(..., GENERIC_WRITE, 0, ...)` 返回 `ERROR_SHARING_VIOLATION (32)`，但 **`MoveFileExW(..., MOVEFILE_REPLACE_EXISTING)` 返回 `ERROR_ACCESS_DENIED (5)`**；已同步更新 `STAGING_AND_RECOVERY.md`、`CROSS_PLATFORM.md` 与 `ADR-0008`，要求 Windows 替换冲突诊断同时识别错误码 `32` 与 `5`。
+
+## [1.0.2] - 2026-12-04
+
+基于 v1.0.1 设计基线，完成 Phase 0 第一至三批 Linux 侧可执行验证、第二批风险收口与设计文档同步（严格未冻结正式公共 C API，未进入 `0.1` 业务开发，`P0-09` Windows 保持 `NOT_TESTED`）。
+
+### 新增可执行原型与质量流水线（`tests/phase0/`）
+- `p0_01_environment` .. `p0_04_external_fallback`：第一批环境探测、TAR/PAX/ZIP/7Z 矩阵、过滤器与多线程/内存限制、双锁外部回退与 `strace` 验证（全 `PASS`，`max_codec_memory_bytes` 定策 **A + C**）。
+- `p0_05_encryption`：ZIP 存储/压缩 × ZipCrypto/AES-128/AES-256 矩阵与 `7z 26.06`/`zip 3.0`/`unzip 6.00` 双向交叉校验（`PASS`）。
+- `p0_06_cancellation`（含 `TASK-01`）：C11 原子取消/超时/128 MiB 炸弹延迟、错误粒度矩阵及 `.tar.gz` 单遍 `zlib(15+16)` 旁路校验 + 物理排空验证（`PASS`）。
+- `p0_07_locale`（含 `TASK-02` / `TASK-03`）：多 locale 路径解码、PAX `"C"` locale `SIGSEGV` 只读 `CODESET` 分层守卫回归、8 线程 × 2,000 次往返与插桩 `libarchive` TSan 验证（`PARTIAL`：宿主缺 `en_US.UTF-8`，且不掩盖地保留 ZIP `mktime` `libc` 时区缓存 3 条 TSan 告警）。
+- `p0_08_posix_safety`：全 `dirfd` 相对安全写盘原型（`openat`/`mkdirat`/`fstatat`/`renameat2`/`O_NOFOLLOW`/`O_EXCL`）、非递归深度防护、10 类解压攻击、Mode A/B 提交回滚与 3 类压缩输入防护（`PASS`）。
+- `p0_10_path_normalization`：`utf8proc 2.12.0`（MIT，`358 KB`）与 `POSIX_BYTES`/`NTFS_WIN32`/`MACOS_APFS`/`CROSS_STRICT` 17 组碰撞矩阵（`PARTIAL`：待真实 NTFS/APFS 卷端验证）。
+- `p0_11_abi_prototype`：最小 ABI 导出原型（不冻结正式 API）、C11↔C++17 双向调用、`struct_size` 与 ELF `.map` 9 符号严格导出检查（`PARTIAL`：待 Windows DLL 验证）。
+- `p0_12_quality_pipeline`：统一 CMake + Ninja + CTest + GCC 16.2.1 / Clang 23.1.5 / ASan+UBSan / TSan / `clang-tidy 23.1.5` / 失败退出码传播流水线（`PARTIAL`：GCC/Clang/ASan+UBSan 16/16 全绿，TSan 保留 `P0-07` 已知问题 15/16）。
+
+### 新增专题与阶段报告
+- `PHASE0_ROUND1_REPORT.md`、`PHASE0_CLOSURE_REPORT.md`、`PHASE0_BATCH2_REPORT.md`、`PHASE0_BATCH3_REPORT.md`
+- `tests/phase0/reports/` 下 11 份技术分析/专项报告及全套 GCC/Clang/ASan/TSan/`strace`/`clang-tidy`/CTest 原始日志。
+
+### 同步修订的设计与决策文档（`docs/`）
+- 同步 `CAPABILITY_MODEL.md`、`FORMAT_SUPPORT.md`、`RESOURCE_AND_CONCURRENCY.md`、`ERROR_MODEL.md`、`ENCRYPTION_DESIGN.md`、`UNICODE_AND_PATHS.md`、`BUILD_AND_ABI_EXPORTS.md`、`DEPENDENCY_POLICY.md`、`ADR-0006`、`ADR-0009`、`PHASE0_RESULTS.md`、`PROJECT_STATUS.md`、`ROADMAP.md`。
+- 如实记录 `libarchive 3.8.11` 的 3 项关键边界：1) `gzip` 跳过 CRC32/ISIZE（`archive_read_support_filter_gzip.c:365,426`）；2) 非 UTF-8 locale 下 PAX `update_pathname_utf8()` 触发 `SIGSEGV`（`archive_write_set_format_pax.c:338,1172`）；3) ZIP `mktime()`/`localtime_r()` 依赖进程全局 `TZ`。
+
+## [1.0.1] - 2026-12-04
+
+基于对 v1.0.0 设计基线的独立架构审查（`ARCHITECTURE_REVIEW.md`），对全套架构、安全、接口、策略与验证文档进行系统性修订，消除内部冲突并补齐工程落地前必需的关键设计。
+
+### 新增设计文档
+- `REVIEW_RESOLUTION.md`：架构审查意见逐项处理表（含采纳/不采纳/待实验验证结论与文档映射）。
+- `CHANGELOG.md`：设计基线版本演进记录。
+- `docs/01-architecture/BUILD_AND_ABI_EXPORTS.md`：CMake target、导出宏（`ARCX_API`）、符号可见性、版本脚本、`soversion` 与 `pkg-config`/CMake package 规范。
+- `docs/03-security/COMPRESSION_SECURITY.md`：压缩侧安全模型（符号链接策略、扫描-读取 TOCTOU、设备号/inode 防自归档递归、硬链接/稀疏文件/特殊文件、深度与数量限制、写入期文件突变处理）。
+- `docs/03-security/STAGING_AND_RECOVERY.md`：完整 Staging、提交与恢复机制（区分新建目录整树原子提交与已有非空目录文件级安全合并、`PARTIAL_SUCCESS`、`SIGKILL`/断电孤儿清理、跨平台 FS 差异）。
+- `docs/03-security/UNICODE_AND_PATHS.md`：统一路径模型 `arcx_path`（原始字节+长度、编码标记、安全 UTF-8 展示、非 UTF-8 保留、Windows UTF-16 与保留名、macOS APFS NFC/NFD 与大小写碰撞、禁止破坏性全局规范化）。
+- `docs/03-security/ENCRYPTION_DESIGN.md`：密码回调、密码内存清零、重试限制、弱加密（ZipCrypto）警示 vs AES-256、7z 头部加密列表行为。
+- `docs/03-security/RESOURCE_AND_CONCURRENCY.md`：多维资源预算（条目数、单文件/总解压大小、路径长/深、元数据/PAX 头大小、稀疏逻辑大小、内存上限、CPU/墙钟超时、多线程内存乘数）与阻塞编解码取消边界、线程安全与 `locale` 隔离规则。
+- `docs/05-quality/PHASE0_VALIDATION.md`：12 项可执行 Phase 0 技术验证计划（含环境、方法、预期、失败降级与前置门禁标记）。
+- `docs/06-interface/JSON_OUTPUT_SPEC.md`：版本化 JSON Schema 规范、各子命令输出结构、路径编码表达与零依赖严格转义输出规则。
+
+### 新增架构决策记录（ADR）
+- `docs/decisions/ADR-0006-libarchive-boundary.md`：`libarchive` 仅作编解码器边界（禁用 `archive_write_disk`、禁用 `format_all`、屏蔽外部程序过滤器）。
+- `docs/decisions/ADR-0007-stream-processing-model.md`：可随机访问文件 vs `stdin`/pipe 单遍流式处理双状态机模型。
+- `docs/decisions/ADR-0008-secure-extraction-commit.md`：新建目录 Staging 原子提交 vs 已有目录安全合并提交。
+- `docs/decisions/ADR-0009-unicode-and-path-model.md`：原始字节保真 + 按目标文件系统分域碰撞检测的 `arcx_path` 模型。
+- `docs/decisions/ADR-0010-deterministic-policy-engine.md`：首版取消五维线性加权公式，采用硬约束过滤 + 确定性规则决策树（修订 `ADR-0005`）。
+
+### 修订的现有文档
+- 全面引入设计状态标签体系：`DECIDED`、`PLANNED`、`TO_VALIDATE`、`DEFERRED`、`NON_GOAL`。
+- **架构与接口：** 修订 `ARCHITECTURE.md`、`DATA_FLOW.md`、`API_DESIGN.md`、`ERROR_MODEL.md`、`ABI_STABILITY.md`，明确 `PARTIAL_SUCCESS` 为操作结果状态而非单一错误类别，明确 `out_error` 与 `warnings` 边界，并声明 Phase 0 通过前不冻结公共 ABI。
+- **引擎与策略：** 修订 `BACKEND_SYSTEM.md`、`CAPABILITY_MODEL.md`、`DECISION_ENGINE.md`、`FORMAT_SUPPORT.md`，区分编译期/运行期/版本映射/实际探针及可信度等级，消除空心评分模型。
+- **安全、平台与质量：** 修订 `THREAT_MODEL.md`、`SECURITY_DESIGN.md`、`CROSS_PLATFORM.md`、`DEPENDENCY_POLICY.md`、`COMPATIBILITY_MATRIX.md`、`TESTING.md`、`BENCHMARK_METHODOLOGY.md`、`ROADMAP.md`、`PROJECT_STATUS.md`、`docs/README.md`。
+- **CLI 与规范：** 修订 `CLI_SPEC.md` 与 `REQUIREMENTS.md`、`USE_CASES.md`，明确 `--stream` 仅指裸压缩流、`--stdin`/`--stdout` 为 I/O 端点，`-o` 扩展名与 `--format` 冲突直接报错，补齐 `PARTIAL_SUCCESS` 退出码。
+- **治理与代理规则：** 修订 `README.md`、`AGENTS.md`、`.agents/skills/arcx-development/SKILL.md`、`CONTRIBUTING.md`、`SECURITY.md`、`MANIFEST.md`、`VERSION`、`SHA256SUMS.txt`。
+
+## [1.0.0] - 2026-12-04
+
+- 初始 ARCX 设计文档基线。

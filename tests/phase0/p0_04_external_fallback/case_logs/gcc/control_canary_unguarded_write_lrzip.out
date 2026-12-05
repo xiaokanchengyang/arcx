@@ -1,0 +1,1 @@
+UNGUARDED_WRITE lrzip: add=ARCHIVE_WARN(Error closing program: lrzip) open=ARCHIVE_OK hdr=ARCHIVE_OK wd=19 close=ARCHIVE_FATAL bytes=0 err=Error closing program: lrzip
