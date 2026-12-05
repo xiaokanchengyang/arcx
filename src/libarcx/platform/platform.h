@@ -39,7 +39,10 @@ void arcx_plat_atomic_flag_clear_seq(arcx_plat_atomic_flag *flag);
 typedef int (*arcx_plat_init_fn)(void);
 int arcx_plat_global_init_once(arcx_plat_init_fn init_fn);
 
+typedef uint64_t (*arcx_plat_monotonic_fn)(void);
 uint64_t arcx_plat_monotonic_now_ns(void);
+/* Internal unit-test hook only (never exported in public headers or ABI maps). */
+void arcx_plat_set_monotonic_hook_for_test(arcx_plat_monotonic_fn fn);
 void arcx_plat_capture_os_error(arcx_os_error_domain *out_domain, int64_t *out_code);
 
 #endif /* ARCX_PLATFORM_INTERNAL_H */

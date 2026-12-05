@@ -51,7 +51,14 @@ typedef enum arcx_os_error_domain {
     ARCX_OS_ERR_DOMAIN_WIN32_ERROR = 2
 } arcx_os_error_domain;
 
-/* Multi-dimensional defensive resource budget (RESOURCE_AND_CONCURRENCY.md) */
+/*
+ * Multi-dimensional defensive resource budget (RESOURCE_AND_CONCURRENCY.md).
+ * - When initialized via `arcx_resource_limits_init()`, all limits receive safe defaults.
+ * - For `max_threads` in 0.1 Core Skeleton:
+ *     - `0`: selects the 0.1 single-thread default (normalized to `1` on context creation).
+ *     - `1`: explicit single-thread limit.
+ *     - `> 1`: rejected with ARCX_ERR_INVALID_ARGUMENT.
+ */
 typedef struct arcx_resource_limits {
     uint32_t struct_size;
     uint32_t version;

@@ -1,6 +1,6 @@
 # 公共 C API 设计（v1.0.5）
 
-**当前状态：** `TO_VALIDATE`（`ARCX_API_FROZEN == 0`，**未冻结**）。`P1-01A`（`export.h`、`version.h`）已完成验收；`P1-02A` 草案头文件（`arcx.h`、`types.h`、`error.h`、`context.h`，严格 Opaque + `ARCX_API` + `extern "C"` + `struct_size`/`version`）已在本地 Linux `GCC`/`Clang` 与 Windows 11 `MSVC`/`Clang 23.1.4` 的 `C11`/`C++17` 消费者全量验证通过（GitHub Actions `P1-02A` 待推送 `NOT_TESTED`，macOS `.dylib`/`APFS` `DEFERRED`）。在 `1.0` 发布（Phase 6）前**不冻结最终公共 C API / ABI**。
+**当前状态：** `TO_VALIDATE`（`ARCX_API_FROZEN == 0`，**未冻结**）。`P1-01A`（`export.h`、`version.h`）已完成验收；`P1-02A` 草案头文件（`arcx.h`、`types.h`、`error.h`、`context.h`，严格 Opaque + `ARCX_API` + `extern "C"` + `struct_size`/`version`）已在 `fc6be22` 通过本地四工具链与 GitHub Actions Run [`47488443231`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47488443231)（CI Windows Clang 为 `22.1.8`，本地 Windows Clang 为 `23.1.4`）。`P1-02A-R1` 已强化时钟失败保护、`flags`/`reserved0` 严格为零、`max_threads == 0` 归一化为 `1` 与 `arcx_context_get_limits()` 输出尺寸/版本契约，Linux `C11`/`C++17` 消费者 **`PASS`**，Windows `R1` 与云端重跑 **`PENDING_RE_RUN`**，macOS `.dylib`/`APFS` **`DEFERRED`**。在 `1.0` 发布（Phase 6）前**不冻结最终公共 C API / ABI**。
 
 ## 1. 设计目标与边界（`DECIDED`）
 

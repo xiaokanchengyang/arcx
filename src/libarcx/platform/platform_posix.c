@@ -7,6 +7,8 @@
 #include <time.h>
 
 static pthread_mutex_t g_arcx_once_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_arcx_clock_hook_mutex = PTHREAD_MUTEX_INITIALIZER;
+static arcx_plat_monotonic_fn g_arcx_monotonic_hook = NULL;
 #if !defined(__STDC_NO_ATOMICS__)
 static atomic_int g_arcx_once_state = 0; /* 0 = uninit, 1 = ready, -1 = failed */
 #else
@@ -101,15 +103,37 @@ int arcx_plat_global_init_once(arcx_plat_init_fn init_fn) {
     return (rc == 0) ? 0 : -1;
 }
 
+void arcx_plat_set_monotonic_hook_for_test(arcx_plat_monotonic_fn fn) {
+    if (pthread_mutex_lock(&g_arcx_clock_hook_mutex) == 0) {
+        g_arcx_monotonic_hook = fn;
+        pthread_mutex_unlock(&g_arcx_clock_hook_mutex);
+    }
+}
+
 uint64_t arcx_plat_monotonic_now_ns(void) {
+    arcx_plat_monotonic_fn hook = NULL;
+    if (pthread_mutex_lock(&g_arcx_clock_hook_mutex) == 0) {
+        hook = g_arcx_monotonic_hook;
+        pthread_mutex_unlock(&g_arcx_clock_hook_mutex);
+    }
+    if (hook != NULL) {
+        return hook();
+    }
+
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
-        return 0;
+        return 0u;
     }
-    if (ts.tv_sec < 0 || ts.tv_nsec < 0) {
-        return 0;
+    if (ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000L) {
+        return 0u;
     }
-    return ((uint64_t)ts.tv_sec * UINT64_C(1000000000)) + (uint64_t)ts.tv_nsec;
+    uint64_t sec = (uint64_t)ts.tv_sec;
+    uint64_t nsec = (uint64_t)ts.tv_nsec;
+    if (sec > (UINT64_MAX - nsec) / UINT64_C(1000000000)) {
+        return 0u;
+    }
+    uint64_t total = (sec * UINT64_C(1000000000)) + nsec;
+    return (total == 0u) ? 1u : total;
 }
 
 void arcx_plat_capture_os_error(arcx_os_error_domain *out_domain, int64_t *out_code) {

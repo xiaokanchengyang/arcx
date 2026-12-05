@@ -7,6 +7,8 @@
 
 static SRWLOCK g_arcx_win_once_lock = SRWLOCK_INIT;
 static volatile long g_arcx_win_once_state = 0L; /* 0 = uninit, 1 = ready, -1 = failed */
+static SRWLOCK g_arcx_win_clock_hook_lock = SRWLOCK_INIT;
+static arcx_plat_monotonic_fn g_arcx_win_monotonic_hook = NULL;
 
 void arcx_plat_atomic_flag_init(arcx_plat_atomic_flag *flag, int32_t initial) {
     if (flag == NULL) {
@@ -59,20 +61,49 @@ int arcx_plat_global_init_once(arcx_plat_init_fn init_fn) {
     return (rc == 0) ? 0 : -1;
 }
 
+void arcx_plat_set_monotonic_hook_for_test(arcx_plat_monotonic_fn fn) {
+    AcquireSRWLockExclusive(&g_arcx_win_clock_hook_lock);
+    g_arcx_win_monotonic_hook = fn;
+    ReleaseSRWLockExclusive(&g_arcx_win_clock_hook_lock);
+}
+
 uint64_t arcx_plat_monotonic_now_ns(void) {
+    arcx_plat_monotonic_fn hook = NULL;
+    AcquireSRWLockShared(&g_arcx_win_clock_hook_lock);
+    hook = g_arcx_win_monotonic_hook;
+    ReleaseSRWLockShared(&g_arcx_win_clock_hook_lock);
+    if (hook != NULL) {
+        return hook();
+    }
+
     LARGE_INTEGER freq;
     LARGE_INTEGER counter;
     if (!QueryPerformanceFrequency(&freq) || freq.QuadPart <= 0) {
-        return 0;
+        return 0u;
     }
     if (!QueryPerformanceCounter(&counter) || counter.QuadPart < 0) {
-        return 0;
+        return 0u;
     }
     uint64_t q = (uint64_t)counter.QuadPart;
     uint64_t f = (uint64_t)freq.QuadPart;
     uint64_t sec = q / f;
     uint64_t rem = q % f;
-    return (sec * UINT64_C(1000000000)) + ((rem * UINT64_C(1000000000)) / f);
+    if (sec > UINT64_MAX / UINT64_C(1000000000)) {
+        return 0u;
+    }
+    uint64_t sec_ns = sec * UINT64_C(1000000000);
+    uint64_t rem_ns = 0u;
+    if (rem <= UINT64_MAX / UINT64_C(1000000000)) {
+        rem_ns = (rem * UINT64_C(1000000000)) / f;
+    } else {
+        uint64_t f_mhz = f / UINT64_C(1000000);
+        rem_ns = (f_mhz > 0u) ? ((rem / f_mhz) * UINT64_C(1000)) : 0u;
+    }
+    if (rem_ns > UINT64_MAX - sec_ns) {
+        return 0u;
+    }
+    uint64_t total = sec_ns + rem_ns;
+    return (total == 0u) ? 1u : total;
 }
 
 void arcx_plat_capture_os_error(arcx_os_error_domain *out_domain, int64_t *out_code) {

@@ -10,44 +10,52 @@
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
 -- Found Threads: TRUE
--- Configuring done (0.4s)
+-- Configuring done (0.5s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_shared_only
-[1/22] Building C object CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o
-[2/22] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o
-[3/22] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o
-[4/22] Building C object CMakeFiles/arcx_cli.dir/src/cli/main.c.o
-[5/22] Building C object CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o
-[6/22] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o
-[7/22] Building C object CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o
-[8/22] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o
-[9/22] Building C object CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o
-[10/22] Building C object CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o
-[11/22] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o
-[12/22] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o
-[13/22] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o
-[14/22] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o
-[15/22] Linking C shared library libarcx.so.0.1.0
-[16/22] Linking C shared library libtest_export_visibility.so
-[17/22] Creating library symlink libarcx.so.0.1 libarcx.so
-[18/22] Linking C executable arcx
-[19/22] Linking C executable test_version_shared
-[20/22] Linking C executable test_error_model
-[21/22] Linking C executable test_context_cancel
-[22/22] Linking C executable test_tsan_cancel
+[1/28] Building C object CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o
+[2/28] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o
+[3/28] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o
+[4/28] Building C object CMakeFiles/arcx_cli.dir/src/cli/main.c.o
+[5/28] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/version.c.o
+[6/28] Building C object CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o
+[7/28] Building C object CMakeFiles/test_clock_fault.dir/tests/unit/test_clock_fault.c.o
+[8/28] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o
+[9/28] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o
+[10/28] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/platform/platform_posix.c.o
+[11/28] Building C object CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o
+[12/28] Building C object CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o
+[13/28] Building C object CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o
+[14/28] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o
+[15/28] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o
+[16/28] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o
+[17/28] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o
+[18/28] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/error.c.o
+[19/28] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/context.c.o
+[20/28] Linking C shared library libarcx.so.0.1.0
+[21/28] Linking C shared library libtest_export_visibility.so
+[22/28] Creating library symlink libarcx.so.0.1 libarcx.so
+[23/28] Linking C executable test_clock_fault
+[24/28] Linking C executable test_version_shared
+[25/28] Linking C executable arcx
+[26/28] Linking C executable test_context_cancel
+[27/28] Linking C executable test_error_model
+[28/28] Linking C executable test_tsan_cancel
 Test project /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_shared_only
     Start 1: P1_01A_VersionBuildShared
-1/5 Test #1: P1_01A_VersionBuildShared ........   Passed    0.00 sec
+1/6 Test #1: P1_01A_VersionBuildShared ........   Passed    0.00 sec
     Start 2: P1_01A_CliVersionSkeleton
-2/5 Test #2: P1_01A_CliVersionSkeleton ........   Passed    0.00 sec
+2/6 Test #2: P1_01A_CliVersionSkeleton ........   Passed    0.00 sec
     Start 3: P1_02A_ErrorModel
-3/5 Test #3: P1_02A_ErrorModel ................   Passed    0.00 sec
+3/6 Test #3: P1_02A_ErrorModel ................   Passed    0.00 sec
     Start 4: P1_02A_ContextCancel
-4/5 Test #4: P1_02A_ContextCancel .............   Passed    0.00 sec
+4/6 Test #4: P1_02A_ContextCancel .............   Passed    0.00 sec
     Start 5: P1_02A_CrossThreadCancel
-5/5 Test #5: P1_02A_CrossThreadCancel .........   Passed    0.00 sec
+5/6 Test #5: P1_02A_CrossThreadCancel .........   Passed    0.00 sec
+    Start 6: P1_02A_ClockFault
+6/6 Test #6: P1_02A_ClockFault ................   Passed    0.00 sec
 
-100% tests passed out of 5
+100% tests passed out of 6
 
 Total Test time (real) =   0.01 sec
 -- Install configuration: "Release"
@@ -83,17 +91,17 @@ Total Test time (real) =   0.01 sec
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
 -- Found Threads: TRUE
--- Configuring done (0.9s)
+-- Configuring done (0.7s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/smoke_shared_only
 [1/8] Building C object CMakeFiles/smoke_c11_default.dir/consumer_c11.c.o
 [2/8] Building C object CMakeFiles/smoke_c11_shared.dir/consumer_c11.c.o
 [3/8] Linking C executable smoke_c11_default
 [4/8] Linking C executable smoke_c11_shared
-[5/8] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
-[6/8] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
-[7/8] Linking CXX executable smoke_cpp17_default
-[8/8] Linking CXX executable smoke_cpp17_shared
+[5/8] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
+[6/8] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
+[7/8] Linking CXX executable smoke_cpp17_shared
+[8/8] Linking CXX executable smoke_cpp17_default
 [Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 [Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 
@@ -111,34 +119,42 @@ Total Test time (real) =   0.01 sec
 -- Configuring done (0.5s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_static_only
-[1/15] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o
-[2/15] Building C object CMakeFiles/arcx_cli.dir/src/cli/main.c.o
-[3/15] Building C object CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o
-[4/15] Building C object CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o
-[5/15] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o
-[6/15] Building C object CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o
-[7/15] Building C object CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o
-[8/15] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o
-[9/15] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o
-[10/15] Linking C static library libarcx.a
-[11/15] Linking C executable test_context_cancel
-[12/15] Linking C executable test_error_model
-[13/15] Linking C executable test_version_static
-[14/15] Linking C executable arcx
-[15/15] Linking C executable test_tsan_cancel
+[1/21] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o
+[2/21] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/version.c.o
+[3/21] Building C object CMakeFiles/arcx_cli.dir/src/cli/main.c.o
+[4/21] Building C object CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o
+[5/21] Building C object CMakeFiles/test_clock_fault.dir/tests/unit/test_clock_fault.c.o
+[6/21] Building C object CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o
+[7/21] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/platform/platform_posix.c.o
+[8/21] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o
+[9/21] Building C object CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o
+[10/21] Building C object CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o
+[11/21] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o
+[12/21] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o
+[13/21] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/error.c.o
+[14/21] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/context.c.o
+[15/21] Linking C executable test_clock_fault
+[16/21] Linking C static library libarcx.a
+[17/21] Linking C executable test_error_model
+[18/21] Linking C executable test_version_static
+[19/21] Linking C executable arcx
+[20/21] Linking C executable test_context_cancel
+[21/21] Linking C executable test_tsan_cancel
 Test project /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_static_only
     Start 1: P1_01A_VersionBuildStatic
-1/5 Test #1: P1_01A_VersionBuildStatic ........   Passed    0.00 sec
+1/6 Test #1: P1_01A_VersionBuildStatic ........   Passed    0.00 sec
     Start 2: P1_01A_CliVersionSkeleton
-2/5 Test #2: P1_01A_CliVersionSkeleton ........   Passed    0.00 sec
+2/6 Test #2: P1_01A_CliVersionSkeleton ........   Passed    0.00 sec
     Start 3: P1_02A_ErrorModel
-3/5 Test #3: P1_02A_ErrorModel ................   Passed    0.00 sec
+3/6 Test #3: P1_02A_ErrorModel ................   Passed    0.00 sec
     Start 4: P1_02A_ContextCancel
-4/5 Test #4: P1_02A_ContextCancel .............   Passed    0.00 sec
+4/6 Test #4: P1_02A_ContextCancel .............   Passed    0.00 sec
     Start 5: P1_02A_CrossThreadCancel
-5/5 Test #5: P1_02A_CrossThreadCancel .........   Passed    0.00 sec
+5/6 Test #5: P1_02A_CrossThreadCancel .........   Passed    0.00 sec
+    Start 6: P1_02A_ClockFault
+6/6 Test #6: P1_02A_ClockFault ................   Passed    0.00 sec
 
-100% tests passed out of 5
+100% tests passed out of 6
 
 Total Test time (real) =   0.01 sec
 -- Install configuration: "Release"
@@ -168,7 +184,8 @@ Version: 0.1.0-dev
 Libs: -L${libdir} -larcx
 Libs.private: -lpthread
 Cflags: -I${includedir} -DARCX_STATIC
--I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_static_only/lib/pkgconfig/../..//include -DARCX_STATIC -L/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_static_only/lib/pkgconfig/../..//lib -larcx -lpthread
+Static pkg-config --static --cflags --libs arcx => -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_static_only/lib/pkgconfig/../..//include -DARCX_STATIC -L/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_static_only/lib/pkgconfig/../..//lib -larcx -lpthread
+[Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 -- The C compiler identification is GNU 16.2.1
 -- The CXX compiler identification is GNU 16.2.1
 -- Detecting C compiler ABI info
@@ -191,10 +208,10 @@ Cflags: -I${includedir} -DARCX_STATIC
 [2/8] Building C object CMakeFiles/smoke_c11_default.dir/consumer_c11.c.o
 [3/8] Linking C executable smoke_c11_default
 [4/8] Linking C executable smoke_c11_static
-[5/8] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
-[6/8] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
-[7/8] Linking CXX executable smoke_cpp17_static
-[8/8] Linking CXX executable smoke_cpp17_default
+[5/8] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
+[6/8] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
+[7/8] Linking CXX executable smoke_cpp17_default
+[8/8] Linking CXX executable smoke_cpp17_static
 [Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 [Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 TOGGLE_CHECKS=PASS

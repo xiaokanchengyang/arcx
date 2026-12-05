@@ -1,54 +1,59 @@
-# ARCX `P1-02A`（Core Context / Error Model / Cancellation）阶段完成报告
+# ARCX `P1-02A` / `P1-02A-R1`（Core Context / Error Model / Cancellation）验收与修订报告
 
-- **当前状态：** **`本地四工具链全量实测 PASS（Linux GCC / Linux Clang / Windows MSVC / Windows Clang + ASan+UBSan + 零 suppression TSan）；GitHub Actions CI 为 NOT_TESTED（待推送执行）`**
+- **当前状态：**
+  - **基线实现（`fc6be22`）：** 本地四工具链与 GitHub Actions Run [`47488443231`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47488443231) 均 **`PASS`**。
+  - **本轮技术审查修复（`P1-02A-R1`）：** **Linux 全量验证 `PASS`**（`gcc 16.2.1` / `clang 23.1.5` / `SHARED`-only & `STATIC`-only / `pkg-config --static` C11 静态消费者 / `ASan+UBSan` / 零 suppression `TSan` `7/7` 含 `P1_02A_ClockFault` & 确定性 4 轮 `P1_02A_CrossThreadCancel`）；**Windows 11（`MSVC` / `LLVM Clang 23.1.4`）`R1` 复测与 `R1` 云端 GitHub Actions 触发运行待完成（`PENDING_RE_RUN`）**。
 - **开发分支：** `phase1-p1-02a-context-error-cancel`
 - **P1-01A 基线分支 / Commit：** `phase1-p1-01a-build-system` (`858f6921739b1c8e1c7b6a6b48b63ea871683706`)
-- **P1-02A 核心实现基线 Commit：** `6592236`（Windows 实机日志归档与状态同步由紧随其后的独立文档/日志提交落盘）
+- **已通过 CI Run 的 Commit：** `fc6be22be58473f1813b22ade73bf2b73569c3ef` -> Actions Run [`47488443231`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47488443231)
 - **公共 C API 状态：** **`UNFROZEN`（`ARCX_API_FROZEN == 0`，`ARCX_API_DRAFT_VERSION == 1u`，`0.1.0-dev`）**
-- **严格边界声明：**
-  - 本批次**仅**实现 Core Context、Error Model、Cancellation、基础 Platform 原语、30 符号精确白名单审计及配套测试与文档；
-  - **未**实现 `arcx_path` / `collision_key`（留待 `P1-02B`）；
-  - **未**引入或调用 `utf8proc` / `libarchive` / `zlib` / `zstd`；
-  - **未**实现 `Backend Manager`、四层探测、`JSON Writer`、`doctor` / `backends` / `formats` CLI、归档读写压缩解压及多 Context 并发 ZIP。
-  - 所有 `P1-01A` 原始报告与验证日志（`tests/phase1/p1_01a_reports/`）保持原样未改动。
+- **严格边界声明：** 仍**仅**包含 Core Context、Error Model、Cancellation 与基础 Platform 原语；**未**引入 `utf8proc`/`libarchive`，**未**实现 `arcx_path`/`collision_key`/`Backend Manager`/`JSON Writer`/`doctor`/`backends`/`formats` 或归档业务，**未**使用 TSan suppression；所有 `P1-01A` 原始日志（`tests/phase1/p1_01a_reports/`）保持原样。
 
 ---
 
-## 1. 本批次交付文件与核心实现说明
+## 1. `P1-02A-R1` 技术审查修复清单（相对于 `fc6be22`）
 
-| 文件路径 | 职责与实现要点 |
-|---|---|
-| [`include/arcx/arcx.h`](include/arcx/arcx.h)、[`include/arcx/types.h`](include/arcx/types.h)、[`include/arcx/error.h`](include/arcx/error.h)、[`include/arcx/context.h`](include/arcx/context.h) | 未冻结公共 C11/C++17 头文件草案（`extern "C"`、`ARCX_API`/`ARCX_CALL`、Opaque `arcx_context` / `arcx_error`、输入结构首置 `uint32_t struct_size` + `uint32_t version`、`*out_err = NULL` 入口归零约定、0 底层 OS/libarchive 句柄暴露） |
-| [`src/libarcx/platform/platform.h`](src/libarcx/platform/platform.h)、[`src/libarcx/platform/platform_posix.c`](src/libarcx/platform/platform_posix.c)、[`src/libarcx/platform/platform_win32.c`](src/libarcx/platform/platform_win32.c) | 内部平台原语（不导出、不假定 `<threads.h>` 存在）：POSIX 使用 C11 `<stdatomic.h>` / `__atomic` + `pthread_mutex_t` + `clock_gettime(CLOCK_MONOTONIC)` + `errno`；Win32 使用 `InterlockedExchange` / `InterlockedCompareExchange` + `SRWLOCK` + 溢出安全的 `QueryPerformanceCounter` + `GetLastError()` |
-| [`src/libarcx/core/error_internal.h`](src/libarcx/core/error_internal.h)、[`src/libarcx/core/error.c`](src/libarcx/core/error.c) | 正交 `arcx_result_status` / `arcx_error_category` / `arcx_os_error_domain` 与结构化 `arcx_error`（入口置 `*out_err = NULL`、深拷贝字符串、`arcx_error_attach_cause()` 限深 `<= 4` 层并防环、迭代 `arcx_error_free()` 避免深链递归） |
-| [`src/libarcx/core/context.c`](src/libarcx/core/context.c) | `arcx_global_init()`（可重试平台初始化，不注册 Backend/libarchive）、`arcx_resource_limits_init()`、`arcx_context_options_init()`、`arcx_context_create()` / `arcx_context_destroy()`（参数/零头部/范围严格校验，防御性非零限额默认值，`max_threads <= 1`）、原子 `release`/`acquire` 取消请求与溢出安全的 `max_elapsed_ms` 检查点 `arcx_context_check_checkpoint()` |
-| [`src/libarcx/libarcx.map`](src/libarcx/libarcx.map)、[`scripts/verify_pe_exports.ps1`](scripts/verify_pe_exports.ps1) | 从 P1-01A 的 4 符号白名单扩展为精确 **30 符号**白名单（严禁 `arcx_*` 通配；`test_export_visibility_shared` 夹具继续验证零 `arcx_internal_build_marker` / `arcx_plat_*` 泄漏） |
-| [`CMakeLists.txt`](CMakeLists.txt)、[`cmake/arcxConfig.cmake.in`](cmake/arcxConfig.cmake.in) | 接入 `core/error.c`、`core/context.c` 与平台源文件；非 Win32 私有链接 `Threads::Threads` 并在 `arcxConfig.cmake` 与静态 `arcx.pc`（`Libs.private: -lpthread`）传递依赖；新增 `P1_02A_ErrorModel`、`P1_02A_ContextCancel`、`P1_02A_CrossThreadCancel` |
-| [`tests/unit/test_error_model.c`](tests/unit/test_error_model.c)、[`tests/unit/test_context_cancel.c`](tests/unit/test_context_cancel.c)、[`tests/unit/test_tsan_cancel.c`](tests/unit/test_tsan_cancel.c)、[`tests/consumer_smoke/consumer_c11.c`](tests/consumer_smoke/consumer_c11.c)、[`tests/consumer_smoke/consumer_cpp17.cpp`](tests/consumer_smoke/consumer_cpp17.cpp) | 错误链与校验单测、上下文/超时/取消边界单测、POSIX/Win32 跨线程取消压测（`P1_02A_CrossThreadCancel`）及 C11/C++17 `arcx.h` 消费者端验证 |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml)、[`scripts/verify_p1_02a_linux.sh`](scripts/verify_p1_02a_linux.sh)、[`scripts/verify_p1_02a_windows.ps1`](scripts/verify_p1_02a_windows.ps1) | CI 升级 30 符号白名单 + Linux ASan/UBSan + 零 suppression TSan，以及本地 Linux / Windows 独立验收脚本 |
-| 同步修订的 6 份设计文档 | [`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md)、[`docs/01-architecture/API_DESIGN.md`](docs/01-architecture/API_DESIGN.md)、[`docs/01-architecture/ERROR_MODEL.md`](docs/01-architecture/ERROR_MODEL.md)、[`docs/01-architecture/CORE_SKELETON_DESIGN.md`](docs/01-architecture/CORE_SKELETON_DESIGN.md)、[`docs/03-security/RESOURCE_AND_CONCURRENCY.md`](docs/03-security/RESOURCE_AND_CONCURRENCY.md)、[`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) |
+| 任务 | 修复内容 | 涉及文件 |
+|---|---|---|
+| **`TASK-01`** | 修复单调时钟失效时的 fail-open 隐患：`arcx_core_bootstrap_once()` 检查 `arcx_plat_monotonic_now_ns() != 0`；`arcx_context_check_checkpoint()` 明确拦截 `now_ns == 0` 与 `now_ns < start_ns`（返回 `ARCX_STATUS_ERROR` + `ARCX_ERR_INTERNAL`）；POSIX/Win32 时钟换算补齐防溢出检查（OS 成功路径保证返回 `>= 1`）；新增内部白盒单测夹具 [`test_clock_fault.c`](tests/unit/test_clock_fault.c)（零导出污染）并补充 [`context.h`](include/arcx/context.h) 文档 | [`context.c`](src/libarcx/core/context.c)、[`platform.h`](src/libarcx/platform/platform.h)、[`platform_posix.c`](src/libarcx/platform/platform_posix.c)、[`platform_win32.c`](src/libarcx/platform/platform_win32.c)、[`context.h`](include/arcx/context.h)、[`test_clock_fault.c`](tests/unit/test_clock_fault.c) |
+| **`TASK-02`** | 增强跨线程取消确定性：移除 Win32 `Sleep(5)`；在 POSIX（`pthread_mutex_t` + `pthread_cond_t`）与 Windows（`CRITICAL_SECTION` + `CONDITION_VARIABLE`）实现等价 `worker_polling_active` 条件变量握手；主线程严格等待 worker 实际进入轮询循环并执行 `>= 64` 次检查点后才发送 1,000 次取消请求，并连续运行 4 轮顺序 join + `reset_cancel()` 验证，保留 TSan 零 suppression | [`test_tsan_cancel.c`](tests/unit/test_tsan_cancel.c) |
+| **`TASK-03`** | 修复 `pkg-config` 静态依赖声明：在 [`CMakeLists.txt`](CMakeLists.txt) 中只要 `NOT WIN32 AND ARCX_BUILD_STATIC`（含默认 `SHARED+STATIC` 与 `STATIC-only`），`ARCX_PC_LIBS_PRIVATE` 统一写入 `-lpthread`（Windows 保持空），同时保留 Shared 默认消费者洁净链接；[`verify_p1_02a_linux.sh`](scripts/verify_p1_02a_linux.sh) 与 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 增加 `SHARED+STATIC` 前缀下的 `pkg-config --static --libs` 与真实 C11 静态消费者编译运行及 `ldd` 检查 | [`CMakeLists.txt`](CMakeLists.txt)、[`verify_p1_02a_linux.sh`](scripts/verify_p1_02a_linux.sh)、[`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| **`TASK-04`** | 完善结构体初始化与 API 输入校验：移除对带潜藏 padding 结构体的 `memcmp()`，改为逐字段检查 `arcx_limits_all_fields_zero()`；`opts.flags != 0` 与 `opts.reserved0 != 0` 明确按 `ARCX_ERR_INVALID_ARGUMENT` 拒绝；`0.1` 中 `limits.max_threads == 0` 明确定义为采用单线程默认并在创建时归一化为 `1`；`arcx_context_get_limits()` 校验输出 `out_limits->struct_size` 与 `version`（`0` 或 `ARCX_API_DRAFT_VERSION`），非法时不写任何输出字段以防未来 ABI 写越界 | [`context.c`](src/libarcx/core/context.c)、[`types.h`](include/arcx/types.h)、[`context.h`](include/arcx/context.h)、[`test_context_cancel.c`](tests/unit/test_context_cancel.c) |
 
 ---
 
-## 2. 四平台及并发安全验证矩阵（严格如实记录）
+## 2. 四平台及并发安全实测矩阵
 
-| 验证维度 | 工具链与条件 | 覆盖内容 | 原始日志 | 状态 |
+### 2.1 GitHub Actions 云端流水线实测（前置基线 `fc6be22`，Run [`47488443231`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47488443231)）
+
+- **Actions Run URL：** https://github.com/xiaokanchengyang/arcx-/actions/runs/47488443231
+- **工具链严格区分说明：**
+  - **GitHub Actions `Windows (clang)` Runner 实际使用 LLVM `22.1.8`**（工作流在下载 `LLVM-23.1.4-win64.exe` 返 `HTTP 404` 后回退安装 `22.1.8`）；
+  - **Windows 本地实机验证实际使用 LLVM `23.1.4`**（`D:\change\LLVM\bin\clang.exe`）；两者不得混淆。
+- **Pre-R1（`fc6be22`）CI 四平台结果：** `Linux (gcc)` **`PASS`**、`Linux (clang)` **`PASS`**、`Windows (msvc)` **`PASS`**、`Windows (clang, LLVM 22.1.8)` **`PASS`**；**`P1-02A-R1` 云端重跑：** **`PENDING_RE_RUN`**（提交并推送本轮修订后触发）。
+
+### 2.2 本地实机验证完整证据（`P1-02A-R1` Linux 最新日志已留存；Windows `R1` 待单独实机复测）
+
+| 验证维度 | 工具链实际版本与条件 | 覆盖内容 | 原始日志 | 状态 |
 |---|---|---|---|---:|
-| **Linux GCC** | `gcc 16.2.1` + `cmake 4.5.1` + `ninja 1.13.2` (`-Werror`) | Release 动/静双库 + `6/6` CTest + `nm -D` 30/30 精确 ELF 白名单（`libarcx.so` & 夹具）+ `install` + C11/C++17 `find_package` + `pkg-config` | [`p1_02a_linux_gcc.log`](tests/phase1/p1_02a_reports/p1_02a_linux_gcc.log) | **`PASS`** |
-| **Linux Clang** | `clang 23.1.5` + `cmake 4.5.1` + `ninja 1.13.2` (`-Werror`) | 同上全流程 + 30/30 精确 ELF 白名单 + 动/静及 `ARCX_USE_STATIC_LIBS=ON` 消费端 + `pkg-config` | [`p1_02a_linux_clang.log`](tests/phase1/p1_02a_reports/p1_02a_linux_clang.log) | **`PASS`** |
-| **Linux 开关组合** | `gcc 16.2.1` (`SHARED`-only & `STATIC`-only) | 验证仅动态库 / 仅静态库模式、`find_dependency(Threads)` 与静态 `arcx.pc` `Libs.private: -lpthread` | [`p1_02a_linux_toggles.log`](tests/phase1/p1_02a_reports/p1_02a_linux_toggles.log) | **`PASS`** |
-| **Linux ASan+UBSan** | `clang 23.1.5` (`-DARCX_SANITIZER=ASAN_UBSAN`, `detect_leaks=1:halt_on_error=1`) | `6/6` CTest 零内存泄漏、零未定义行为 | [`p1_02a_linux_asan_ubsan.log`](tests/phase1/p1_02a_reports/p1_02a_linux_asan_ubsan.log) | **`PASS`** |
-| **Linux TSan (零 suppression)** | `clang 23.1.5` (`-DARCX_SANITIZER=TSAN`, `halt_on_error=1:second_deadlock_stack=1`, **0 suppression 文件**) | `6/6` CTest（含 `P1_02A_CrossThreadCancel` 主/子线程并发 `arcx_context_request_cancel()`） | [`p1_02a_linux_tsan.log`](tests/phase1/p1_02a_reports/p1_02a_linux_tsan.log) | **`PASS`** |
-| **范围与依赖红线审计** | 公共头 & `src/` 静态扫描 | 零 OS 句柄/私有头暴露、零 `arcx_path`/`utf8proc`/`libarchive`/Backend/JSON、`ARCX_API_FROZEN == 0` | [`p1_02a_boundary_audit.log`](tests/phase1/p1_02a_reports/p1_02a_boundary_audit.log) | **`PASS`** |
-| **Windows 本地 MSVC (`x64`)** | `Windows NT 10.0.26300.0`：`MSVC 19.52.37029.0` (`cl` x64 `/std:c11 /W4 /WX`) + `cmake 4.3.1-msvc1` + `ninja` + `llvm-readobj` | Release DLL/Static/CLI + `6/6` CTest（含 `P1_02A_CrossThreadCancel` `polls=2120960`）+ `arcx.dll` & 夹具 **30/30** 精确 PE 白名单 + `install` + C11/C++17 `find_package`（默认/显式动静/`ARCX_USE_STATIC_LIBS=ON`） | [`p1_02a_win_msvc.log`](tests/phase1/p1_02a_reports/p1_02a_win_msvc.log)、[`p1_02a_win_summary.log`](tests/phase1/p1_02a_reports/p1_02a_win_summary.log) | **`PASS`** |
-| **Windows 本地 Clang (`23.1.4`)** | `Windows NT 10.0.26300.0`：本地 LLVM `clang 23.1.4` + `lld-link` + `llvm-readobj` (`-std=c11 -Werror`) | 同上全流程 + `6/6` CTest（含 `P1_02A_CrossThreadCancel` `polls=1876993`）+ **30/30** 精确 PE 白名单 + 全部 `find_package` 消费端 | [`p1_02a_win_clang.log`](tests/phase1/p1_02a_reports/p1_02a_win_clang.log)、[`p1_02a_win_summary.log`](tests/phase1/p1_02a_reports/p1_02a_win_summary.log) | **`PASS`** |
-| **GitHub Actions CI (`P1-02A`)** | `.github/workflows/ci.yml` | 本轮本地验证全绿，尚未推送至 GitHub Actions 执行云端矩阵 | — | **`NOT_TESTED`** |
+| **Linux GCC (`R1`)** | `gcc 16.2.1` + `cmake 4.5.1` + `ninja 1.13.2` (`-Werror`) | Release 动/静双库 + `7/7` CTest（含 `P1_02A_ClockFault` & 4 轮确定性 `P1_02A_CrossThreadCancel`）+ `nm -D` 30/30 精确 ELF 白名单 + `install` + C11/C++17 `find_package` + **`pkg-config --static` 真实 C11 静态消费者（含 `-lpthread` & `ldd` 检查）** | [`p1_02a_linux_gcc.log`](tests/phase1/p1_02a_reports/p1_02a_linux_gcc.log) | **`PASS`** |
+| **Linux Clang (`R1`)** | `clang 23.1.5` + `cmake 4.5.1` + `ninja 1.13.2` (`-Werror`) | 同上全流程 + 30/30 精确 ELF 白名单 + `find_package` + **`pkg-config --static` 真实 C11 静态消费者** | [`p1_02a_linux_clang.log`](tests/phase1/p1_02a_reports/p1_02a_linux_clang.log) | **`PASS`** |
+| **Linux 开关组合 (`R1`)** | `gcc 16.2.1` (`SHARED`-only & `STATIC`-only) | 验证仅动态库 / 仅静态库构建、`find_dependency(Threads)`、静态 `arcx.pc` `-lpthread` 及真实静态消费者链接 | [`p1_02a_linux_toggles.log`](tests/phase1/p1_02a_reports/p1_02a_linux_toggles.log) | **`PASS`** |
+| **Linux ASan+UBSan (`R1`)** | `clang 23.1.5` (`-DARCX_SANITIZER=ASAN_UBSAN`, `detect_leaks=1:halt_on_error=1`) | 覆盖全部 7 项测试（`P1_01A_*` + `ErrorModel` + `ContextCancel` + 确定性 `CrossThreadCancel` + `ClockFault`），零泄漏、零未定义行为 | [`p1_02a_linux_asan_ubsan.log`](tests/phase1/p1_02a_reports/p1_02a_linux_asan_ubsan.log) | **`PASS`** |
+| **Linux TSan (零 suppression, `R1`)** | `clang 23.1.5` (`-DARCX_SANITIZER=TSAN`, `halt_on_error=1:second_deadlock_stack=1`, **0 suppression 文件**) | 覆盖 `0.1` 唯一并发边界（确定性 4 轮 `worker_polling_active` 条件变量握手 + 1,000 次 `arcx_context_request_cancel()` 并发轮询，`7/7` 全过；**不**含 `0.1` 禁用的多 Context 并发 ZIP） | [`p1_02a_linux_tsan.log`](tests/phase1/p1_02a_reports/p1_02a_linux_tsan.log) | **`PASS`** |
+| **范围与依赖红线审计 (`R1`)** | 公共头 & `src/` 静态扫描 | 零 OS 句柄/私有头暴露、零 `arcx_path`/`utf8proc`/`libarchive`/Backend/JSON、`ARCX_API_FROZEN == 0` | [`p1_02a_boundary_audit.log`](tests/phase1/p1_02a_reports/p1_02a_boundary_audit.log) | **`PASS`** |
+| **Windows 本地 MSVC (`R1`)** | `Windows NT 10.0.26300.0`：`MSVC 19.52.37029.0` (`cl` x64 `/std:c11 /W4 /WX`) | `fc6be22` 已通过（`p1_02a_win_msvc.log`）；**`P1-02A-R1` 代码修复后待在独立 Windows 包复测** | [`p1_02a_win_msvc.log`](tests/phase1/p1_02a_reports/p1_02a_win_msvc.log) | **`PENDING_RE_RUN`** |
+| **Windows 本地 Clang (`R1`)** | `Windows NT 10.0.26300.0`：**本地 LLVM `23.1.4`** + `lld-link` + `llvm-readobj` | `fc6be22` 已通过（`p1_02a_win_clang.log`）；**`P1-02A-R1` 代码修复后待在独立 Windows 包复测** | [`p1_02a_win_clang.log`](tests/phase1/p1_02a_reports/p1_02a_win_clang.log) | **`PENDING_RE_RUN`** |
 | **macOS `APFS` / `.dylib`** | — | 继续按 Phase 0 / `OPEN-03` 决议延期 | — | **`DEFERRED`** |
 
 ---
 
-## 3. 保留的未决边界与后续前提
+## 3. 保留的未解决事项（严禁标为已解决）
 
-1. **云端 GitHub Actions CI 实测待推送验证：** 本地 Linux（GCC/Clang/ASan+UBSan/TSan）与本地 Windows 11（MSVC 19.52.37029.0 / LLVM Clang 23.1.4）全部实测 `PASS` 并已留存完整原始日志；云端 GitHub Actions (`windows-latest` 上的 LLVM `22.1.8` 等) 当前保持 **`NOT_TESTED`**，推送触发工作流并取得 Run URL 后方可标记云端验收。
-2. **Phase 0 开放风险原样保留：** `OPEN-01`（缺 `en_US.UTF-8` locale）、`OPEN-02`（`0.1` 禁用多 Context 并发 ZIP 头部；`tzset()` 预热不标为已解决）、`OPEN-03`（macOS `APFS`/`.dylib` `DEFERRED`）、`OPEN-04`（项目命名检索与安全响应通道），以及 `OPEN-CI-01`（CI 外部 LLVM 安装包 SHA-256 校验与 Windows 第三方依赖策略）全部原样保留，不得标为已解决。
-3. **停步等待：** 在推送 CI 确认或获得外部复审批准前，**停止推进，不提前进入 `P1-02B`（`arcx_path` / `utf8proc`）或 `P1-03`**。
+1. **`OPEN-01`（`PARTIAL`）：** Linux 测试环境缺失 `en_US.UTF-8` locale（`Phase 0` 保留）。
+2. **`OPEN-02`（`PARTIAL` / `TO_VALIDATE`）：** `libarchive 3.8.11` ZIP `mktime`/`localtime_r` 触发 `libc` TSan 竞态告警；`0.1` 继续严禁多 Context 并发 ZIP 头部操作，`tzset()` 预热不标为已解决，`0.2+` 解锁并发须经 `arcx_zip_tz_mutex` 双 TSan 零告警验证。
+3. **`OPEN-03`（`DEFERRED`）：** macOS `APFS` 大小写/NFC-NFD 实卷及 `.dylib` 动态导出表验证继续延期。
+4. **`OPEN-04`（`NOT_TESTED` / `PLANNED`）：** `ARCX` 命名商标/包名冲突检查及正式私密安全响应通道尚未完成。
+5. **`OPEN-CI-01`（未解决）：** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 中 Windows CI 拉取外部 `LLVM-$ver-win64.exe` 尚未执行官方 `SHA-256` 校验（且存在 `23.1.4` 404 回退 `22.1.8`）；`utf8proc` 与 `libarchive` 在 Windows 的获取策略留待 `P1-02B` / `P1-03`。
+
+> **停步约定：** 在推送触发 `P1-02A-R1` CI 并完成 Windows 实机复测回传、归档最终 Run URL 与结果之前，**停止开发，不得提前进入 `P1-02B`（`arcx_path` / `utf8proc`）**。

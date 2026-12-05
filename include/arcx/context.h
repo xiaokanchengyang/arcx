@@ -35,6 +35,14 @@ typedef void (ARCX_CALL *arcx_log_fn)(
     void *user_data
 );
 
+/*
+ * Context creation options (UNFROZEN).
+ * - Caller MUST set `struct_size = sizeof(arcx_context_options)` and
+ *   `version = ARCX_API_DRAFT_VERSION` (or call `arcx_context_options_init()`).
+ * - `flags` has no defined bits in 0.1 P1-02A and MUST be `0u`.
+ * - `reserved0` is reserved for future expansion and MUST be `0u`.
+ *   Non-zero `flags` or `reserved0` is rejected with ARCX_ERR_INVALID_ARGUMENT.
+ */
 typedef struct arcx_context_options {
     uint32_t struct_size;
     uint32_t version;
@@ -81,7 +89,14 @@ ARCX_API arcx_context * ARCX_CALL arcx_context_create(
 /* Destroys `ctx` (NULL-safe). All external cancel callers must already be joined/stopped. */
 ARCX_API void ARCX_CALL arcx_context_destroy(arcx_context *ctx);
 
-/* Copies effective limits configured on `ctx`. */
+/*
+ * Copies effective normalized limits configured on `ctx` into `out_limits`.
+ * Caller MUST initialize `out_limits->struct_size = (uint32_t)sizeof(arcx_resource_limits)`
+ * and `out_limits->version` to `0u` or `ARCX_API_DRAFT_VERSION` (e.g. via
+ * `arcx_resource_limits_init()` or zero-init + setting `struct_size`) BEFORE calling.
+ * Mismatched `struct_size` or unsupported `version` fails with ARCX_ERR_INVALID_ARGUMENT
+ * without writing any bytes to `out_limits`.
+ */
 ARCX_API arcx_result_status ARCX_CALL arcx_context_get_limits(
     const arcx_context *ctx,
     arcx_resource_limits *out_limits,
@@ -111,8 +126,13 @@ ARCX_API arcx_result_status ARCX_CALL arcx_context_reset_cancel(
 /*
  * Worker-thread cooperative cancellation & monotonic deadline checkpoint:
  * - Reads cancel flag first (`acquire`): returns ARCX_STATUS_CANCELLED (`ARCX_ERR_CANCELLED`).
- * - If `start_ns > 0` and `ctx->limits.max_elapsed_ms > 0`, checks monotonic clock elapsed
- *   time against `max_elapsed_ms`: returns ARCX_STATUS_ERROR (`ARCX_ERR_RESOURCE_LIMIT`).
+ * - If `start_ns > 0` and `ctx->limits.max_elapsed_ms > 0`, reads OS monotonic clock:
+ *   - If clock reading fails (`now_ns == 0`), fails closed returning ARCX_STATUS_ERROR
+ *     with `ARCX_ERR_INTERNAL` (never treats failure as 0 elapsed time).
+ *   - If `now_ns < start_ns` (clock anomaly or future start_ns), fails closed returning
+ *     ARCX_STATUS_ERROR with `ARCX_ERR_INTERNAL` (never treats elapsed as 0).
+ *   - If `(now_ns - start_ns) / 1000000 >= max_elapsed_ms`, returns ARCX_STATUS_ERROR
+ *     with `ARCX_ERR_RESOURCE_LIMIT`.
  * - Otherwise returns ARCX_STATUS_OK (`*out_err == NULL`).
  */
 ARCX_API arcx_result_status ARCX_CALL arcx_context_check_checkpoint(
@@ -121,7 +141,12 @@ ARCX_API arcx_result_status ARCX_CALL arcx_context_check_checkpoint(
     arcx_error **out_err
 );
 
-/* Reads OS monotonic clock in nanoseconds (0 on platform failure). */
+/*
+ * Reads OS monotonic clock in nanoseconds.
+ * Returns a strictly non-zero timestamp (> 0) on success, or `0` if the platform
+ * monotonic clock is unavailable, invalid, or overflows uint64 nanoseconds.
+ * Callers must treat `0` as clock-read failure.
+ */
 ARCX_API uint64_t ARCX_CALL arcx_context_monotonic_now_ns(void);
 
 #ifdef __cplusplus

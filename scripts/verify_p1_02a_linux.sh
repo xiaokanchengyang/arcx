@@ -93,17 +93,43 @@ run_toolchain_lane() {
         "$sdir2/smoke_cpp17_default"
 
         echo ""
-        echo "--- 8. pkg-config Consumer Verification ---"
+        echo "--- 8. pkg-config Consumer Verification (Shared + Static in SHARED+STATIC prefix) ---"
         mkdir -p "$pdir"
+        cat "$pc_file"
         PKG_CONFIG_PATH="$pc_dir" pkg-config --modversion arcx
-        PKG_CONFIG_PATH="$pc_dir" pkg-config --cflags --libs arcx
-        local pc_cflags pc_libs
+        local pc_cflags pc_libs pc_static_cflags pc_static_libs pc_static_extra
         pc_cflags="$(PKG_CONFIG_PATH="$pc_dir" pkg-config --cflags arcx)"
         pc_libs="$(PKG_CONFIG_PATH="$pc_dir" pkg-config --libs arcx)"
+        pc_static_cflags="$(PKG_CONFIG_PATH="$pc_dir" pkg-config --static --cflags arcx)"
+        pc_static_libs="$(PKG_CONFIG_PATH="$pc_dir" pkg-config --static --libs arcx)"
+        echo "pkg-config --cflags --libs arcx         => $pc_cflags $pc_libs"
+        echo "pkg-config --static --cflags --libs arcx => $pc_static_cflags $pc_static_libs"
+        if printf '%s\n' "$pc_libs" | grep -q -- '-lpthread'; then
+            echo "ERROR: shared pkg-config --libs should not emit Libs.private (-lpthread)"
+            exit 1
+        fi
+        if ! printf '%s\n' "$pc_static_libs" | grep -q -- '-lpthread'; then
+            echo "ERROR: pkg-config --static --libs missing -lpthread in SHARED+STATIC build!"
+            exit 1
+        fi
+
+        # Shared C11 consumer via pkg-config
         # shellcheck disable=SC2086
         "$cc" -std=c11 -Wall -Wextra -Werror "$ROOT/tests/consumer_smoke/consumer_c11.c" \
-            $pc_cflags $pc_libs -Wl,-rpath,"$libdir" -o "$pdir/pc_c11"
-        "$pdir/pc_c11"
+            $pc_cflags $pc_libs -Wl,-rpath,"$libdir" -o "$pdir/pc_c11_shared"
+        "$pdir/pc_c11_shared"
+
+        # Static C11 consumer via pkg-config --static (forces libarcx.a while honoring Libs.private)
+        pc_static_extra="$(printf '%s\n' "$pc_static_libs" | sed 's/-larcx//g')"
+        # shellcheck disable=SC2086
+        "$cc" -std=c11 -Wall -Wextra -Werror -DARCX_STATIC "$ROOT/tests/consumer_smoke/consumer_c11.c" \
+            $pc_static_cflags -L"$libdir" -Wl,-Bstatic -larcx -Wl,-Bdynamic $pc_static_extra -o "$pdir/pc_c11_static"
+        if ldd "$pdir/pc_c11_static" | grep -q 'libarcx\.so'; then
+            echo "ERROR: static pkg-config consumer unexpectedly linked libarcx.so dynamically!"
+            exit 1
+        fi
+        "$pdir/pc_c11_static"
+        echo "PKG_CONFIG_STATIC_CONSUMER=PASS"
 
         echo ""
         echo "LANE_${name^^}_STATUS=PASS"
@@ -151,7 +177,19 @@ run_toggle_checks() {
         pc_dir="$(dirname "$(find "$i_static" -name "arcx.pc" | head -n 1)")"
         echo "Static arcx.pc contents:"
         cat "$pc_dir/arcx.pc"
-        PKG_CONFIG_PATH="$pc_dir" pkg-config --static --cflags --libs arcx
+        local st_pc_cflags st_pc_libs
+        st_pc_cflags="$(PKG_CONFIG_PATH="$pc_dir" pkg-config --static --cflags arcx)"
+        st_pc_libs="$(PKG_CONFIG_PATH="$pc_dir" pkg-config --static --libs arcx)"
+        echo "Static pkg-config --static --cflags --libs arcx => $st_pc_cflags $st_pc_libs"
+        if ! printf '%s\n' "$st_pc_libs" | grep -q -- '-lpthread'; then
+            echo "ERROR: STATIC-only pkg-config --static --libs missing -lpthread!"
+            exit 1
+        fi
+        mkdir -p "$WORK_ROOT/pkgcfg_static_only"
+        # shellcheck disable=SC2086
+        gcc -std=c11 -Wall -Wextra -Werror "$ROOT/tests/consumer_smoke/consumer_c11.c" \
+            $st_pc_cflags $st_pc_libs -o "$WORK_ROOT/pkgcfg_static_only/pc_c11_static_only"
+        "$WORK_ROOT/pkgcfg_static_only/pc_c11_static_only"
         CC=gcc CXX=g++ cmake -S "$ROOT/tests/consumer_smoke" -B "$s_static" -G Ninja \
             -DCMAKE_PREFIX_PATH="$i_static"
         cmake --build "$s_static"

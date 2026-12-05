@@ -9,38 +9,44 @@
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
 -- Found Threads: TRUE
--- Configuring done (0.4s)
+-- Configuring done (0.5s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
-[1/29] Building C object CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o
-[2/29] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o
-[3/29] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o
-[4/29] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o
-[5/29] Building C object CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o
-[6/29] Building C object CMakeFiles/arcx_cli.dir/src/cli/main.c.o
-[7/29] Building C object CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o
-[8/29] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o
-[9/29] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o
-[10/29] Building C object CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o
-[11/29] Building C object CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o
-[12/29] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o
-[13/29] Building C object CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o
-[14/29] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o
-[15/29] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o
-[16/29] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o
-[17/29] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o
-[18/29] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o
-[19/29] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o
-[20/29] Linking C static library libarcx.a
-[21/29] Linking C shared library libarcx.so.0.1.0
-[22/29] Linking C shared library libtest_export_visibility.so
-[23/29] Creating library symlink libarcx.so.0.1 libarcx.so
-[24/29] Linking C executable test_version_static
-[25/29] Linking C executable test_context_cancel
-[26/29] Linking C executable arcx
-[27/29] Linking C executable test_tsan_cancel
-[28/29] Linking C executable test_error_model
-[29/29] Linking C executable test_version_shared
+[1/35] Building C object CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o
+[2/35] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o
+[3/35] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o
+[4/35] Building C object CMakeFiles/arcx_cli.dir/src/cli/main.c.o
+[5/35] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o
+[6/35] Building C object CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o
+[7/35] Building C object CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o
+[8/35] Building C object CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o
+[9/35] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o
+[10/35] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o
+[11/35] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o
+[12/35] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o
+[13/35] Building C object CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o
+[14/35] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o
+[15/35] Building C object CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o
+[16/35] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o
+[17/35] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/version.c.o
+[18/35] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o
+[19/35] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o
+[20/35] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o
+[21/35] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/platform/platform_posix.c.o
+[22/35] Building C object CMakeFiles/test_clock_fault.dir/tests/unit/test_clock_fault.c.o
+[23/35] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/error.c.o
+[24/35] Linking C static library libarcx.a
+[25/35] Linking C shared library libarcx.so.0.1.0
+[26/35] Linking C shared library libtest_export_visibility.so
+[27/35] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/context.c.o
+[28/35] Creating library symlink libarcx.so.0.1 libarcx.so
+[29/35] Linking C executable test_version_static
+[30/35] Linking C executable arcx
+[31/35] Linking C executable test_version_shared
+[32/35] Linking C executable test_error_model
+[33/35] Linking C executable test_context_cancel
+[34/35] Linking C executable test_clock_fault
+[35/35] Linking C executable test_tsan_cancel
 UpdateCTestConfiguration  from :/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/DartConfiguration.tcl
 Parse Config file:/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/DartConfiguration.tcl
 Test project /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
@@ -57,7 +63,7 @@ test 1
 1: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
 1: Test timeout computed to be: 1500
 1: [P1-01A shared] version=0.1.0-dev status=UNFROZEN frozen=0 OK
-1/6 Test #1: P1_01A_VersionBuildShared ........   Passed    0.02 sec
+1/7 Test #1: P1_01A_VersionBuildShared ........   Passed    0.02 sec
 test 2
     Start 2: P1_01A_VersionBuildStatic
 
@@ -65,7 +71,7 @@ test 2
 2: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
 2: Test timeout computed to be: 1500
 2: [P1-01A static] version=0.1.0-dev status=UNFROZEN frozen=0 OK
-2/6 Test #2: P1_01A_VersionBuildStatic ........   Passed    0.02 sec
+2/7 Test #2: P1_01A_VersionBuildStatic ........   Passed    0.02 sec
 test 3
     Start 3: P1_01A_CliVersionSkeleton
 
@@ -73,7 +79,7 @@ test 3
 3: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
 3: Test timeout computed to be: 1500
 3: arcx 0.1.0-dev (API: UNFROZEN, milestone: P1-01A build skeleton)
-3/6 Test #3: P1_01A_CliVersionSkeleton ........   Passed    0.02 sec
+3/7 Test #3: P1_01A_CliVersionSkeleton ........   Passed    0.02 sec
 test 4
     Start 4: P1_02A_ErrorModel
 
@@ -81,7 +87,7 @@ test 4
 4: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
 4: Test timeout computed to be: 1500
 4: [P1-02A ErrorModel] PASS
-4/6 Test #4: P1_02A_ErrorModel ................   Passed    0.02 sec
+4/7 Test #4: P1_02A_ErrorModel ................   Passed    0.02 sec
 test 5
     Start 5: P1_02A_ContextCancel
 
@@ -89,17 +95,25 @@ test 5
 5: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
 5: Test timeout computed to be: 1500
 5: [P1-02A ContextCancel] PASS
-5/6 Test #5: P1_02A_ContextCancel .............   Passed    0.03 sec
+5/7 Test #5: P1_02A_ContextCancel .............   Passed    0.02 sec
 test 6
     Start 6: P1_02A_CrossThreadCancel
 
 6: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/test_tsan_cancel
 6: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
 6: Test timeout computed to be: 1500
-6: [P1-02A CrossThreadCancel] polls=1868 PASS
-6/6 Test #6: P1_02A_CrossThreadCancel .........   Passed    0.03 sec
+6: [P1-02A CrossThreadCancel] rounds=4 total_polls=4451 PASS
+6/7 Test #6: P1_02A_CrossThreadCancel .........   Passed    0.02 sec
+test 7
+    Start 7: P1_02A_ClockFault
 
-100% tests passed out of 6
+7: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/test_clock_fault
+7: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
+7: Test timeout computed to be: 1500
+7: [P1-02A ClockFault] PASS
+7/7 Test #7: P1_02A_ClockFault ................   Passed    0.02 sec
 
-Total Test time (real) =   0.16 sec
+100% tests passed out of 7
+
+Total Test time (real) =   0.15 sec
 TSAN_CHECK=PASS (zero suppressions)

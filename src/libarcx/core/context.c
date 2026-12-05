@@ -17,10 +17,30 @@ struct arcx_context {
 static int arcx_core_bootstrap_once(void) {
     /*
      * 0.1 P1-02A minimal platform check only.
+     * Verify OS monotonic clock availability; fail bootstrap if unavailable.
      * Deliberately performs ZERO libarchive calls and ZERO Backend Manager registration.
      */
-    (void)arcx_plat_monotonic_now_ns();
+    if (arcx_plat_monotonic_now_ns() == 0u) {
+        return -1;
+    }
     return 0;
+}
+
+static int arcx_limits_all_fields_zero(const arcx_resource_limits *l) {
+    return l->struct_size == 0u &&
+           l->version == 0u &&
+           l->max_entries == 0u &&
+           l->max_file_size_bytes == 0u &&
+           l->max_total_size_bytes == 0u &&
+           l->max_sparse_logical_bytes == 0u &&
+           l->max_metadata_bytes == 0u &&
+           l->max_codec_memory_bytes == 0u &&
+           l->max_output_buffer_bytes == 0u &&
+           l->max_path_length == 0u &&
+           l->max_directory_depth == 0u &&
+           l->max_compression_ratio == 0u &&
+           l->max_threads == 0u &&
+           l->max_elapsed_ms == 0u;
 }
 
 static void arcx_fill_default_limits(arcx_resource_limits *limits) {
@@ -238,6 +258,35 @@ arcx_context * ARCX_CALL arcx_context_create(
             return NULL;
         }
 
+        if (opts->flags != 0u) {
+            arcx_error_set(
+                out_err,
+                ARCX_ERR_INVALID_ARGUMENT,
+                -5,
+                ARCX_OS_ERR_DOMAIN_NONE,
+                0,
+                "context_create",
+                "opts.flags",
+                "Unsupported flags in 0.1 Core Skeleton (opts.flags must be 0)",
+                ""
+            );
+            return NULL;
+        }
+        if (opts->reserved0 != 0u) {
+            arcx_error_set(
+                out_err,
+                ARCX_ERR_INVALID_ARGUMENT,
+                -6,
+                ARCX_OS_ERR_DOMAIN_NONE,
+                0,
+                "context_create",
+                "opts.reserved0",
+                "Non-zero reserved0 passed to arcx_context_options (must be 0)",
+                ""
+            );
+            return NULL;
+        }
+
         eff.flags = opts->flags;
         eff.log_cb = opts->log_cb;
         eff.log_user_data = opts->log_user_data;
@@ -247,11 +296,12 @@ arcx_context * ARCX_CALL arcx_context_create(
                 return NULL;
             }
             eff.limits = opts->limits;
+            if (eff.limits.max_threads == 0u) {
+                eff.limits.max_threads = 1u;
+            }
         } else {
-            /* If nested limits header was left zeroed, reject non-zero stray limit fields */
-            arcx_resource_limits zero_limits;
-            memset(&zero_limits, 0, sizeof(zero_limits));
-            if (memcmp(&opts->limits, &zero_limits, sizeof(zero_limits)) != 0) {
+            /* If nested limits header was left zeroed, reject non-zero stray limit fields (field-by-field, no memcmp on padding) */
+            if (!arcx_limits_all_fields_zero(&opts->limits)) {
                 arcx_error_set(
                     out_err,
                     ARCX_ERR_INVALID_ARGUMENT,
@@ -317,6 +367,34 @@ arcx_result_status ARCX_CALL arcx_context_get_limits(
             "context_get_limits",
             "arguments",
             "NULL argument passed to arcx_context_get_limits",
+            ""
+        );
+        return ARCX_STATUS_ERROR;
+    }
+    if (out_limits->struct_size != (uint32_t)sizeof(*out_limits)) {
+        arcx_error_set(
+            out_err,
+            ARCX_ERR_INVALID_ARGUMENT,
+            -2,
+            ARCX_OS_ERR_DOMAIN_NONE,
+            0,
+            "context_get_limits",
+            "out_limits.struct_size",
+            "Invalid or uninitialized out_limits struct_size",
+            ""
+        );
+        return ARCX_STATUS_ERROR;
+    }
+    if (out_limits->version != 0u && out_limits->version != ARCX_API_DRAFT_VERSION) {
+        arcx_error_set(
+            out_err,
+            ARCX_ERR_INVALID_ARGUMENT,
+            -3,
+            ARCX_OS_ERR_DOMAIN_NONE,
+            0,
+            "context_get_limits",
+            "out_limits.version",
+            "Unsupported out_limits version",
             ""
         );
         return ARCX_STATUS_ERROR;
@@ -402,7 +480,38 @@ arcx_result_status ARCX_CALL arcx_context_check_checkpoint(
     }
     if (start_ns > 0u && ctx->limits.max_elapsed_ms > 0u) {
         uint64_t now_ns = arcx_plat_monotonic_now_ns();
-        uint64_t elapsed_ns = (now_ns >= start_ns) ? (now_ns - start_ns) : 0u;
+        if (now_ns == 0u) {
+            arcx_os_error_domain dom = ARCX_OS_ERR_DOMAIN_NONE;
+            int64_t os_code = 0;
+            arcx_plat_capture_os_error(&dom, &os_code);
+            arcx_error_set(
+                out_err,
+                ARCX_ERR_INTERNAL,
+                -13,
+                dom,
+                os_code,
+                "checkpoint",
+                "monotonic_clock",
+                "Monotonic clock read failed during deadline check",
+                ""
+            );
+            return ARCX_STATUS_ERROR;
+        }
+        if (now_ns < start_ns) {
+            arcx_error_set(
+                out_err,
+                ARCX_ERR_INTERNAL,
+                -14,
+                ARCX_OS_ERR_DOMAIN_NONE,
+                0,
+                "checkpoint",
+                "monotonic_clock",
+                "Monotonic clock anomaly or future start_ns (now_ns < start_ns)",
+                ""
+            );
+            return ARCX_STATUS_ERROR;
+        }
+        uint64_t elapsed_ns = now_ns - start_ns;
         if ((elapsed_ns / UINT64_C(1000000)) >= ctx->limits.max_elapsed_ms) {
             arcx_error_set(
                 out_err,

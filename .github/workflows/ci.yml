@@ -112,7 +112,24 @@ jobs:
           ./build_smoke_static/smoke_cpp17_default
 
           PC_DIR="$(dirname "$(find "$PWD/install_prefix" -name arcx.pc | head -n 1)")"
-          PKG_CONFIG_PATH="$PC_DIR" pkg-config --cflags --libs arcx
+          LIB_DIR="$(dirname "$PC_DIR")"
+          PC_CFLAGS="$(PKG_CONFIG_PATH="$PC_DIR" pkg-config --cflags arcx)"
+          PC_LIBS="$(PKG_CONFIG_PATH="$PC_DIR" pkg-config --libs arcx)"
+          PC_STATIC_CFLAGS="$(PKG_CONFIG_PATH="$PC_DIR" pkg-config --static --cflags arcx)"
+          PC_STATIC_LIBS="$(PKG_CONFIG_PATH="$PC_DIR" pkg-config --static --libs arcx)"
+          echo "pkg-config --libs arcx => $PC_LIBS"
+          echo "pkg-config --static --libs arcx => $PC_STATIC_LIBS"
+          if ! printf '%s\n' "$PC_STATIC_LIBS" | grep -q -- '-lpthread'; then
+            echo "ERROR: pkg-config --static --libs missing -lpthread!"
+            exit 1
+          fi
+          ${{ matrix.cc }} -std=c11 -Wall -Wextra -Werror tests/consumer_smoke/consumer_c11.c \
+            $PC_CFLAGS $PC_LIBS -Wl,-rpath,"$LIB_DIR" -o build_smoke_pc_shared
+          ./build_smoke_pc_shared
+          PC_STATIC_EXTRA="$(printf '%s\n' "$PC_STATIC_LIBS" | sed 's/-larcx//g')"
+          ${{ matrix.cc }} -std=c11 -Wall -Wextra -Werror -DARCX_STATIC tests/consumer_smoke/consumer_c11.c \
+            $PC_STATIC_CFLAGS -L"$LIB_DIR" -Wl,-Bstatic -larcx -Wl,-Bdynamic $PC_STATIC_EXTRA -o build_smoke_pc_static
+          ./build_smoke_pc_static
 
   windows:
     name: Windows (${{ matrix.compiler }})

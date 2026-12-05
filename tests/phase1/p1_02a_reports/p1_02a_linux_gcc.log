@@ -14,134 +14,142 @@ ninja: 1.13.2
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
 -- Found Threads: TRUE
--- Configuring done (0.8s)
+-- Configuring done (0.6s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc
 Change Dir: '/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc'
 
 Run Build Command(s): /usr/bin/ninja -v
-[1/29] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o -MF CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/hidden_symbol_fixture.c
-[2/29] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
-[3/29] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o -MF CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
-[4/29] /usr/bin/gcc -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
-[5/29] /usr/bin/gcc  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/arcx_cli.dir/src/cli/main.c.o -MF CMakeFiles/arcx_cli.dir/src/cli/main.c.o.d -o CMakeFiles/arcx_cli.dir/src/cli/main.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/cli/main.c
-[6/29] /usr/bin/gcc -DARCX_STATIC -DARCX_TEST_LINK_MODE=\"static\" -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -MF CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o.d -o CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_version_build.c
-[7/29] /usr/bin/gcc -DARCX_TEST_LINK_MODE=\"shared\" -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -MF CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o.d -o CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_version_build.c
-[8/29] /usr/bin/gcc  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o -MF CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o.d -o CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_tsan_cancel.c
-[9/29] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/platform/platform_posix.c
-[10/29] /usr/bin/gcc -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/platform/platform_posix.c
-[11/29] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o -MF CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/platform/platform_posix.c
-[12/29] /usr/bin/gcc  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o -MF CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o.d -o CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_error_model.c
-[13/29] /usr/bin/gcc  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o -MF CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o.d -o CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_context_cancel.c
-[14/29] /usr/bin/gcc -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/context.c
-[15/29] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o -MF CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/error.c
-[16/29] /usr/bin/gcc -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/error.c
-[17/29] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o -MF CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/context.c
-[18/29] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/error.c
-[19/29] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/context.c
-[20/29] : && /usr/bin/gcc -fPIC -O3 -DNDEBUG  -shared -Wl,--version-script=/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/libarcx.map -Wl,--exclude-libs,ALL -Wl,--dependency-file=CMakeFiles/libarcx_shared.dir/link.d -Wl,-soname,libarcx.so.0.1 -o libarcx.so.0.1.0 CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o   && :
-[21/29] /usr/bin/cmake -E cmake_symlink_library libarcx.so.0.1.0  libarcx.so.0.1 libarcx.so && :
-[22/29] : && /usr/bin/gcc -fPIC -O3 -DNDEBUG  -shared -Wl,--version-script=/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/libarcx.map -Wl,--exclude-libs,ALL -Wl,--dependency-file=CMakeFiles/test_export_visibility_shared.dir/link.d -Wl,-soname,libtest_export_visibility.so -o libtest_export_visibility.so CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o   && :
-[23/29] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_tsan_cancel.dir/link.d CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o -o test_tsan_cancel  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc  libarcx.so.0.1.0 && :
-[24/29] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_error_model.dir/link.d CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o -o test_error_model  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc  libarcx.so.0.1.0 && :
-[25/29] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_context_cancel.dir/link.d CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o -o test_context_cancel  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc  libarcx.so.0.1.0 && :
-[26/29] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_version_shared.dir/link.d CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -o test_version_shared  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc  libarcx.so.0.1.0 && :
-[27/29] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/arcx_cli.dir/link.d CMakeFiles/arcx_cli.dir/src/cli/main.c.o -o arcx  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc:  libarcx.so.0.1.0 && :
-[28/29] : && /usr/bin/cmake -E rm -f libarcx.a && /usr/bin/ar qc libarcx.a  CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o && /usr/bin/ranlib libarcx.a && :
-[29/29] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_version_static.dir/link.d CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -o test_version_static  libarcx.a && :
+[1/35] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o -MF CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/hidden_symbol_fixture.c
+[2/35] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
+[3/35] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o -MF CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
+[4/35] /usr/bin/gcc -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
+[5/35] /usr/bin/gcc  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/arcx_cli.dir/src/cli/main.c.o -MF CMakeFiles/arcx_cli.dir/src/cli/main.c.o.d -o CMakeFiles/arcx_cli.dir/src/cli/main.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/cli/main.c
+[6/35] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_clock_fault.dir/src/libarcx/core/version.c.o -MF CMakeFiles/test_clock_fault.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/test_clock_fault.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
+[7/35] /usr/bin/gcc -DARCX_TEST_LINK_MODE=\"shared\" -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -MF CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o.d -o CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_version_build.c
+[8/35] /usr/bin/gcc -DARCX_STATIC -DARCX_TEST_LINK_MODE=\"static\" -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -MF CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o.d -o CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_version_build.c
+[9/35] /usr/bin/gcc  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o -MF CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o.d -o CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_error_model.c
+[10/35] /usr/bin/gcc -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/platform/platform_posix.c
+[11/35] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o -MF CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/platform/platform_posix.c
+[12/35] /usr/bin/gcc  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o -MF CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o.d -o CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_tsan_cancel.c
+[13/35] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_clock_fault.dir/src/libarcx/platform/platform_posix.c.o -MF CMakeFiles/test_clock_fault.dir/src/libarcx/platform/platform_posix.c.o.d -o CMakeFiles/test_clock_fault.dir/src/libarcx/platform/platform_posix.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/platform/platform_posix.c
+[14/35] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_clock_fault.dir/tests/unit/test_clock_fault.c.o -MF CMakeFiles/test_clock_fault.dir/tests/unit/test_clock_fault.c.o.d -o CMakeFiles/test_clock_fault.dir/tests/unit/test_clock_fault.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_clock_fault.c
+[15/35] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/platform/platform_posix.c
+[16/35] /usr/bin/gcc -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/error.c
+[17/35] /usr/bin/gcc  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o -MF CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o.d -o CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_context_cancel.c
+[18/35] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o -MF CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/error.c
+[19/35] /usr/bin/gcc -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o -MF CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/context.c
+[20/35] /usr/bin/gcc -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/context.c
+[21/35] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/error.c
+[22/35] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/context.c
+[23/35] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_clock_fault.dir/src/libarcx/core/error.c.o -MF CMakeFiles/test_clock_fault.dir/src/libarcx/core/error.c.o.d -o CMakeFiles/test_clock_fault.dir/src/libarcx/core/error.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/error.c
+[24/35] : && /usr/bin/gcc -fPIC -O3 -DNDEBUG  -shared -Wl,--version-script=/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/libarcx.map -Wl,--exclude-libs,ALL -Wl,--dependency-file=CMakeFiles/test_export_visibility_shared.dir/link.d -Wl,-soname,libtest_export_visibility.so -o libtest_export_visibility.so CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o   && :
+[25/35] : && /usr/bin/gcc -fPIC -O3 -DNDEBUG  -shared -Wl,--version-script=/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/libarcx.map -Wl,--exclude-libs,ALL -Wl,--dependency-file=CMakeFiles/libarcx_shared.dir/link.d -Wl,-soname,libarcx.so.0.1 -o libarcx.so.0.1.0 CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o   && :
+[26/35] /usr/bin/cmake -E cmake_symlink_library libarcx.so.0.1.0  libarcx.so.0.1 libarcx.so && :
+[27/35] /usr/bin/gcc -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_clock_fault.dir/src/libarcx/core/context.c.o -MF CMakeFiles/test_clock_fault.dir/src/libarcx/core/context.c.o.d -o CMakeFiles/test_clock_fault.dir/src/libarcx/core/context.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/context.c
+[28/35] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_error_model.dir/link.d CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o -o test_error_model  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc  libarcx.so.0.1.0 && :
+[29/35] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_tsan_cancel.dir/link.d CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o -o test_tsan_cancel  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc  libarcx.so.0.1.0 && :
+[30/35] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/arcx_cli.dir/link.d CMakeFiles/arcx_cli.dir/src/cli/main.c.o -o arcx  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc:  libarcx.so.0.1.0 && :
+[31/35] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_version_shared.dir/link.d CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -o test_version_shared  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc  libarcx.so.0.1.0 && :
+[32/35] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_context_cancel.dir/link.d CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o -o test_context_cancel  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc  libarcx.so.0.1.0 && :
+[33/35] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_clock_fault.dir/link.d CMakeFiles/test_clock_fault.dir/src/libarcx/core/version.c.o CMakeFiles/test_clock_fault.dir/src/libarcx/core/error.c.o CMakeFiles/test_clock_fault.dir/src/libarcx/core/context.c.o CMakeFiles/test_clock_fault.dir/src/libarcx/platform/platform_posix.c.o CMakeFiles/test_clock_fault.dir/tests/unit/test_clock_fault.c.o -o test_clock_fault   && :
+[34/35] : && /usr/bin/cmake -E rm -f libarcx.a && /usr/bin/ar qc libarcx.a  CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o && /usr/bin/ranlib libarcx.a && :
+[35/35] : && /usr/bin/gcc -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/test_version_static.dir/link.d CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -o test_version_static  libarcx.a && :
 
 
 --- 2. Output Filenames Check ---
--rwxrwxrwx 1 sora sora 16280 Dec  5 14:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/arcx
--rw-rw-rw- 1 sora sora 28370 Dec  5 14:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libarcx.a
-lrwxrwxrwx 1 sora sora    14 Dec  5 14:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libarcx.so -> libarcx.so.0.1
-lrwxrwxrwx 1 sora sora    16 Dec  5 14:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libarcx.so.0.1 -> libarcx.so.0.1.0
--rwxrwxrwx 1 sora sora 22320 Dec  5 14:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libarcx.so.0.1.0
+-rwxrwxrwx 1 sora sora 16280 Dec  5 14:33 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/arcx
+-rw-rw-rw- 1 sora sora 31276 Dec  5 14:33 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libarcx.a
+lrwxrwxrwx 1 sora sora    14 Dec  5 14:33 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libarcx.so -> libarcx.so.0.1
+lrwxrwxrwx 1 sora sora    16 Dec  5 14:33 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libarcx.so.0.1 -> libarcx.so.0.1.0
+-rwxrwxrwx 1 sora sora 26520 Dec  5 14:33 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libarcx.so.0.1.0
 
 --- 3. CTest (P1-01A + P1-02A Error/Context/Cancel/CrossThread) ---
 Test project /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc
     Start 1: P1_01A_VersionBuildShared
-1/6 Test #1: P1_01A_VersionBuildShared ........   Passed    0.00 sec
+1/7 Test #1: P1_01A_VersionBuildShared ........   Passed    0.00 sec
     Start 2: P1_01A_VersionBuildStatic
-2/6 Test #2: P1_01A_VersionBuildStatic ........   Passed    0.00 sec
+2/7 Test #2: P1_01A_VersionBuildStatic ........   Passed    0.00 sec
     Start 3: P1_01A_CliVersionSkeleton
-3/6 Test #3: P1_01A_CliVersionSkeleton ........   Passed    0.00 sec
+3/7 Test #3: P1_01A_CliVersionSkeleton ........   Passed    0.00 sec
     Start 4: P1_02A_ErrorModel
-4/6 Test #4: P1_02A_ErrorModel ................   Passed    0.00 sec
+4/7 Test #4: P1_02A_ErrorModel ................   Passed    0.00 sec
     Start 5: P1_02A_ContextCancel
-5/6 Test #5: P1_02A_ContextCancel .............   Passed    0.00 sec
+5/7 Test #5: P1_02A_ContextCancel .............   Passed    0.00 sec
     Start 6: P1_02A_CrossThreadCancel
-6/6 Test #6: P1_02A_CrossThreadCancel .........   Passed    0.00 sec
+6/7 Test #6: P1_02A_CrossThreadCancel .........   Passed    0.00 sec
+    Start 7: P1_02A_ClockFault
+7/7 Test #7: P1_02A_ClockFault ................   Passed    0.00 sec
 
-100% tests passed out of 6
+100% tests passed out of 7
 
 Total Test time (real) =   0.02 sec
 
 --- 4. ELF Dynamic Export Audit (30 exact symbols, no internal leaks) ---
 === Auditing /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libarcx.so ===
 0000000000000000 A ARCX_0.1_UNFROZEN
-0000000000001230 T arcx_abi_is_frozen@@ARCX_0.1_UNFROZEN
-00000000000020a0 T arcx_context_check_checkpoint@@ARCX_0.1_UNFROZEN
+0000000000001220 T arcx_abi_is_frozen@@ARCX_0.1_UNFROZEN
+00000000000021f0 T arcx_context_check_checkpoint@@ARCX_0.1_UNFROZEN
 0000000000001bb0 T arcx_context_create@@ARCX_0.1_UNFROZEN
-0000000000001f30 T arcx_context_destroy@@ARCX_0.1_UNFROZEN
-0000000000001f50 T arcx_context_get_limits@@ARCX_0.1_UNFROZEN
-0000000000002010 T arcx_context_is_cancelled@@ARCX_0.1_UNFROZEN
-00000000000021f0 T arcx_context_monotonic_now_ns@@ARCX_0.1_UNFROZEN
+0000000000001fd0 T arcx_context_destroy@@ARCX_0.1_UNFROZEN
+0000000000001ff0 T arcx_context_get_limits@@ARCX_0.1_UNFROZEN
+0000000000002160 T arcx_context_is_cancelled@@ARCX_0.1_UNFROZEN
+0000000000002430 T arcx_context_monotonic_now_ns@@ARCX_0.1_UNFROZEN
 0000000000001a90 T arcx_context_options_init@@ARCX_0.1_UNFROZEN
-0000000000001ff0 T arcx_context_request_cancel@@ARCX_0.1_UNFROZEN
-0000000000002030 T arcx_context_reset_cancel@@ARCX_0.1_UNFROZEN
-0000000000001590 T arcx_error_attach_cause@@ARCX_0.1_UNFROZEN
-0000000000001760 T arcx_error_category_name@@ARCX_0.1_UNFROZEN
-0000000000001300 T arcx_error_create@@ARCX_0.1_UNFROZEN
-00000000000012a0 T arcx_error_free@@ARCX_0.1_UNFROZEN
-0000000000001630 T arcx_error_get_category@@ARCX_0.1_UNFROZEN
-00000000000016f0 T arcx_error_get_cause@@ARCX_0.1_UNFROZEN
-0000000000001640 T arcx_error_get_code@@ARCX_0.1_UNFROZEN
-00000000000016d0 T arcx_error_get_detail@@ARCX_0.1_UNFROZEN
-00000000000016b0 T arcx_error_get_message@@ARCX_0.1_UNFROZEN
-0000000000001660 T arcx_error_get_os_code@@ARCX_0.1_UNFROZEN
-0000000000001650 T arcx_error_get_os_domain@@ARCX_0.1_UNFROZEN
-0000000000001690 T arcx_error_get_source@@ARCX_0.1_UNFROZEN
-0000000000001670 T arcx_error_get_stage@@ARCX_0.1_UNFROZEN
-0000000000001240 T arcx_get_version_info@@ARCX_0.1_UNFROZEN
+0000000000002140 T arcx_context_request_cancel@@ARCX_0.1_UNFROZEN
+0000000000002180 T arcx_context_reset_cancel@@ARCX_0.1_UNFROZEN
+0000000000001580 T arcx_error_attach_cause@@ARCX_0.1_UNFROZEN
+0000000000001750 T arcx_error_category_name@@ARCX_0.1_UNFROZEN
+00000000000012f0 T arcx_error_create@@ARCX_0.1_UNFROZEN
+0000000000001290 T arcx_error_free@@ARCX_0.1_UNFROZEN
+0000000000001620 T arcx_error_get_category@@ARCX_0.1_UNFROZEN
+00000000000016e0 T arcx_error_get_cause@@ARCX_0.1_UNFROZEN
+0000000000001630 T arcx_error_get_code@@ARCX_0.1_UNFROZEN
+00000000000016c0 T arcx_error_get_detail@@ARCX_0.1_UNFROZEN
+00000000000016a0 T arcx_error_get_message@@ARCX_0.1_UNFROZEN
+0000000000001650 T arcx_error_get_os_code@@ARCX_0.1_UNFROZEN
+0000000000001640 T arcx_error_get_os_domain@@ARCX_0.1_UNFROZEN
+0000000000001680 T arcx_error_get_source@@ARCX_0.1_UNFROZEN
+0000000000001660 T arcx_error_get_stage@@ARCX_0.1_UNFROZEN
+0000000000001230 T arcx_get_version_info@@ARCX_0.1_UNFROZEN
 00000000000018b0 T arcx_global_init@@ARCX_0.1_UNFROZEN
-0000000000001860 T arcx_os_error_domain_name@@ARCX_0.1_UNFROZEN
+0000000000001850 T arcx_os_error_domain_name@@ARCX_0.1_UNFROZEN
 0000000000001980 T arcx_resource_limits_init@@ARCX_0.1_UNFROZEN
-0000000000001710 T arcx_result_status_name@@ARCX_0.1_UNFROZEN
-0000000000001200 T arcx_version_numbers@@ARCX_0.1_UNFROZEN
-00000000000011f0 T arcx_version_string@@ARCX_0.1_UNFROZEN
+0000000000001700 T arcx_result_status_name@@ARCX_0.1_UNFROZEN
+00000000000011f0 T arcx_version_numbers@@ARCX_0.1_UNFROZEN
+00000000000011e0 T arcx_version_string@@ARCX_0.1_UNFROZEN
 === Auditing /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_gcc/libtest_export_visibility.so ===
 0000000000000000 A ARCX_0.1_UNFROZEN
-0000000000001230 T arcx_abi_is_frozen@@ARCX_0.1_UNFROZEN
-00000000000020a0 T arcx_context_check_checkpoint@@ARCX_0.1_UNFROZEN
+0000000000001220 T arcx_abi_is_frozen@@ARCX_0.1_UNFROZEN
+00000000000021f0 T arcx_context_check_checkpoint@@ARCX_0.1_UNFROZEN
 0000000000001bb0 T arcx_context_create@@ARCX_0.1_UNFROZEN
-0000000000001f30 T arcx_context_destroy@@ARCX_0.1_UNFROZEN
-0000000000001f50 T arcx_context_get_limits@@ARCX_0.1_UNFROZEN
-0000000000002010 T arcx_context_is_cancelled@@ARCX_0.1_UNFROZEN
-00000000000021f0 T arcx_context_monotonic_now_ns@@ARCX_0.1_UNFROZEN
+0000000000001fd0 T arcx_context_destroy@@ARCX_0.1_UNFROZEN
+0000000000001ff0 T arcx_context_get_limits@@ARCX_0.1_UNFROZEN
+0000000000002160 T arcx_context_is_cancelled@@ARCX_0.1_UNFROZEN
+0000000000002430 T arcx_context_monotonic_now_ns@@ARCX_0.1_UNFROZEN
 0000000000001a90 T arcx_context_options_init@@ARCX_0.1_UNFROZEN
-0000000000001ff0 T arcx_context_request_cancel@@ARCX_0.1_UNFROZEN
-0000000000002030 T arcx_context_reset_cancel@@ARCX_0.1_UNFROZEN
-0000000000001590 T arcx_error_attach_cause@@ARCX_0.1_UNFROZEN
-0000000000001760 T arcx_error_category_name@@ARCX_0.1_UNFROZEN
-0000000000001300 T arcx_error_create@@ARCX_0.1_UNFROZEN
-00000000000012a0 T arcx_error_free@@ARCX_0.1_UNFROZEN
-0000000000001630 T arcx_error_get_category@@ARCX_0.1_UNFROZEN
-00000000000016f0 T arcx_error_get_cause@@ARCX_0.1_UNFROZEN
-0000000000001640 T arcx_error_get_code@@ARCX_0.1_UNFROZEN
-00000000000016d0 T arcx_error_get_detail@@ARCX_0.1_UNFROZEN
-00000000000016b0 T arcx_error_get_message@@ARCX_0.1_UNFROZEN
-0000000000001660 T arcx_error_get_os_code@@ARCX_0.1_UNFROZEN
-0000000000001650 T arcx_error_get_os_domain@@ARCX_0.1_UNFROZEN
-0000000000001690 T arcx_error_get_source@@ARCX_0.1_UNFROZEN
-0000000000001670 T arcx_error_get_stage@@ARCX_0.1_UNFROZEN
-0000000000001240 T arcx_get_version_info@@ARCX_0.1_UNFROZEN
+0000000000002140 T arcx_context_request_cancel@@ARCX_0.1_UNFROZEN
+0000000000002180 T arcx_context_reset_cancel@@ARCX_0.1_UNFROZEN
+0000000000001580 T arcx_error_attach_cause@@ARCX_0.1_UNFROZEN
+0000000000001750 T arcx_error_category_name@@ARCX_0.1_UNFROZEN
+00000000000012f0 T arcx_error_create@@ARCX_0.1_UNFROZEN
+0000000000001290 T arcx_error_free@@ARCX_0.1_UNFROZEN
+0000000000001620 T arcx_error_get_category@@ARCX_0.1_UNFROZEN
+00000000000016e0 T arcx_error_get_cause@@ARCX_0.1_UNFROZEN
+0000000000001630 T arcx_error_get_code@@ARCX_0.1_UNFROZEN
+00000000000016c0 T arcx_error_get_detail@@ARCX_0.1_UNFROZEN
+00000000000016a0 T arcx_error_get_message@@ARCX_0.1_UNFROZEN
+0000000000001650 T arcx_error_get_os_code@@ARCX_0.1_UNFROZEN
+0000000000001640 T arcx_error_get_os_domain@@ARCX_0.1_UNFROZEN
+0000000000001680 T arcx_error_get_source@@ARCX_0.1_UNFROZEN
+0000000000001660 T arcx_error_get_stage@@ARCX_0.1_UNFROZEN
+0000000000001230 T arcx_get_version_info@@ARCX_0.1_UNFROZEN
 00000000000018b0 T arcx_global_init@@ARCX_0.1_UNFROZEN
-0000000000001860 T arcx_os_error_domain_name@@ARCX_0.1_UNFROZEN
+0000000000001850 T arcx_os_error_domain_name@@ARCX_0.1_UNFROZEN
 0000000000001980 T arcx_resource_limits_init@@ARCX_0.1_UNFROZEN
-0000000000001710 T arcx_result_status_name@@ARCX_0.1_UNFROZEN
-0000000000001200 T arcx_version_numbers@@ARCX_0.1_UNFROZEN
-00000000000011f0 T arcx_version_string@@ARCX_0.1_UNFROZEN
+0000000000001700 T arcx_result_status_name@@ARCX_0.1_UNFROZEN
+00000000000011f0 T arcx_version_numbers@@ARCX_0.1_UNFROZEN
+00000000000011e0 T arcx_version_string@@ARCX_0.1_UNFROZEN
 EXPORTED_ARCX_SYMBOL_COUNT=30
 ELF_EXPORT_AUDIT=PASS
 
@@ -191,11 +199,11 @@ ELF_EXPORT_AUDIT=PASS
 [4/12] Linking C executable smoke_c11_shared
 [5/12] Linking C executable smoke_c11_static
 [6/12] Linking C executable smoke_c11_default
-[7/12] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
-[8/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
-[9/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
-[10/12] Linking CXX executable smoke_cpp17_default
-[11/12] Linking CXX executable smoke_cpp17_static
+[7/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
+[8/12] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
+[9/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
+[10/12] Linking CXX executable smoke_cpp17_static
+[11/12] Linking CXX executable smoke_cpp17_default
 [12/12] Linking CXX executable smoke_cpp17_shared
 [Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 [Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
@@ -220,7 +228,7 @@ ELF_EXPORT_AUDIT=PASS
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD
 -- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
 -- Found Threads: TRUE
--- Configuring done (0.7s)
+-- Configuring done (0.8s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/smoke_gcc_prefer_static
 [1/12] Building C object CMakeFiles/smoke_c11_shared.dir/consumer_c11.c.o
@@ -229,18 +237,32 @@ ELF_EXPORT_AUDIT=PASS
 [4/12] Linking C executable smoke_c11_shared
 [5/12] Linking C executable smoke_c11_default
 [6/12] Linking C executable smoke_c11_static
-[7/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
-[8/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
-[9/12] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
+[7/12] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
+[8/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
+[9/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
 [10/12] Linking CXX executable smoke_cpp17_static
 [11/12] Linking CXX executable smoke_cpp17_default
 [12/12] Linking CXX executable smoke_cpp17_shared
 [Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 [Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 
---- 8. pkg-config Consumer Verification ---
+--- 8. pkg-config Consumer Verification (Shared + Static in SHARED+STATIC prefix) ---
+prefix=${pcfiledir}/../../
+exec_prefix=${prefix}
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: arcx
+Description: ARCX Universal Archive Engine (P1-01A Build Skeleton - UNFROZEN API)
+Version: 0.1.0-dev
+Libs: -L${libdir} -larcx
+Libs.private: -lpthread
+Cflags: -I${includedir} 
 0.1.0-dev
--I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_gcc/lib/pkgconfig/../..//include -L/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_gcc/lib/pkgconfig/../..//lib -larcx
+pkg-config --cflags --libs arcx         => -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_gcc/lib/pkgconfig/../..//include -L/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_gcc/lib/pkgconfig/../..//lib -larcx
+pkg-config --static --cflags --libs arcx => -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_gcc/lib/pkgconfig/../..//include -L/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/install_gcc/lib/pkgconfig/../..//lib -larcx -lpthread
 [Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+[Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+PKG_CONFIG_STATIC_CONSUMER=PASS
 
 LANE_GCC_STATUS=PASS

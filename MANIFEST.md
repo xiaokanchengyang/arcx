@@ -1,7 +1,7 @@
 # 文件清单（phase1-p1-02a-context-error-cancel）
 
-本仓库快照处于 **`phase1-p1-02a-context-error-cancel`** 分支（基于 `phase1-p1-01a-build-system` `858f6921` 完成 `P1-02A`：Core Context、Error Model、Cross-Thread Cancellation 与 `platform_posix.c`/`platform_win32.c` 基础原语，精确 30 符号白名单与未冻结 API `ARCX_API_FROZEN == 0`；本地 Linux GCC/Clang/Toggle/ASan+UBSan/零 suppression TSan 与本地 Windows 11 MSVC/Clang 23.1.4 全量 `PASS`，GitHub Actions CI 待推送 `NOT_TESTED`；`P1-02B` 路径引擎、`utf8proc` 与 `libarchive` 尚未引入）。
-除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），受控文件共 **397 个**：
+本仓库快照处于 **`phase1-p1-02a-context-error-cancel`** 分支（基于 `phase1-p1-01a-build-system` `858f6921` 完成 `P1-02A`：基线 `fc6be22` 已通过本地四工具链与 GitHub Actions Run `47488443231`；本轮 `P1-02A-R1` 完成时钟失败保护、确定性条件变量取消压测、`pkg-config --static -lpthread` 与结构体验证契约修复，Linux GCC/Clang/ASan+UBSan/零 suppression TSan `7/7` 全绿 `PASS`，Windows `R1` 本地与云端重跑待验证，`ARCX_API_FROZEN == 0`）。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **398 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **398 个** 受控文件及 `MANIFEST.md` 自身（共 **399 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -396,6 +396,7 @@
 - `tests/phase1/p1_02a_reports/p1_02a_win_msvc.log`
 - `tests/phase1/p1_02a_reports/p1_02a_win_summary.log`
 - `tests/unit/hidden_symbol_fixture.c`
+- `tests/unit/test_clock_fault.c`
 - `tests/unit/test_context_cancel.c`
 - `tests/unit/test_error_model.c`
 - `tests/unit/test_tsan_cancel.c`

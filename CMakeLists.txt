@@ -256,6 +256,23 @@ if(ARCX_BUILD_TESTS)
     if(NOT WIN32)
         target_link_libraries(test_tsan_cancel PRIVATE Threads::Threads)
     endif()
+
+    # Internal white-box clock fault fixture compiled standalone (zero DLL/SO export impact)
+    add_executable(test_clock_fault
+        ${ARCX_LIB_SOURCES}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_clock_fault.c"
+    )
+    target_include_directories(test_clock_fault PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx"
+    )
+    target_compile_definitions(test_clock_fault PRIVATE ARCX_STATIC)
+    if(NOT WIN32)
+        target_link_libraries(test_clock_fault PRIVATE Threads::Threads)
+    endif()
+    arcx_apply_warnings(test_clock_fault)
+    arcx_apply_sanitizers(test_clock_fault)
+    add_test(NAME P1_02A_ClockFault COMMAND test_clock_fault)
 endif()
 
 # Install rules & package config
@@ -302,17 +319,20 @@ install(FILES
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/arcx"
 )
 
+if(ARCX_BUILD_STATIC AND NOT WIN32)
+    set(ARCX_PC_LIBS_PRIVATE "-lpthread")
+else()
+    set(ARCX_PC_LIBS_PRIVATE "")
+endif()
+
 if(ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED" AND ARCX_BUILD_SHARED)
     set(ARCX_PC_LIBS "-L\${libdir} -larcx")
-    set(ARCX_PC_LIBS_PRIVATE "")
     set(ARCX_PC_CFLAGS "")
 else()
     if(WIN32)
         set(ARCX_PC_LIBS "-L\${libdir} -larcx_static")
-        set(ARCX_PC_LIBS_PRIVATE "")
     else()
         set(ARCX_PC_LIBS "-L\${libdir} -larcx")
-        set(ARCX_PC_LIBS_PRIVATE "-lpthread")
     endif()
     set(ARCX_PC_CFLAGS "-DARCX_STATIC")
 endif()
