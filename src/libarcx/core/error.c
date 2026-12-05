@@ -32,6 +32,38 @@ static char *arcx_dup_or_empty(const char *s) {
     return copy;
 }
 
+static int arcx_is_valid_error_category(arcx_error_category category) {
+    switch (category) {
+        case ARCX_ERR_INVALID_ARGUMENT:
+        case ARCX_ERR_UNSUPPORTED_FORMAT:
+        case ARCX_ERR_INVALID_ARCHIVE:
+        case ARCX_ERR_IO:
+        case ARCX_ERR_SECURITY_REJECTED:
+        case ARCX_ERR_RESOURCE_LIMIT:
+        case ARCX_ERR_BACKEND_UNAVAILABLE:
+        case ARCX_ERR_BACKEND_FAILURE:
+        case ARCX_ERR_CONFLICT:
+        case ARCX_ERR_CANCELLED:
+        case ARCX_ERR_AUTH_REQUIRED:
+        case ARCX_ERR_INTERNAL:
+            return 1;
+        case ARCX_ERR_NONE:
+        default:
+            return 0;
+    }
+}
+
+static int arcx_is_valid_os_error_domain(arcx_os_error_domain domain) {
+    switch (domain) {
+        case ARCX_OS_ERR_DOMAIN_NONE:
+        case ARCX_OS_ERR_DOMAIN_POSIX_ERRNO:
+        case ARCX_OS_ERR_DOMAIN_WIN32_ERROR:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 arcx_error * ARCX_CALL arcx_error_create(
     arcx_error_category category,
     int32_t code,
@@ -42,7 +74,9 @@ arcx_error * ARCX_CALL arcx_error_create(
     const char *message,
     const char *detail
 ) {
-    if (category == ARCX_ERR_NONE) {
+    if (category == ARCX_ERR_NONE ||
+        !arcx_is_valid_error_category(category) ||
+        !arcx_is_valid_os_error_domain(os_domain)) {
         return NULL;
     }
     arcx_error *err = (arcx_error *)calloc(1u, sizeof(*err));

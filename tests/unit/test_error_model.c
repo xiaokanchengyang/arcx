@@ -37,6 +37,58 @@ int main(void) {
         return 1;
     }
 
+    /* Invalid enum guards: undefined categories & OS domains must return NULL */
+    const int bad_cats[] = { 1, 12, 14, -1, 999 };
+    for (size_t i = 0u; i < sizeof(bad_cats) / sizeof(bad_cats[0]); i++) {
+        if (arcx_error_create((arcx_error_category)bad_cats[i], -1,
+                              ARCX_OS_ERR_DOMAIN_NONE, 0,
+                              "s", "src", "msg", "dtl") != NULL) {
+            fprintf(stderr, "FAIL: invalid category %d was not rejected\n", bad_cats[i]);
+            return 1;
+        }
+    }
+    const int bad_domains[] = { 3, -1, 42 };
+    for (size_t i = 0u; i < sizeof(bad_domains) / sizeof(bad_domains[0]); i++) {
+        if (arcx_error_create(ARCX_ERR_IO, -5,
+                              (arcx_os_error_domain)bad_domains[i], 13,
+                              "s", "src", "msg", "dtl") != NULL) {
+            fprintf(stderr, "FAIL: invalid os_domain %d was not rejected\n", bad_domains[i]);
+            return 1;
+        }
+    }
+
+    /* All valid error categories and OS domains must remain accepted */
+    const arcx_error_category valid_cats[] = {
+        ARCX_ERR_INVALID_ARGUMENT,
+        ARCX_ERR_UNSUPPORTED_FORMAT,
+        ARCX_ERR_INVALID_ARCHIVE,
+        ARCX_ERR_IO,
+        ARCX_ERR_SECURITY_REJECTED,
+        ARCX_ERR_RESOURCE_LIMIT,
+        ARCX_ERR_BACKEND_UNAVAILABLE,
+        ARCX_ERR_BACKEND_FAILURE,
+        ARCX_ERR_CONFLICT,
+        ARCX_ERR_CANCELLED,
+        ARCX_ERR_AUTH_REQUIRED,
+        ARCX_ERR_INTERNAL
+    };
+    const arcx_os_error_domain valid_domains[] = {
+        ARCX_OS_ERR_DOMAIN_NONE,
+        ARCX_OS_ERR_DOMAIN_POSIX_ERRNO,
+        ARCX_OS_ERR_DOMAIN_WIN32_ERROR
+    };
+    for (size_t i = 0u; i < sizeof(valid_cats) / sizeof(valid_cats[0]); i++) {
+        arcx_os_error_domain dom = valid_domains[i % (sizeof(valid_domains) / sizeof(valid_domains[0]))];
+        arcx_error *tmp = arcx_error_create(valid_cats[i], -1, dom, 1, "st", "src", "m", "d");
+        if (tmp == NULL || arcx_error_get_category(tmp) != valid_cats[i] ||
+            arcx_error_get_os_domain(tmp) != dom) {
+            fprintf(stderr, "FAIL: valid category/domain create failed at index %zu\n", i);
+            arcx_error_free(tmp);
+            return 1;
+        }
+        arcx_error_free(tmp);
+    }
+
     arcx_error *root = arcx_error_create(
         ARCX_ERR_IO, -5, ARCX_OS_ERR_DOMAIN_WIN32_ERROR, 32,
         "commit_stage", "MoveFileExW", "Sharing violation", "target locked"

@@ -25,7 +25,14 @@ typedef struct arcx_error arcx_error;
 /*
  * Allocates a structured error object owned by the caller (free with arcx_error_free).
  * String inputs are copied internally; NULL strings map cleanly to empty strings "".
- * Returns NULL only on OOM or category == ARCX_ERR_NONE.
+ *
+ * Failure / NULL return distinctions:
+ * - `category == ARCX_ERR_NONE`: intentionally represents "no error"; returns NULL cleanly.
+ * - Undefined `category` (not in `arcx_error_category`) or undefined `os_domain`
+ *   (not in `arcx_os_error_domain`): rejected as invalid input; returns NULL without allocating.
+ * - Allocation failure (OOM): cleans up partial buffers and returns NULL safely.
+ * High-level APIs accepting `arcx_error **out_err` still signal failure via their returned
+ * `arcx_result_status` / NULL object handle even if `*out_err` remains NULL under OOM.
  */
 ARCX_API arcx_error * ARCX_CALL arcx_error_create(
     arcx_error_category category,

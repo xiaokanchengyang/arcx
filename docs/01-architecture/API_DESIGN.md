@@ -1,6 +1,6 @@
 # 公共 C API 设计（v1.0.5）
 
-**当前状态：** `TO_VALIDATE`（`ARCX_API_FROZEN == 0`，**未冻结**）。`P1-01A`（`export.h`、`version.h`）已完成验收；`P1-02A` 草案头文件（`arcx.h`、`types.h`、`error.h`、`context.h`，严格 Opaque + `ARCX_API` + `extern "C"` + `struct_size`/`version`）已在 `fc6be22` 通过本地四工具链与 GitHub Actions Run [`47488443231`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47488443231)（CI Windows Clang 为 `22.1.8`，本地 Windows Clang 为 `23.1.4`）。`P1-02A-R1` 已强化时钟失败保护、`flags`/`reserved0` 严格为零、`max_threads == 0` 归一化为 `1` 与 `arcx_context_get_limits()` 输出尺寸/版本契约，本地 Linux（`GCC`/`Clang`）与本地 Windows 11（`MSVC 19.52`/`Clang 23.1.4`）`C11`/`C++17` 消费者全量 **`PASS`**，云端 `R1` 重跑 **`PENDING_RE_RUN`**，macOS `.dylib`/`APFS` **`DEFERRED`**。在 `1.0` 发布（Phase 6）前**不冻结最终公共 C API / ABI**。
+**当前状态：** `TO_VALIDATE`（`ARCX_API_FROZEN == 0`，**未冻结**）。`P1-01A`（`export.h`、`version.h`）已完成验收；`P1-02A` / `P1-02A-R1` 草案头文件（`arcx.h`、`types.h`、`error.h`、`context.h`，严格 Opaque + `ARCX_API` + `extern "C"` + `struct_size`/`version`）已在 `f06a1b1` / `cfb4f19` 通过本地四工具链及 GitHub Actions Run [`47489750592`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47489750592) 与 [`47491989438`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47491989438)（云端 Windows Clang 为 `22.1.8`，本地 Windows Clang 为 `23.1.4`）。本轮 Final Closure 补齐 `arcx_error_create()` 非法枚举拒收与返回约定区分，并标记 `arcx_context_check_checkpoint()` / `arcx_context_monotonic_now_ns()` 为 `UNFROZEN / TO_REVIEW`（本地 Linux 与 Windows 11 消费者均 **`PASS`**，macOS `.dylib`/`APFS` **`DEFERRED`**）。在 `1.0` 发布（Phase 6）前**不冻结最终公共 C API / ABI**。
 
 ## 1. 设计目标与边界（`DECIDED`）
 
@@ -85,8 +85,11 @@ typedef struct arcx_resource_limits {
 ARCX_API void ARCX_CALL arcx_context_request_cancel(arcx_context *context);
 ```
 
-## 6. 线程与取消语义边界（`DECIDED` / `P1-02A` 已落地）
+## 6. 线程与取消语义边界及 `TO_REVIEW` 公开边界决策（`DECIDED` / `UNFROZEN / TO_REVIEW`）
 
 - 同一 `arcx_context` 不可多线程并发使用，回调亦严禁重入同一 `context`，**唯一例外**是 `arcx_context_request_cancel(ctx)` 支持从另一线程安全地向**存活中的** `ctx` 发出原子释放（`release`）取消信号（工作线程以 `acquire` 在安全检查点读取）；调用方须在 `arcx_context_destroy(ctx)` 前停止并同步所有取消线程。`arcx_context_request_cancel()` **不是**异步信号安全（async-signal-safe）接口。
+- **`arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 公共 API 边界评审（`UNFROZEN / TO_REVIEW`）：**
+  - **当前保留原因与线程约束：** 保留在 30 符号公开接口中以支撑 `0.1` 跨线程取消压测、C11/C++17 消费者冒烟及未来在工作线程内同步回调的宿主自定义 I/O 检查点；`arcx_context_check_checkpoint(ctx, start_ns, out_err)` 严格受单线程拥有者约束（不可跨线程或回调重入调用），`arcx_context_monotonic_now_ns()` 为无状态线程安全时钟读取（`0u` 表示失败/不可用）。
+  - **`0.2+` 复审方向：** 因 `uint64_t start_ns` 暴露了引擎单调超时计时起点，`P1-03`/`0.2` 执行操作接口落地前将重估是否将此两函数转入内部实现（对外仅保留 `arcx_context_is_cancelled()`）。
 - 取消检查仅在安全检查点与自定义 I/O 回调边界生效，**不保证能抢占阻塞在第三方压缩库内部纯 CPU 运算中的单次调用**（见 [`RESOURCE_AND_CONCURRENCY.md`](../03-security/RESOURCE_AND_CONCURRENCY.md)）。
 - **多 Context 并发边界（`v1.0.5` 与 `OPEN-02` 对齐）：** 鉴于 `P0-07` (`PARTIAL`) 实测 `libarchive 3.8.11` ZIP 时间转换在未插桩 `libc` 引发 TSan 竞态告警，**`0.1` 明确不支持多个 `arcx_context` 并发执行 ZIP 头部操作**（且不得以 `tzset()` 预热宣称消除竞态）；`0.2+` 开放并发 ZIP 支持须先经 `Backend Manager` `arcx_zip_tz_mutex` 加锁并在零 suppression 下通过双 TSan `exit=0` 验证（`TO_VALIDATE`，见 [`RESOURCE_AND_CONCURRENCY.md`](../03-security/RESOURCE_AND_CONCURRENCY.md) §3.1）。
