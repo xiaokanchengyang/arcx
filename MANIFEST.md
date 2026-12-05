@@ -1,7 +1,7 @@
 # 文件清单（phase1-p1-01a-build-system）
 
-本仓库快照处于 **`phase1-p1-01a-build-system`** 分支（`P1-01A-R1` 修订：基于 `cdcef19` 固定 Windows CI LLVM `23.1.4`/`22+`、启用严格 4 符号 ELF/PE 导出白名单、将 `arcx_internal_build_marker` 移入独立测试夹具 `test_export_visibility_shared`、Linux 全通道复测通过；待推送触发 GitHub Actions 4 平台矩阵与回传含导出审计明细的 Windows R1 日志；严禁启动 `P1-02` 或业务编码）。
-除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），受控文件共 **369 个**：
+本仓库快照处于 **`phase1-p1-01a-build-system`** 分支（`P1-01A-R1` 修订：固定 Windows CI LLVM `23.1.4`/`22+`、启用严格 4 符号 ELF/PE 导出白名单、隔离隐藏符号测试夹具 `test_export_visibility_shared`、Linux & Windows MSVC/Clang 实机全部通过且日志完整归档；待推送触发 GitHub Actions 4 平台验证；严禁启动 `P1-02` 或业务编码）。
+除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），受控文件共 **372 个**：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -367,6 +367,9 @@
 - `tests/phase1/p1_01a_reports/p1_01a_linux_asan_mechanism.log`
 - `tests/phase1/p1_01a_reports/p1_01a_linux_clang.log`
 - `tests/phase1/p1_01a_reports/p1_01a_linux_gcc.log`
+- `tests/phase1/p1_01a_reports/p1_01a_r1_win_clang.log`
+- `tests/phase1/p1_01a_reports/p1_01a_r1_win_msvc.log`
+- `tests/phase1/p1_01a_reports/p1_01a_r1_win_summary.log`
 - `tests/phase1/p1_01a_reports/p1_01a_win_clang.log`
 - `tests/phase1/p1_01a_reports/p1_01a_win_msvc.log`
 - `tests/phase1/p1_01a_reports/p1_01a_win_summary.log`

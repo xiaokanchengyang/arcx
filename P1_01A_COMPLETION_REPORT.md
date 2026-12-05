@@ -42,16 +42,16 @@
 | **`ARCX_SANITIZER=ASAN_UBSAN`**（Clang `-fsanitize=address,undefined` CTest `3/3`） | [`p1_01a_linux_asan_mechanism.log`](tests/phase1/p1_01a_reports/p1_01a_linux_asan_mechanism.log) | **`PASS`** (`ASAN_MECHANISM_CHECK=PASS`) |
 | **范围与接口红线扫描**（`include/` 零后端/平台头，`src/` 零禁止 API） | [`p1_01a_boundary_audit.log`](tests/phase1/p1_01a_reports/p1_01a_boundary_audit.log) | **`PASS`** (`BOUNDARY_AUDIT=PASS`) |
 
-### 2.2 Windows 实机验证（保留 `P1-01A` 原始日志）与 GitHub Actions 状态
+### 2.2 Windows 实机验证（保留 `P1-01A` 原始日志 + 归档 `R1` 实测）与 GitHub Actions 状态
 
-- **Windows 工具环境（[p1_01a_win_summary.log](tests/phase1/p1_01a_reports/p1_01a_win_summary.log)）：** `Microsoft Windows NT 10.0.26300.0` (x64 NTFS, `C:\ARCX-Windows-Test-P1-01A`)、`MSVC cl 19.52.37029.0`、LLVM `clang/clang++ 23.1.4`、`lld-link`、`llvm-readobj`、`dumpbin`、`cmake`、`ninja`
+- **Windows 工具环境（[p1_01a_r1_win_summary.log](tests/phase1/p1_01a_reports/p1_01a_r1_win_summary.log)）：** `Microsoft Windows NT 10.0.26300.0` (x64 NTFS, `C:\ARCX-Windows-Test-P1-01A`)、`MSVC cl 19.52.37029.0`、LLVM `clang/clang++ 23.1.4`、`lld-link`、`llvm-readobj`、`dumpbin`、`cmake`、`ninja`
 
 | 平台 / 通道 | 证据 / 链接 | 状态 | 实测结论与说明 |
 |---|---|---|---|
-| **Windows MSVC `cl` 本地实跑（`cdcef19` 基线）** | [`p1_01a_win_msvc.log`](tests/phase1/p1_01a_reports/p1_01a_win_msvc.log)、[`p1_01a_win_summary.log`](tests/phase1/p1_01a_reports/p1_01a_win_summary.log) | **`PASS`** *(R1 待本地复跑)* | `CONFIGURE=0`, `BUILD=0`, `CTEST=0 (3/3)`, `INSTALL=0`, `llvm-readobj` 4 符号零泄漏，8/8 消费端 `PASS`；已更新独立测试包 `/home/sora/agy/ARCX-Windows-Test-P1-01A` 待 Windows 侧运行 R1 |
-| **Windows LLVM `clang 23.1.4` 本地实跑（`cdcef19` 基线）** | [`p1_01a_win_clang.log`](tests/phase1/p1_01a_reports/p1_01a_win_clang.log)、[`p1_01a_win_summary.log`](tests/phase1/p1_01a_reports/p1_01a_win_summary.log) | **`PASS`** *(R1 待本地复跑)* | 同上全通过；已更新独立包启用 `verify_pe_exports.ps1` + `test_export_visibility.dll` |
+| **Windows MSVC `cl 19.52.37029.0`（R1 实跑）** | [`p1_01a_r1_win_msvc.log`](tests/phase1/p1_01a_reports/p1_01a_r1_win_msvc.log)、[`p1_01a_r1_win_summary.log`](tests/phase1/p1_01a_reports/p1_01a_r1_win_summary.log)（原日志保留：`p1_01a_win_msvc.log`） | **`PASS`** | `CONFIGURE=0`, `BUILD=0`, `CTEST=0 (3/3)`, `arcx.dll_EXPORT_RC=0`, `test_export_visibility.dll_EXPORT_RC=0` (`PE_EXPORT_WHITELIST=PASS 4/4`), `INSTALL=0`, `8/8` 消费端 `PASS` |
+| **Windows LLVM `clang 23.1.4`（R1 实跑）** | [`p1_01a_r1_win_clang.log`](tests/phase1/p1_01a_reports/p1_01a_r1_win_clang.log)、[`p1_01a_r1_win_summary.log`](tests/phase1/p1_01a_reports/p1_01a_r1_win_summary.log)（原日志保留：`p1_01a_win_clang.log`） | **`PASS`** | `CONFIGURE=0`, `BUILD=0`, `CTEST=0 (3/3)`, `arcx.dll_EXPORT_RC=0`, `test_export_visibility.dll_EXPORT_RC=0` (`PE_EXPORT_WHITELIST=PASS 4/4`), `INSTALL=0`, `8/8` 消费端 `PASS` |
 | **GitHub Actions 上次运行（Commit `cdcef19`）** | [Run `47483344066`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47483344066) | **`FAIL`（Windows Clang 阻塞，已定位修复）** | 外部复审确认 Windows Runner 默认 `Clang 20.1.8` 触发 VS STL `STL1000: Unexpected compiler version, expected Clang 22 or newer`；R1 已将 Windows Clang Job 固定升级至 LLVM `23.1.4` (`22+`) |
-| **GitHub Actions `P1-01A-R1` 新矩阵（Linux GCC / Linux Clang / Windows MSVC / Windows Clang）** | 工作流 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **`PENDING_RE_RUN`（待推送 R1 提交后取得新 Run URL）** | 推送本修订 commit 后，需据最新 Actions 4 平台实测记录回填 Run URL 与各 Job 终态 |
+| **GitHub Actions `P1-01A-R1` 新矩阵（Linux GCC / Linux Clang / Windows MSVC / Windows Clang）** | 工作流 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **`PENDING_RE_RUN`（待推送后取得新 Run URL）** | 推送本分支最新修订 Commit 后，需据最新 Actions 4 平台实测记录回填 Run URL 与各 Job 终态 |
 | **macOS** | — | **`DEFERRED`** | 延续 `OPEN-03` 规划 |
 
 ---
@@ -59,6 +59,5 @@
 ## 3. 未解决问题清单
 
 1. **待取得 `P1-01A-R1` GitHub Actions 4 平台实跑结果与 Run URL：** 推送 `R1` 提交后需验证 `Linux GCC`、`Linux Clang`、`Windows MSVC`、`Windows Clang` 全绿通过并回填最新 Actions Run URL 与 Commit SHA。
-2. **待回传 Windows R1 独立测试日志：** 需由 Windows 端运行更新后的 `ARCX-Windows-Test-P1-01A\run_p1_01a_windows.ps1`，确认 `verify_pe_exports.ps1` 在 `arcx.dll` 与 `test_export_visibility.dll` 均通过。
-3. **Windows 第三方依赖定位方案（阻塞 `P1-02`/`P1-03`，不阻塞 `P1-01A`）：** Windows 下 `utf8proc` 与 `libarchive` 获取方式按计划在 `P1-02`/`P1-03` 引入依赖前落定（参见 `cmake/ArcxDependencies.cmake` 与 `PRE_P1_01_REVIEW.md` §8）。
-4. **延续 Phase 0 开放问题（见 [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)）：** `OPEN-01`（缺 `en_US.UTF-8`）、`OPEN-02`（`0.2+` ZIP 并发 TSan 门禁；`0.1` 保持单上下文严禁并发 ZIP 头部）、`OPEN-03`（macOS APFS & `.dylib` `DEFERRED`）、`OPEN-04`（命名与安全渠道）。
+2. **Windows 第三方依赖定位方案（阻塞 `P1-02`/`P1-03`，不阻塞 `P1-01A`）：** Windows 下 `utf8proc` 与 `libarchive` 获取方式按计划在 `P1-02`/`P1-03` 引入依赖前落定（参见 `cmake/ArcxDependencies.cmake` 与 `PRE_P1_01_REVIEW.md` §8）。
+3. **延续 Phase 0 开放问题（见 [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)）：** `OPEN-01`（缺 `en_US.UTF-8`）、`OPEN-02`（`0.2+` ZIP 并发 TSan 门禁；`0.1` 保持单上下文严禁并发 ZIP 头部）、`OPEN-03`（macOS APFS & `.dylib` `DEFERRED`）、`OPEN-04`（命名与安全渠道）。
