@@ -1,6 +1,6 @@
 # 公共 C API 设计（v1.0.5）
 
-**当前状态：** `TO_VALIDATE`（概念接口与契约基线，**未冻结**）。Linux 与 Windows `P0-11` ABI 最小原型已通过（macOS `.dylib` 与 `APFS` `DEFERRED`），`0.1` 阶段仅实现基础骨架与诊断接口草案；在 Phase 0 (`v1.0.5`) 外部复审批准前不开启 `0.1` 编码，在 `1.0` 发布（Phase 6）前**不冻结最终公共 C API / ABI**。
+**当前状态：** `TO_VALIDATE`（`ARCX_API_FROZEN == 0`，**未冻结**）。`P1-01A`（`export.h`、`version.h`）已完成验收；`P1-02A` 草案头文件（`arcx.h`、`types.h`、`error.h`、`context.h`，严格 Opaque + `ARCX_API` + `extern "C"` + `struct_size`/`version`）已在 Linux `C11`/`C++17` 消费者验证通过（Windows/CI `P1-02A` `NOT_TESTED`，macOS `.dylib`/`APFS` `DEFERRED`）。在 `1.0` 发布（Phase 6）前**不冻结最终公共 C API / ABI**。
 
 ## 1. 设计目标与边界（`DECIDED`）
 
@@ -9,17 +9,18 @@
 - **可扩展结构体：** 公共配置输入结构体必须首置 `uint32_t struct_size` 与 `uint32_t version`（并约定清零初始化 `= {0}` 语义）。
 - **明确内存与生命周期：** 调用方不得对 ARCX 返回对象调用 `free()`；回调期间借用的指针仅在回调内有效。
 
-## 2. 头文件分组（`PLANNED`）
+## 2. 头文件分组（`P1-01A` / `P1-02A` 已实现基础草案，其余 `PLANNED`）
 
 ```text
-include/arcx/export.h      # ARCX_API 导出宏（见 BUILD_AND_ABI_EXPORTS.md）
-include/arcx/arcx.h        # 统一总入口、版本查询、状态码
-include/arcx/types.h       # arcx_path_view、格式/过滤器枚举、资源限制结构
-include/arcx/error.h       # 结构化错误、错误类别与恢复性
-include/arcx/context.h     # arcx_context 生命周期、取消控制、回调注册
-include/arcx/capability.h  # 后端/格式/操作/可信度能力查询
-include/arcx/policy.h      # 策略计划与解释
-include/arcx/archive.h     # detect / list / test / compress / extract
+include/arcx/export.h      # [P1-01A] ARCX_API / ARCX_CALL 导出宏
+include/arcx/version.h     # [P1-01A] 语义版本与 ARCX_API_FROZEN == 0 查询
+include/arcx/arcx.h        # [P1-02A] 统一总入口（含 export/version/types/error/context）
+include/arcx/types.h       # [P1-02A] 状态码、错误类别、OS 错误域、arcx_resource_limits（arcx_path_view 留待 P1-02B）
+include/arcx/error.h       # [P1-02A] 不透明 arcx_error 生命周期、因果链与查询接口
+include/arcx/context.h     # [P1-02A] arcx_global_init、arcx_context 生命周期、检查点与跨线程取消
+include/arcx/capability.h  # [PLANNED P1-03] 后端/格式/操作/可信度能力查询
+include/arcx/policy.h      # [PLANNED P1-03+] 策略计划与解释
+include/arcx/archive.h     # [PLANNED 0.2+] detect / list / test / compress / extract
 ```
 
 ## 3. 操作模型：`Plan -> Execute` 与直调接口边界（`DECIDED`）
@@ -72,19 +73,20 @@ typedef struct arcx_resource_limits {
     uint64_t max_sparse_logical_bytes;
     uint64_t max_metadata_bytes;
     uint64_t max_codec_memory_bytes;
+    uint64_t max_output_buffer_bytes;
     uint32_t max_path_length;
     uint32_t max_directory_depth;
     uint32_t max_compression_ratio;
-    uint64_t max_elapsed_ms;
     uint32_t max_threads;
+    uint64_t max_elapsed_ms;
 } arcx_resource_limits;
 
-/* 线程安全的外部取消触发接口（可用于另一线程或信号安全标志触发） */
-ARCX_API void arcx_context_request_cancel(arcx_context *context);
+/* 跨线程安全的外部取消触发接口（非异步信号安全；信号处理程序仅可写 sig_atomic_t 后由线程转发） */
+ARCX_API void ARCX_CALL arcx_context_request_cancel(arcx_context *context);
 ```
 
-## 6. 线程与取消语义边界（`DECIDED`）
+## 6. 线程与取消语义边界（`DECIDED` / `P1-02A` 已落地）
 
-- 同一 `arcx_context` 不可多线程并发使用，**唯一例外**是 `arcx_context_request_cancel(ctx)` 必须支持从另一线程安全地向正在运行的 `ctx` 发出原子取消信号。
+- 同一 `arcx_context` 不可多线程并发使用，回调亦严禁重入同一 `context`，**唯一例外**是 `arcx_context_request_cancel(ctx)` 支持从另一线程安全地向**存活中的** `ctx` 发出原子释放（`release`）取消信号（工作线程以 `acquire` 在安全检查点读取）；调用方须在 `arcx_context_destroy(ctx)` 前停止并同步所有取消线程。`arcx_context_request_cancel()` **不是**异步信号安全（async-signal-safe）接口。
 - 取消检查仅在安全检查点与自定义 I/O 回调边界生效，**不保证能抢占阻塞在第三方压缩库内部纯 CPU 运算中的单次调用**（见 [`RESOURCE_AND_CONCURRENCY.md`](../03-security/RESOURCE_AND_CONCURRENCY.md)）。
 - **多 Context 并发边界（`v1.0.5` 与 `OPEN-02` 对齐）：** 鉴于 `P0-07` (`PARTIAL`) 实测 `libarchive 3.8.11` ZIP 时间转换在未插桩 `libc` 引发 TSan 竞态告警，**`0.1` 明确不支持多个 `arcx_context` 并发执行 ZIP 头部操作**（且不得以 `tzset()` 预热宣称消除竞态）；`0.2+` 开放并发 ZIP 支持须先经 `Backend Manager` `arcx_zip_tz_mutex` 加锁并在零 suppression 下通过双 TSan `exit=0` 验证（`TO_VALIDATE`，见 [`RESOURCE_AND_CONCURRENCY.md`](../03-security/RESOURCE_AND_CONCURRENCY.md) §3.1）。

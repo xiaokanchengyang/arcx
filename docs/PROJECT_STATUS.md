@@ -3,7 +3,10 @@
 截至设计包版本 **1.0.5**（2026-12-05）：
 
 - **项目名称：** ARCX（暂定名称，尚未检查商标、包名、仓库名和域名冲突，`TO_VALIDATE`）。
-- **代码实现：** 尚未进入 `0.1` 正式编码实现（[`0.1 Core Skeleton` 模块预设计](01-architecture/CORE_SKELETON_DESIGN.md) 与 [`PHASE1_IMPLEMENTATION_PLAN.md`](../../PHASE1_IMPLEMENTATION_PLAN.md) 已按 v1.0.5 并发与安全契约对齐，等待外部独立复审批准后启动）。
+- **代码实现进度（Phase 1，`ARCX_API_FROZEN == 0` 未冻结）：**
+  - **`P1-01A`（`PASS` — 技术验收完成）：** CMake + Ninja 构建系统、Static/Shared/CLI 骨架、4 符号精确白名单审计及 C11/C++17 `find_package`/`pkg-config` 消费验证在 Linux（`GCC`/`Clang`）与 Windows（`MSVC`/`Clang`，GitHub Actions Run `47485478667`）全部 `PASS`（基线 `858f6921`）。
+  - **`P1-02A`（进行中 — `Linux PASS` / `Windows & CI NOT_TESTED`）：** 已在分支 `phase1-p1-02a-context-error-cancel` 实现 `arcx_context`、`arcx_error`、跨线程 `arcx_context_request_cancel()` 及 `platform_posix.c`/`platform_win32.c` 基础原语（精确 **30** 符号导出白名单）。Linux `GCC`/`Clang`/Shared-Static toggles/`ASan+UBSan`/零 suppression `TSan` `PASS`；**Windows (`MSVC`/`Clang`) 与 GitHub Actions CI 尚为 `NOT_TESTED`**（待 Windows 实机脚本回传 logs 与外部复审）。
+  - **`P1-02B`（`arcx_path` + `utf8proc`）及 `P1-03`–`P1-06`（`Backend Manager` / 4-layer probe / `JSON Writer` / `doctor`）：** **`PLANNED`**，尚未开始；未引入 `libarchive`/`utf8proc`，未编写压缩/解压/归档读写业务逻辑。
 - **Phase 0 收口、未解决事项与分平台基线：** Linux（主要开发/验证平台）与 Windows 11 NTFS 实机基线已完成闭环；**macOS APFS 与 `.dylib` 实机验证正式延期（`DEFERRED`）**，总索引见 [`PHASE0_CLOSURE_V1_0_5.md`](../../PHASE0_CLOSURE_V1_0_5.md)、[`PHASE0_OPEN_ISSUES.md`](../../PHASE0_OPEN_ISSUES.md)（`OPEN-01`–`OPEN-04`）、[`PHASE0_CLOSURE_V1_0_4.md`](../../PHASE0_CLOSURE_V1_0_4.md)（历史报告）与 [`docs/05-quality/PHASE0_RESULTS.md`](05-quality/PHASE0_RESULTS.md)。
 - **Phase 0 实测状态明细（严格遵守五态标记 `PASS` / `PARTIAL` / `FAIL` / `NOT_TESTED` / `DEFERRED`）：**
   - **`P0-01`–`P0-04`（`PASS`）：** 构建环境、核心格式、过滤器/多线程与外部程序双锁守卫完成闭环（`max_codec_memory_bytes` 采用 **方案 A + C**，不实施 `ADR-0011`）。

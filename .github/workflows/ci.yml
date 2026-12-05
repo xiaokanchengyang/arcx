@@ -1,4 +1,4 @@
-name: ARCX P1-01A Build Infrastructure CI
+name: ARCX P1-02A Core & Build Infrastructure CI
 
 on:
   push:
@@ -52,7 +52,7 @@ jobs:
 
       - name: Verify ELF Dynamic Export Whitelist (nm -D on libarcx.so & fixture)
         run: |
-          expected=$'arcx_abi_is_frozen\narcx_get_version_info\narcx_version_numbers\narcx_version_string'
+          expected=$'arcx_abi_is_frozen\narcx_context_check_checkpoint\narcx_context_create\narcx_context_destroy\narcx_context_get_limits\narcx_context_is_cancelled\narcx_context_monotonic_now_ns\narcx_context_options_init\narcx_context_request_cancel\narcx_context_reset_cancel\narcx_error_attach_cause\narcx_error_category_name\narcx_error_create\narcx_error_free\narcx_error_get_category\narcx_error_get_cause\narcx_error_get_code\narcx_error_get_detail\narcx_error_get_message\narcx_error_get_os_code\narcx_error_get_os_domain\narcx_error_get_source\narcx_error_get_stage\narcx_get_version_info\narcx_global_init\narcx_os_error_domain_name\narcx_resource_limits_init\narcx_result_status_name\narcx_version_numbers\narcx_version_string'
           for so in build/libarcx.so build/libtest_export_visibility.so; do
             echo "=== Auditing $so ==="
             nm -D --defined-only "$so"
@@ -63,7 +63,30 @@ jobs:
             actual=$(nm -D --defined-only "$so" | awk '$2=="T" {sub(/@@.*/, "", $3); print $3}' | sort)
             diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
           done
-          echo "ELF_EXPORT_WHITELIST=PASS (4/4 exact symbols on prod & fixture)"
+          echo "ELF_EXPORT_WHITELIST=PASS (30/30 exact symbols on prod & fixture)"
+
+      - name: Linux Sanitizers (ASan+UBSan and zero-suppression TSan)
+        if: ${{ matrix.cc == 'clang' }}
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S . -B build_asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DARCX_SANITIZER=ASAN_UBSAN \
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          cmake --build build_asan
+          ASAN_OPTIONS="detect_leaks=1:halt_on_error=1" \
+          UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+          ctest --test-dir build_asan --output-on-failure
+
+          cmake -S . -B build_tsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DARCX_SANITIZER=TSAN \
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          cmake --build build_tsan
+          TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
+          ctest --test-dir build_tsan --output-on-failure
 
       - name: Install & Test Standalone Consumer (find_package + pkg-config)
         env:

@@ -49,9 +49,25 @@ include(ArcxDependencies)
 
 arcx_configure_dependencies()
 
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+endif()
+
 set(ARCX_LIB_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/version.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/error.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/context.c"
 )
+
+if(WIN32)
+    list(APPEND ARCX_LIB_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/platform/platform_win32.c"
+    )
+else()
+    list(APPEND ARCX_LIB_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/platform/platform_posix.c"
+    )
+endif()
 
 set(ARCX_EXPORT_TARGETS "")
 
@@ -71,6 +87,12 @@ if(ARCX_BUILD_SHARED)
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     )
+    target_include_directories(libarcx_shared PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx"
+    )
+    if(NOT WIN32)
+        target_link_libraries(libarcx_shared PRIVATE Threads::Threads)
+    endif()
     # ARCX_BUILDING_DLL must stay strictly PRIVATE to shared library compilation
     target_compile_definitions(libarcx_shared PRIVATE ARCX_BUILDING_DLL)
     arcx_apply_warnings(libarcx_shared)
@@ -106,6 +128,12 @@ if(ARCX_BUILD_STATIC)
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     )
+    target_include_directories(libarcx_static PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx"
+    )
+    if(NOT WIN32)
+        target_link_libraries(libarcx_static PRIVATE Threads::Threads)
+    endif()
     # ARCX_STATIC MUST propagate PUBLIC so consumers skip __declspec(dllimport)
     target_compile_definitions(libarcx_static PUBLIC ARCX_STATIC)
     arcx_apply_warnings(libarcx_static)
@@ -156,7 +184,7 @@ if(ARCX_BUILD_TESTS)
 
         # Uninstalled shared test fixture containing an unexported internal marker symbol
         add_library(test_export_visibility_shared SHARED
-            "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/version.c"
+            ${ARCX_LIB_SOURCES}
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/hidden_symbol_fixture.c"
         )
         set_target_properties(test_export_visibility_shared PROPERTIES
@@ -168,7 +196,11 @@ if(ARCX_BUILD_TESTS)
         )
         target_include_directories(test_export_visibility_shared PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/include"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx"
         )
+        if(NOT WIN32)
+            target_link_libraries(test_export_visibility_shared PRIVATE Threads::Threads)
+        endif()
         target_compile_definitions(test_export_visibility_shared PRIVATE ARCX_BUILDING_DLL)
         arcx_apply_warnings(test_export_visibility_shared)
         arcx_apply_sanitizers(test_export_visibility_shared)
@@ -200,6 +232,29 @@ if(ARCX_BUILD_TESTS)
                     "$<TARGET_FILE_DIR:arcx_cli>"
             )
         endif()
+    endif()
+
+    # P1-02A Core Context, Error Model & Cross-Thread Cancellation unit tests
+    function(arcx_add_p1_02a_test target_name test_name source_file)
+        add_executable(${target_name} "${CMAKE_CURRENT_SOURCE_DIR}/${source_file}")
+        target_link_libraries(${target_name} PRIVATE arcx::libarcx)
+        arcx_apply_warnings(${target_name})
+        arcx_apply_sanitizers(${target_name})
+        add_test(NAME ${test_name} COMMAND ${target_name})
+        if(WIN32 AND ARCX_BUILD_SHARED AND ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED")
+            add_custom_command(TARGET ${target_name} POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "$<TARGET_FILE:libarcx_shared>"
+                    "$<TARGET_FILE_DIR:${target_name}>"
+            )
+        endif()
+    endfunction()
+
+    arcx_add_p1_02a_test(test_error_model P1_02A_ErrorModel "tests/unit/test_error_model.c")
+    arcx_add_p1_02a_test(test_context_cancel P1_02A_ContextCancel "tests/unit/test_context_cancel.c")
+    arcx_add_p1_02a_test(test_tsan_cancel P1_02A_CrossThreadCancel "tests/unit/test_tsan_cancel.c")
+    if(NOT WIN32)
+        target_link_libraries(test_tsan_cancel PRIVATE Threads::Threads)
     endif()
 endif()
 
@@ -254,10 +309,11 @@ if(ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED" AND ARCX_BUILD_SHARED)
 else()
     if(WIN32)
         set(ARCX_PC_LIBS "-L\${libdir} -larcx_static")
+        set(ARCX_PC_LIBS_PRIVATE "")
     else()
         set(ARCX_PC_LIBS "-L\${libdir} -larcx")
+        set(ARCX_PC_LIBS_PRIVATE "-lpthread")
     endif()
-    set(ARCX_PC_LIBS_PRIVATE "")
     set(ARCX_PC_CFLAGS "-DARCX_STATIC")
 endif()
 

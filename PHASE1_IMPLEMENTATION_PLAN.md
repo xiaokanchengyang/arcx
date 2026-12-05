@@ -2,7 +2,7 @@
 
 - **唯一开发基线：** `phase0-v1.0.5`（对应 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md) 与 [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)）
 - **依据文档：** [`docs/01-architecture/CORE_SKELETON_DESIGN.md`](docs/01-architecture/CORE_SKELETON_DESIGN.md)、[`docs/ROADMAP.md`](docs/ROADMAP.md)、[`docs/01-architecture/API_DESIGN.md`](docs/01-architecture/API_DESIGN.md)、[`docs/02-engine/BACKEND_SYSTEM.md`](docs/02-engine/BACKEND_SYSTEM.md)、[`docs/01-architecture/BUILD_AND_ABI_EXPORTS.md`](docs/01-architecture/BUILD_AND_ABI_EXPORTS.md)、[`docs/06-interface/JSON_OUTPUT_SPEC.md`](docs/06-interface/JSON_OUTPUT_SPEC.md)
-- **当前阶段声明：** 本文件为 Phase 1（`0.1 Core Skeleton`）**开工规划文档**；在外部独立复审批准前，**严禁编写正式压缩、解压、归档读取业务代码，严禁冻结公共 C API**。
+- **当前实施进展（2026-12-05）：** `P1-01A`（CMake + Ninja + 符号白名单导出 + 版本骨架）已完成验收（Run `47485478667` 全绿）。当前正在推进 **`P1-02A`**（`arcx_context` / `arcx_error` / 跨线程取消 / 基础 `platform/` 原语；Linux `GCC` / `Clang` / `ASan+UBSan` / 零 suppression `TSan` `PASS`，Windows & GitHub Actions 矩阵 `NOT_TESTED` 待测）。`P1-02B`（`arcx_path` / `utf8proc`）与 `P1-03`–`P1-06` 尚未开始，**公共 C API 继续保持 `ARCX_API_FROZEN == 0`（未冻结），严禁编写业务压缩/解压/归档读写或 `Backend` 代码**。
 
 ---
 
@@ -71,13 +71,17 @@ P1-01 (CMake+Ninja+符号导出+版本)
 
 ---
 
-### `P1-02`：`arcx_context`、`arcx_path`、错误模型、基础公共 C API 草案
+### `P1-02`：分批实施 `P1-02A`（Context / Error / Cancellation，已实现待 Windows 复测）与 `P1-02B`（`arcx_path` / `collision_key`，`PLANNED`）
+
+> **分批拆解说明：**
+> - **`P1-02A`（当前批次）：** 仅覆盖 `include/arcx/{arcx.h,types.h,error.h,context.h}`、`src/libarcx/core/{error.c,error_internal.h,context.c}`、`src/libarcx/platform/{platform.h,platform_posix.c,platform_win32.c}` 与 30 符号精确白名单（取消状态原子原语收敛于 `core/context.c` + `platform/`，不单独拆空 `cancel.c`）；**不引入 `utf8proc` / `libarchive` / `arcx_path`**，`ARCX_API_FROZEN == 0`。Linux `GCC`/`Clang`/`ASan+UBSan`/零 suppression `TSan` `PASS`；Windows `MSVC`/`Clang` 与 CI `NOT_TESTED`。
+> - **`P1-02B`（后续批次，`PLANNED`）：** 独立交付 `arcx_path_view`、`src/libarcx/path/{arcx_path.c,collision_key.c}` 与 `utf8proc`（20 组路径与 4 FS 策略测试），当前尚未开工。
 
 - **涉及文件：**
   - `include/arcx/arcx.h`、`include/arcx/types.h`、`include/arcx/error.h`、`include/arcx/context.h`
-  - `src/libarcx/core/context.c`、`src/libarcx/core/error.c`、`src/libarcx/core/cancel.c`
-  - `src/libarcx/path/arcx_path.c`、`src/libarcx/path/collision_key.c`
-  - `src/libarcx/platform/platform.h`、`src/libarcx/platform/platform_posix.c`、`src/libarcx/platform/platform_win32.c`（仅包含基础原子取消/互斥/时钟/UTF-16 校验原语，不含写盘逻辑）
+  - `src/libarcx/core/context.c`、`src/libarcx/core/error.c`、`src/libarcx/core/error_internal.h`（`P1-02A` 已实现）
+  - `src/libarcx/path/arcx_path.c`、`src/libarcx/path/collision_key.c`（`P1-02B PLANNED`，本批未实现）
+  - `src/libarcx/platform/platform.h`、`src/libarcx/platform/platform_posix.c`、`src/libarcx/platform/platform_win32.c`（`P1-02A` 仅实现原子取消标志、可重试一次性初始化、单调时钟与平台错误码辅助，不含写盘与 UTF-16 路径逻辑）
 - **模块依赖：**
   - 依赖 **`P1-01`**（头文件导出宏与 C11/C++ 头文件结构）；路径组件碰撞键计算依赖经核准的 `utf8proc` 规则（对照 `P0-10`）。
 - **具体实现目标：**

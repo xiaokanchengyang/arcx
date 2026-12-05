@@ -1,10 +1,12 @@
-# 0.1 Core Skeleton Module & Interface Pre-Design (`v1.0.5`, `PLANNED` / `TO_VALIDATE`)
+# 0.1 Core Skeleton Module & Interface Design (`v1.0.5` / `P1-02A` Partial Baseline)
 
 > **STRICT BOUNDARY NOTICE:**
-> - This document is a **pre-implementation architectural & module-interface design** for Milestone `0.1 Core Skeleton`.
-> - **Public C API (`include/arcx/`) IS NOT FROZEN** (`API_DESIGN.md`).
-> - **Zero `0.1` production implementation or functional compression/extraction code is included or authorized** until independent external review of Phase 0 (`v1.0.5`) passes and Phase 1 start is approved.
-> - See [`PHASE0_OPEN_ISSUES.md`](../../PHASE0_OPEN_ISSUES.md) for open risk boundaries and [`PHASE1_IMPLEMENTATION_PLAN.md`](../../PHASE1_IMPLEMENTATION_PLAN.md) (`P1-01`..`P1-06`) for the formal `0.1` task breakdown.
+> - **Implementation Progress (2026-12-05):**
+>   - **`P1-01A` (`PASS`):** Build system (`CMake + Ninja`), export/version skeleton (`export.h`, `version.h`), and 4-symbol whitelist passed Linux (`GCC`/`Clang`) & Windows (`MSVC`/`Clang`, CI Run `47485478667`).
+>   - **`P1-02A` (`Linux PASS` / `Windows & CI NOT_TESTED`):** Minimal skeletons for **Module 1 (`Core Context`)**, **Module 8 (`Error Model`)**, **Module 9 (`Cancellation` inside `context.c` + `platform/`)**, and basic **`platform/` primitives** (`platform_posix.c`, `platform_win32.c`, zero `<threads.h>` requirement) are implemented with exact **30-symbol** whitelist exports (`ARCX_API_FROZEN == 0`).
+>   - **`P1-02B` (`arcx_path` / `utf8proc`) & `P1-03`–`P1-06` (`Backend Manager`, `libarchive`, `Policy`, `Resource Manager` runtime tracking, `JSON Writer`, `doctor`/`backends`/`formats`):** Strictly **`PLANNED`** and **NOT implemented yet**. Zero compression, extraction, archive reading, or `libarchive`/`utf8proc` code is linked in `P1-02A`.
+> - **Public C API (`include/arcx/`) REMAINS UNFROZEN (`ARCX_API_FROZEN == 0`)** (`API_DESIGN.md`).
+> - See [`PHASE0_OPEN_ISSUES.md`](../../PHASE0_OPEN_ISSUES.md) for preserved open risk boundaries and [`PHASE1_IMPLEMENTATION_PLAN.md`](../../PHASE1_IMPLEMENTATION_PLAN.md) (`P1-01`..`P1-06`) for the phased task breakdown.
 > - All interfaces follow `ADR-0001`..`ADR-0010`, `ARCHITECTURE.md`, `CAPABILITY_MODEL.md`, `DECISION_ENGINE.md`, `ERROR_MODEL.md`, `RESOURCE_AND_CONCURRENCY.md`, `STAGING_AND_RECOVERY.md`, and `UNICODE_AND_PATHS.md`.
 
 ---
@@ -63,19 +65,22 @@
 
 ## 2. Detailed Design of the 10 Modules
 
-### Module 1: Core Context (`arcx_context` & Library Bootstrap)
+### Module 1: Core Context (`arcx_context` & Library Bootstrap — `P1-02A` Minimal Skeleton Implemented)
 - **Responsibilities:**
-  - Global read-only bootstrap (`arcx_global_init()` via `call_once`: binds static backend registry, locks capability tables, and may invoke baseline `tzset()` — noting explicitly per `P0_07_RISK_CLOSURE_REPORT.md` that `tzset()` warm-up is `TO_VALIDATE` and does NOT by itself eliminate concurrent `libc` `mktime()` TSan races).
-  - Owns per-operation mutable state: configured `arcx_resource_limits`, active `arcx_cancel_token`, progress callback + user pointer, passphrase callback + user pointer, and result/diagnostic collector.
-  - Orchestrates `plan -> execute` (`arcx_plan_compress` / `arcx_plan_extract` / `arcx_execute_plan`) and direct read/diagnostic flows (`detect`, `list`, `test`, `doctor`, `query_capabilities`).
-- **Draft Conceptual Interface (Unfrozen):**
+  - Global retryable one-time bootstrap (`arcx_global_init()` using platform lock / double-checked state in `platform/`: `P1-02A` initializes platform monotonic clock/primitives ONLY without Backend/libarchive registration; future `P1-03` will bind static capability tables and optional `tzset()`, noting per `P0_07_RISK_CLOSURE_REPORT.md` that `tzset()` warm-up is `TO_VALIDATE` and does NOT by itself eliminate concurrent `libc` `mktime()` TSan races).
+  - Owns per-operation `arcx_resource_limits` (`struct_size`/`version`-validated defensive defaults), atomic cancellation state + monotonic `start_ns` deadline checking (`arcx_context_check_checkpoint()`), and optional `arcx_log_fn` (`P1-02A`); progress/passphrase callbacks & operation result collectors remain `PLANNED` for later stages.
+  - Future orchestration of `plan -> execute` and diagnostic flows (`PLANNED`).
+- **Draft Interface (`P1-02A`, UNFROZEN):**
+  - `arcx_global_init(arcx_error **out_err)`
+  - `arcx_resource_limits_init()`, `arcx_context_options_init()`
   - `arcx_context *arcx_context_create(const arcx_context_options *opts, arcx_error **out_err)`
   - `void arcx_context_destroy(arcx_context *ctx)`
+  - `arcx_context_get_limits()`, `arcx_context_request_cancel()`, `arcx_context_is_cancelled()`, `arcx_context_reset_cancel()`, `arcx_context_check_checkpoint()`, `arcx_context_monotonic_now_ns()`
 - **Thread-Safety & `0.1` vs `0.2+` Concurrency Contract:**
-  - **Per-context:** Single-thread confined per `arcx_context *`; **ONLY** `arcx_context_request_cancel(ctx)` is safe to invoke concurrently from external threads/signal-flag pollers.
+  - **Per-context:** Single-thread confined per `arcx_context *`; callbacks MUST NOT re-enter the same `arcx_context *`. **ONLY** `arcx_context_request_cancel(ctx)` is safe to call from another thread while `ctx` is live, and is **NOT async-signal-safe**. Caller MUST join/stop all external cancel callers before `arcx_context_destroy(ctx)`.
   - **Host invariant:** Host process MUST NOT modify `TZ` or `LC_CTYPE` concurrently during any `libarcx` call.
-  - **`0.1` Multi-Context Scope (`DECIDED` restriction):** `0.1 Core Skeleton` only delivers single-thread / serialized context smoke execution (`doctor`, `backends`, `formats`, ABI probes). **Concurrent multi-context ZIP header operations are NOT supported in `0.1`**, and multi-context concurrency upgrade waits for the **`0.2+` `arcx_zip_tz_mutex` TSan verification gate (`TO_VALIDATE`)**.
-- **Ownership:** Caller owns `ctx` via create/destroy; `ctx` borrows caller callback pointers only for the duration of active synchronous calls.
+  - **`0.1` Multi-Context Scope (`DECIDED` restriction):** `0.1 Core Skeleton` only delivers single-thread / serialized context execution (`doctor`, `backends`, `formats`, ABI probes). **Concurrent multi-context ZIP header operations are NOT supported in `0.1`**, and multi-context concurrency upgrade waits for the **`0.2+` `arcx_zip_tz_mutex` TSan verification gate (`TO_VALIDATE`)**.
+- **Ownership:** Caller owns `ctx` via create/destroy (never call `free()`); `ctx` borrows caller callback pointers only for active calls.
 
 ### Module 2: Backend Manager (`src/libarcx/backend/` + `capability/`)
 - **Responsibilities:**
@@ -134,11 +139,11 @@
   - Stores non-fatal per-entry skips/warnings inside `arcx_operation_result` (`warnings` + `skipped_entries` + `committed_entries` + `failed_entries` + `remaining_staging_path`) while keeping top-level `out_error == NULL` on `OK` / `PARTIAL_SUCCESS` (`API_DESIGN.md`).
   - **Cancellation & Passphrase Immunity:** Prioritizes `Core Context` atomic cancel/deadline state and structured libarchive error-string parsing where `libarchive` overwrites `archive_errno()` (e.g. `-1`/`134` on cancel/wrong passphrase per `P0-05`/`P0-06`), and treats both Win32 `ERROR_ACCESS_DENIED (5)` and `ERROR_SHARING_VIOLATION (32)` on replacing locked targets as contention `IO_ERROR`.
 
-### Module 9: Progress / Cancellation (`src/libarcx/core/cancel.c`)
+### Module 9: Progress / Cancellation (`src/libarcx/core/context.c` + `platform/` — `P1-02A` Cancellation Primitives Implemented)
 - **Responsibilities:**
-  - C11 `<stdatomic.h>` `atomic_int cancel_requested` + monotonic deadline (`clock_gettime(CLOCK_MONOTONIC)` / `QueryPerformanceCounter`).
-  - Thread-safe `arcx_context_request_cancel(ctx)` sets flag with `memory_order_release`; execution loops poll with `memory_order_acquire`.
-  - Throttled progress events (`bytes_processed`, `entries_processed`, current `arcx_path_view` with pointer lifetime strictly scoped to callback invocation).
+  - Cross-thread atomic `cancel_requested` (`platform_posix.c` C11 `<stdatomic.h>` / `__atomic` release-acquire; `platform_win32.c` `InterlockedExchange` / `InterlockedCompareExchange`) + monotonic clock (`clock_gettime(CLOCK_MONOTONIC)` / `QueryPerformanceCounter`) enforcing overflow-safe elapsed deadline checks in `arcx_context_check_checkpoint()`.
+  - Thread-safe `arcx_context_request_cancel(ctx)` is idempotent, NOT async-signal-safe, and uses no asynchronous forced thread interruption (`pthread_cancel` / `siglongjmp`).
+  - Throttled progress callbacks (`bytes_processed`, `entries_processed`, `arcx_path_view`) remain `PLANNED` for later `0.1`/`0.2+` operation batches.
 - **Propagation Latency Rule:** Checked at **every** `read_callback`, `write_callback`, and **every** outer `archive_read_data_block()` / staging step (`<= 1 ms` bounded software cancellation).
 
 ### Module 10: CLI Layer (`src/cli/`)

@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-01a-build-system）
+# 文件清单（phase1-p1-02a-context-error-cancel）
 
-本仓库快照处于 **`phase1-p1-01a-build-system`** 分支（`P1-01A` 技术验收完成：GitHub Actions Run `47485478667` Linux GCC/Clang + Windows MSVC/Clang 22.1.8 全绿 `PASS`，本地 Linux GCC/Clang & Windows MSVC/Clang 23.1.4 全绿 `PASS`，精确 4 符号 ELF/PE 白名单与隔离测试夹具全过；macOS、Windows 第三方依赖及 Phase 0 `OPEN-01`～`OPEN-04` 原样保留；未进入 `P1-02`）。
-除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），受控文件共 **372 个**：
+本仓库快照处于 **`phase1-p1-02a-context-error-cancel`** 分支（基于 `phase1-p1-01a-build-system` `858f6921` 实现 `P1-02A`：Core Context、Error Model、Cross-Thread Cancellation 与 `platform_posix.c`/`platform_win32.c` 基础原语，精确 30 符号白名单与未冻结 API `ARCX_API_FROZEN == 0`；Linux GCC/Clang/Toggle/ASan+UBSan/零 suppression TSan 全绿 `PASS`，Windows MSVC/Clang 与 CI 保持 `NOT_TESTED` 待测；`P1-02B` 路径引擎、`utf8proc` 与 `libarchive` 尚未引入）。
+除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），受控文件共 **394 个**：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -11,6 +11,7 @@
 - `CMakeLists.txt`
 - `CONTRIBUTING.md`
 - `P1_01A_COMPLETION_REPORT.md`
+- `P1_02A_COMPLETION_REPORT.md`
 - `PHASE0_BATCH2_REPORT.md`
 - `PHASE0_BATCH3_REPORT.md`
 - `PHASE0_CLOSURE_REPORT.md`
@@ -74,14 +75,26 @@
 - `docs/decisions/ADR-0008-secure-extraction-commit.md`
 - `docs/decisions/ADR-0009-unicode-and-path-model.md`
 - `docs/decisions/ADR-0010-deterministic-policy-engine.md`
+- `include/arcx/arcx.h`
+- `include/arcx/context.h`
+- `include/arcx/error.h`
 - `include/arcx/export.h`
+- `include/arcx/types.h`
 - `include/arcx/version.h`
 - `scripts/verify_p1_01a_linux.sh`
 - `scripts/verify_p1_01a_windows.ps1`
+- `scripts/verify_p1_02a_linux.sh`
+- `scripts/verify_p1_02a_windows.ps1`
 - `scripts/verify_pe_exports.ps1`
 - `src/cli/main.c`
+- `src/libarcx/core/context.c`
+- `src/libarcx/core/error.c`
+- `src/libarcx/core/error_internal.h`
 - `src/libarcx/core/version.c`
 - `src/libarcx/libarcx.map`
+- `src/libarcx/platform/platform.h`
+- `src/libarcx/platform/platform_posix.c`
+- `src/libarcx/platform/platform_win32.c`
 - `tests/consumer_smoke/CMakeLists.txt`
 - `tests/consumer_smoke/consumer_c11.c`
 - `tests/consumer_smoke/consumer_cpp17.cpp`
@@ -373,5 +386,14 @@
 - `tests/phase1/p1_01a_reports/p1_01a_win_clang.log`
 - `tests/phase1/p1_01a_reports/p1_01a_win_msvc.log`
 - `tests/phase1/p1_01a_reports/p1_01a_win_summary.log`
+- `tests/phase1/p1_02a_reports/p1_02a_boundary_audit.log`
+- `tests/phase1/p1_02a_reports/p1_02a_linux_asan_ubsan.log`
+- `tests/phase1/p1_02a_reports/p1_02a_linux_clang.log`
+- `tests/phase1/p1_02a_reports/p1_02a_linux_gcc.log`
+- `tests/phase1/p1_02a_reports/p1_02a_linux_toggles.log`
+- `tests/phase1/p1_02a_reports/p1_02a_linux_tsan.log`
 - `tests/unit/hidden_symbol_fixture.c`
+- `tests/unit/test_context_cancel.c`
+- `tests/unit/test_error_model.c`
+- `tests/unit/test_tsan_cancel.c`
 - `tests/unit/test_version_build.c`

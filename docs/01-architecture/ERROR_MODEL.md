@@ -42,14 +42,14 @@
 
 ## 4. 错误对象与结果明细字段（`DECIDED`）
 
-- `category`：稳定 `arcx_error_category` 枚举。
-- `code`：更细粒度的稳定 ARCX 内部错误码。
-- `message`：人类可读描述（仅用于展示，非 ABI 契约）。
-- `operation`、`stage`、`backend_id`、`format_id`。
-- `path`：脱敏或安全展示后的关联路径。
-- `os_code` & `os_code_domain`：平台原生错误码（POSIX `errno` / Win32 `GetLastError`）。
-- `cause`：受控深度（如最多 4 层）的底层原因链。
-- `recoverability`：是否可重试、是否存在残留 staging 路径及是否破坏原目标。
+- `category`：稳定 `arcx_error_category` 枚举（`P1-02A` 已实现：`ARCX_ERR_NONE=0`、`ARCX_ERR_INVALID_ARGUMENT=2`、`ARCX_ERR_UNSUPPORTED_FORMAT=3`、`ARCX_ERR_INVALID_ARCHIVE=4`、`ARCX_ERR_IO=5`、`ARCX_ERR_SECURITY_REJECTED=6`、`ARCX_ERR_RESOURCE_LIMIT=7`、`ARCX_ERR_BACKEND_UNAVAILABLE=8`、`ARCX_ERR_BACKEND_FAILURE=9`、`ARCX_ERR_CONFLICT=10`、`ARCX_ERR_CANCELLED=11`、`ARCX_ERR_AUTH_REQUIRED=13`、`ARCX_ERR_INTERNAL=70`）。
+- `code`：更细粒度的内部错误码（`int32_t`，不冻结）。
+- `message` / `detail`：人类可读描述与补充细节（仅用于展示，非 ABI 契约；调用方通过 `arcx_error_get_*` 查询并经 `arcx_error_free()` 释放）。
+- `stage` / `source`（以及 `0.2+` `operation`、`backend_id`、`format_id`、`path`）：阶段与来源标识（`P1-02A` 通过 `stage`/`source` 提供核心基础载体）。
+- `os_code` & `os_domain`（`arcx_os_error_domain`：`ARCX_OS_ERR_DOMAIN_NONE=0`、`ARCX_OS_ERR_DOMAIN_POSIX_ERRNO=1`、`ARCX_OS_ERR_DOMAIN_WIN32_ERROR=2`）：平台原生错误码及其错误域。
+- `cause`：受控深度（`P1-02A` 强制上限 **4 层**，`arcx_error_attach_cause()` 校验空指针与自循环并拒绝超过 4 层）的底层原因链。
+- `out_err` 统一约定（`P1-02A` 已实现）：凡接受 `arcx_error **out_err` 的接口，只要 `out_err != NULL`，进入函数即先置 `*out_err = NULL`；成功/非致命 warning（`OK`/`PARTIAL_SUCCESS` 无顶层失败）时保持 `NULL`；失败时分配调用方所有权的 `arcx_error *`（若 OOM 导致错误对象自身分配失败，`*out_err` 仍保持 `NULL` 而函数仍返回明确失败状态）。
+- `recoverability`：是否可重试、是否存在残留 staging 路径及是否破坏原目标（`PLANNED`，留待后续批次与 `arcx_operation_result` 一并实现）。
 
 ## 5. 日志与流分离（`DECIDED`）
 

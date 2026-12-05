@@ -70,5 +70,5 @@
   $$\text{effective\_threads} = \min(\text{requested\_threads}, \text{cpu\_cores}, \lfloor \text{total\_memory\_budget} / \text{per\_thread\_codec\_mem} \rfloor)$$
   若预算甚至不足以支撑 2 个线程，自动降级为单线程并在计划说明与结果 warning 中写明原因；若连单线程最低算法内存都超限，直接拒绝执行并报 `RESOURCE_LIMIT`。
 
-### 3.3 平台并发原语封装
-- 考虑到 C11 标准允许实现不提供 `<threads.h>`（如某些 MSVC/嵌入式环境配置 `__STDC_NO_THREADS__`），引擎内部的互斥锁、原子取消标志与单调时钟统一封装在 `platform/` 适配层（POSIX `pthread` + `clock_gettime` / C11 `stdatomic` 宏检测；Windows `SRWLOCK` + `Interlocked*` + `QueryPerformanceCounter`），业务代码不直接假设 `<threads.h>` 存在。
+### 3.3 平台并发原语封装（`P1-02A` 已实现基础骨架）
+- 考虑到 C11 标准允许实现不提供 `<threads.h>`（如某些 MSVC/嵌入式环境配置 `__STDC_NO_THREADS__`），引擎内部的原子取消标志、可重试一次性初始化锁与单调时钟统一封装在 `platform/` 适配层（POSIX `pthread_mutex_t` + `clock_gettime(CLOCK_MONOTONIC)` + C11 `<stdatomic.h>` / `__atomic`；Windows `SRWLOCK` + `InterlockedExchange` / `InterlockedCompareExchange` + `QueryPerformanceCounter` + `GetLastError()`），`core/` 及上层业务代码不直接假设 `<threads.h>` 存在，亦不直接依赖平台私有原子原语。`P1-02A` 同时通过 `arcx_resource_limits_init()` 在 `arcx_context` 落盘默认防御限额，并在 `arcx_context_check_checkpoint()` 执行溢出安全的单调时钟截止比对。

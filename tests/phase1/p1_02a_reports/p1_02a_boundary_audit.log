@@ -1,0 +1,8 @@
+=== P1-02A Scope & Dependency Boundary Audit ===
+1. Checking include/arcx/ for forbidden platform/libarchive/internal headers or path types:
+include/arcx/ clean (0 violations).
+2. Checking src/ for forbidden P1-02B/P1-03+ business code:
+src/ clean (0 violations).
+3. Checking ARCX_API_FROZEN == 0:
+26:#define ARCX_API_FROZEN 0u
+BOUNDARY_AUDIT=PASS

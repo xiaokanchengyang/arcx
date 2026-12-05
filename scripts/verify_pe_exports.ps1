@@ -12,7 +12,33 @@ try {
 
     $expected = @(
         "arcx_abi_is_frozen",
+        "arcx_context_check_checkpoint",
+        "arcx_context_create",
+        "arcx_context_destroy",
+        "arcx_context_get_limits",
+        "arcx_context_is_cancelled",
+        "arcx_context_monotonic_now_ns",
+        "arcx_context_options_init",
+        "arcx_context_request_cancel",
+        "arcx_context_reset_cancel",
+        "arcx_error_attach_cause",
+        "arcx_error_category_name",
+        "arcx_error_create",
+        "arcx_error_free",
+        "arcx_error_get_category",
+        "arcx_error_get_cause",
+        "arcx_error_get_code",
+        "arcx_error_get_detail",
+        "arcx_error_get_message",
+        "arcx_error_get_os_code",
+        "arcx_error_get_os_domain",
+        "arcx_error_get_source",
+        "arcx_error_get_stage",
         "arcx_get_version_info",
+        "arcx_global_init",
+        "arcx_os_error_domain_name",
+        "arcx_resource_limits_init",
+        "arcx_result_status_name",
         "arcx_version_numbers",
         "arcx_version_string"
     )
@@ -57,14 +83,15 @@ try {
         throw "FAIL: internal hidden symbol 'arcx_internal_build_marker' leaked into PE exports of $DllPath"
     }
 
+    $expectedCount = $expected.Count
     $diff = Compare-Object -ReferenceObject $expected -DifferenceObject $sortedActual
-    if ($diff -or $sortedActual.Count -ne 4 -or $actual.Count -ne 4) {
-        Write-Output "Expected exact 4 exports: $($expected -join ', ')"
+    if ($diff -or $sortedActual.Count -ne $expectedCount -or $actual.Count -ne $expectedCount) {
+        Write-Output "Expected exact $expectedCount exports: $($expected -join ', ')"
         Write-Output "Actual exports ($($actual.Count) entries, $($sortedActual.Count) unique): $($sortedActual -join ', ')"
-        throw "FAIL: PE export table for $DllPath does not strictly match the 4-symbol whitelist."
+        throw "FAIL: PE export table for $DllPath does not strictly match the $expectedCount-symbol whitelist."
     }
 
-    Write-Output "PE_EXPORT_WHITELIST=PASS ($($sortedActual.Count)/4 exact symbols: $($sortedActual -join ', '))"
+    Write-Output "PE_EXPORT_WHITELIST=PASS ($($sortedActual.Count)/$expectedCount exact symbols verified)"
     exit 0
 } catch {
     Write-Output "PE_EXPORT_WHITELIST=FAIL ($($_.Exception.Message))"

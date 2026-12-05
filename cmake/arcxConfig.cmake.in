@@ -1,6 +1,11 @@
 @PACKAGE_INIT@
 
-# NOTE: 0.1.0-dev build infrastructure package only; public C API is UNFROZEN.
+# NOTE: 0.1.0-dev build package only; public C API is UNFROZEN.
+
+include(CMakeFindDependencyMacro)
+if(NOT WIN32)
+    find_dependency(Threads)
+endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/arcxTargets.cmake")
 

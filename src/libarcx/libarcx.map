@@ -1,9 +1,35 @@
 ARCX_0.1_UNFROZEN {
   global:
-    arcx_get_version_info;
-    arcx_version_string;
-    arcx_version_numbers;
     arcx_abi_is_frozen;
+    arcx_context_check_checkpoint;
+    arcx_context_create;
+    arcx_context_destroy;
+    arcx_context_get_limits;
+    arcx_context_is_cancelled;
+    arcx_context_monotonic_now_ns;
+    arcx_context_options_init;
+    arcx_context_request_cancel;
+    arcx_context_reset_cancel;
+    arcx_error_attach_cause;
+    arcx_error_category_name;
+    arcx_error_create;
+    arcx_error_free;
+    arcx_error_get_category;
+    arcx_error_get_cause;
+    arcx_error_get_code;
+    arcx_error_get_detail;
+    arcx_error_get_message;
+    arcx_error_get_os_code;
+    arcx_error_get_os_domain;
+    arcx_error_get_source;
+    arcx_error_get_stage;
+    arcx_get_version_info;
+    arcx_global_init;
+    arcx_os_error_domain_name;
+    arcx_resource_limits_init;
+    arcx_result_status_name;
+    arcx_version_numbers;
+    arcx_version_string;
   local:
     *;
 };

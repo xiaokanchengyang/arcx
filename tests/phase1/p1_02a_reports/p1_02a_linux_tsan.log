@@ -1,0 +1,105 @@
+=== P1-02A ThreadSanitizer Cross-Thread Cancel Verification (ZERO SUPPRESSIONS) ===
+-- The C compiler identification is Clang 23.1.5
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- ARCX deps [P1-01A]: mode=SYSTEM (third-party discovery deferred to P1-02/P1-03; offline enforced)
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (0.4s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
+[1/29] Building C object CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o
+[2/29] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o
+[3/29] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o
+[4/29] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o
+[5/29] Building C object CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o
+[6/29] Building C object CMakeFiles/arcx_cli.dir/src/cli/main.c.o
+[7/29] Building C object CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o
+[8/29] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o
+[9/29] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o
+[10/29] Building C object CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o
+[11/29] Building C object CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o
+[12/29] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o
+[13/29] Building C object CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o
+[14/29] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o
+[15/29] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o
+[16/29] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o
+[17/29] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o
+[18/29] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o
+[19/29] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o
+[20/29] Linking C static library libarcx.a
+[21/29] Linking C shared library libarcx.so.0.1.0
+[22/29] Linking C shared library libtest_export_visibility.so
+[23/29] Creating library symlink libarcx.so.0.1 libarcx.so
+[24/29] Linking C executable test_version_static
+[25/29] Linking C executable test_context_cancel
+[26/29] Linking C executable arcx
+[27/29] Linking C executable test_tsan_cancel
+[28/29] Linking C executable test_error_model
+[29/29] Linking C executable test_version_shared
+UpdateCTestConfiguration  from :/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/DartConfiguration.tcl
+Parse Config file:/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/DartConfiguration.tcl
+Test project /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: P1_01A_VersionBuildShared
+
+1: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/test_version_shared
+1: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
+1: Test timeout computed to be: 1500
+1: [P1-01A shared] version=0.1.0-dev status=UNFROZEN frozen=0 OK
+1/6 Test #1: P1_01A_VersionBuildShared ........   Passed    0.02 sec
+test 2
+    Start 2: P1_01A_VersionBuildStatic
+
+2: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/test_version_static
+2: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
+2: Test timeout computed to be: 1500
+2: [P1-01A static] version=0.1.0-dev status=UNFROZEN frozen=0 OK
+2/6 Test #2: P1_01A_VersionBuildStatic ........   Passed    0.02 sec
+test 3
+    Start 3: P1_01A_CliVersionSkeleton
+
+3: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/arcx "--version"
+3: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
+3: Test timeout computed to be: 1500
+3: arcx 0.1.0-dev (API: UNFROZEN, milestone: P1-01A build skeleton)
+3/6 Test #3: P1_01A_CliVersionSkeleton ........   Passed    0.02 sec
+test 4
+    Start 4: P1_02A_ErrorModel
+
+4: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/test_error_model
+4: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
+4: Test timeout computed to be: 1500
+4: [P1-02A ErrorModel] PASS
+4/6 Test #4: P1_02A_ErrorModel ................   Passed    0.02 sec
+test 5
+    Start 5: P1_02A_ContextCancel
+
+5: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/test_context_cancel
+5: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
+5: Test timeout computed to be: 1500
+5: [P1-02A ContextCancel] PASS
+5/6 Test #5: P1_02A_ContextCancel .............   Passed    0.03 sec
+test 6
+    Start 6: P1_02A_CrossThreadCancel
+
+6: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan/test_tsan_cancel
+6: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02a_verify/build_clang_tsan
+6: Test timeout computed to be: 1500
+6: [P1-02A CrossThreadCancel] polls=1868 PASS
+6/6 Test #6: P1_02A_CrossThreadCancel .........   Passed    0.03 sec
+
+100% tests passed out of 6
+
+Total Test time (real) =   0.16 sec
+TSAN_CHECK=PASS (zero suppressions)
