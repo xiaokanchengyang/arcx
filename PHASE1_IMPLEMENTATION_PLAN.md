@@ -2,7 +2,7 @@
 
 - **唯一开发基线：** `phase0-v1.0.5`（对应 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md) 与 [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)）
 - **依据文档：** [`docs/01-architecture/CORE_SKELETON_DESIGN.md`](docs/01-architecture/CORE_SKELETON_DESIGN.md)、[`docs/ROADMAP.md`](docs/ROADMAP.md)、[`docs/01-architecture/API_DESIGN.md`](docs/01-architecture/API_DESIGN.md)、[`docs/02-engine/BACKEND_SYSTEM.md`](docs/02-engine/BACKEND_SYSTEM.md)、[`docs/01-architecture/BUILD_AND_ABI_EXPORTS.md`](docs/01-architecture/BUILD_AND_ABI_EXPORTS.md)、[`docs/06-interface/JSON_OUTPUT_SPEC.md`](docs/06-interface/JSON_OUTPUT_SPEC.md)
-- **当前实施进展（2026-12-05）：** `P1-01A`（CMake + Ninja + 符号白名单导出 + 版本骨架）已完成验收（Run `47485478667` 全绿）。当前正在推进 **`P1-02A`**（`arcx_context` / `arcx_error` / 跨线程取消 / 基础 `platform/` 原语；Linux `GCC` / `Clang` / `ASan+UBSan` / 零 suppression `TSan` `PASS`，Windows & GitHub Actions 矩阵 `NOT_TESTED` 待测）。`P1-02B`（`arcx_path` / `utf8proc`）与 `P1-03`–`P1-06` 尚未开始，**公共 C API 继续保持 `ARCX_API_FROZEN == 0`（未冻结），严禁编写业务压缩/解压/归档读写或 `Backend` 代码**。
+- **当前实施进展（2026-12-05）：** `P1-01A`（CMake + Ninja + 符号白名单导出 + 版本骨架）已完成验收（Run `47485478667` 全绿）。当前 **`P1-02A`**（`arcx_context` / `arcx_error` / 跨线程取消 / 基础 `platform/` 原语）已完成实现并通过本地四工具链实测（Linux `GCC`/`Clang`/`ASan+UBSan`/零 suppression `TSan` `PASS`，Windows 11 `MSVC 19.52.37029.0`/`Clang 23.1.4` `PASS`），GitHub Actions 云端矩阵待推送验证（`NOT_TESTED`）。`P1-02B`（`arcx_path` / `utf8proc`）与 `P1-03`–`P1-06` 尚未开始，**公共 C API 继续保持 `ARCX_API_FROZEN == 0`（未冻结），严禁编写业务压缩/解压/归档读写或 `Backend` 代码**。
 
 ---
 
@@ -74,7 +74,7 @@ P1-01 (CMake+Ninja+符号导出+版本)
 ### `P1-02`：分批实施 `P1-02A`（Context / Error / Cancellation，已实现待 Windows 复测）与 `P1-02B`（`arcx_path` / `collision_key`，`PLANNED`）
 
 > **分批拆解说明：**
-> - **`P1-02A`（当前批次）：** 仅覆盖 `include/arcx/{arcx.h,types.h,error.h,context.h}`、`src/libarcx/core/{error.c,error_internal.h,context.c}`、`src/libarcx/platform/{platform.h,platform_posix.c,platform_win32.c}` 与 30 符号精确白名单（取消状态原子原语收敛于 `core/context.c` + `platform/`，不单独拆空 `cancel.c`）；**不引入 `utf8proc` / `libarchive` / `arcx_path`**，`ARCX_API_FROZEN == 0`。Linux `GCC`/`Clang`/`ASan+UBSan`/零 suppression `TSan` `PASS`；Windows `MSVC`/`Clang` 与 CI `NOT_TESTED`。
+> - **`P1-02A`（当前批次）：** 仅覆盖 `include/arcx/{arcx.h,types.h,error.h,context.h}`、`src/libarcx/core/{error.c,error_internal.h,context.c}`、`src/libarcx/platform/{platform.h,platform_posix.c,platform_win32.c}` 与 30 符号精确白名单（取消状态原子原语收敛于 `core/context.c` + `platform/`，不单独拆空 `cancel.c`）；**不引入 `utf8proc` / `libarchive` / `arcx_path`**，`ARCX_API_FROZEN == 0`。本地 Linux（`GCC`/`Clang`/`ASan+UBSan`/零 suppression `TSan`）与本地 Windows（`MSVC`/`Clang 23.1.4`）均已 **`PASS`**，GitHub Actions CI 待推送运行（`NOT_TESTED`）。
 > - **`P1-02B`（后续批次，`PLANNED`）：** 独立交付 `arcx_path_view`、`src/libarcx/path/{arcx_path.c,collision_key.c}` 与 `utf8proc`（20 组路径与 4 FS 策略测试），当前尚未开工。
 
 - **涉及文件：**

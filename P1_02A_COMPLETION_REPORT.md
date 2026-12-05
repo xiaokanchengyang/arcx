@@ -1,8 +1,9 @@
 # ARCX `P1-02A`（Core Context / Error Model / Cancellation）阶段完成报告
 
-- **当前状态：** **`Linux 全量实测 PASS（GCC / Clang / Toggle / ASan+UBSan / 零 suppression TSan）；Windows MSVC & Clang / GitHub Actions CI 为 NOT_TESTED（已导出独立 Windows 测试包待测）`**
+- **当前状态：** **`本地四工具链全量实测 PASS（Linux GCC / Linux Clang / Windows MSVC / Windows Clang + ASan+UBSan + 零 suppression TSan）；GitHub Actions CI 为 NOT_TESTED（待推送执行）`**
 - **开发分支：** `phase1-p1-02a-context-error-cancel`
 - **P1-01A 基线分支 / Commit：** `phase1-p1-01a-build-system` (`858f6921739b1c8e1c7b6a6b48b63ea871683706`)
+- **P1-02A 核心实现基线 Commit：** `6592236`（Windows 实机日志归档与状态同步由紧随其后的独立文档/日志提交落盘）
 - **公共 C API 状态：** **`UNFROZEN`（`ARCX_API_FROZEN == 0`，`ARCX_API_DRAFT_VERSION == 1u`，`0.1.0-dev`）**
 - **严格边界声明：**
   - 本批次**仅**实现 Core Context、Error Model、Cancellation、基础 Platform 原语、30 符号精确白名单审计及配套测试与文档；
@@ -39,15 +40,15 @@
 | **Linux ASan+UBSan** | `clang 23.1.5` (`-DARCX_SANITIZER=ASAN_UBSAN`, `detect_leaks=1:halt_on_error=1`) | `6/6` CTest 零内存泄漏、零未定义行为 | [`p1_02a_linux_asan_ubsan.log`](tests/phase1/p1_02a_reports/p1_02a_linux_asan_ubsan.log) | **`PASS`** |
 | **Linux TSan (零 suppression)** | `clang 23.1.5` (`-DARCX_SANITIZER=TSAN`, `halt_on_error=1:second_deadlock_stack=1`, **0 suppression 文件**) | `6/6` CTest（含 `P1_02A_CrossThreadCancel` 主/子线程并发 `arcx_context_request_cancel()`） | [`p1_02a_linux_tsan.log`](tests/phase1/p1_02a_reports/p1_02a_linux_tsan.log) | **`PASS`** |
 | **范围与依赖红线审计** | 公共头 & `src/` 静态扫描 | 零 OS 句柄/私有头暴露、零 `arcx_path`/`utf8proc`/`libarchive`/Backend/JSON、`ARCX_API_FROZEN == 0` | [`p1_02a_boundary_audit.log`](tests/phase1/p1_02a_reports/p1_02a_boundary_audit.log) | **`PASS`** |
-| **Windows MSVC (`x64`)** | 独立 Windows 测试包 `ARCX-Windows-Test-P1-02A` (`scripts/verify_p1_02a_windows.ps1`) | 待 Windows 实机运行 `cl` 构建、`ctest`、`arcx_context_request_cancel()` 跨线程、30/30 PE 白名单与消费者校验并回传日志 | — | **`NOT_TESTED`** |
-| **Windows Clang (`22+`)** | 同上独立 Windows 测试包 (`scripts/verify_p1_02a_windows.ps1`) | 待 Windows 实机运行 LLVM `clang`/`clang++` 并回传日志 | — | **`NOT_TESTED`** |
-| **GitHub Actions CI (`P1-02A`)** | `.github/workflows/ci.yml` | 本轮本地未推送运行云端 CI，待提交推送或 Windows 实测后再行触发 | — | **`NOT_TESTED`** |
+| **Windows 本地 MSVC (`x64`)** | `Windows NT 10.0.26300.0`：`MSVC 19.52.37029.0` (`cl` x64 `/std:c11 /W4 /WX`) + `cmake 4.3.1-msvc1` + `ninja` + `llvm-readobj` | Release DLL/Static/CLI + `6/6` CTest（含 `P1_02A_CrossThreadCancel` `polls=2120960`）+ `arcx.dll` & 夹具 **30/30** 精确 PE 白名单 + `install` + C11/C++17 `find_package`（默认/显式动静/`ARCX_USE_STATIC_LIBS=ON`） | [`p1_02a_win_msvc.log`](tests/phase1/p1_02a_reports/p1_02a_win_msvc.log)、[`p1_02a_win_summary.log`](tests/phase1/p1_02a_reports/p1_02a_win_summary.log) | **`PASS`** |
+| **Windows 本地 Clang (`23.1.4`)** | `Windows NT 10.0.26300.0`：本地 LLVM `clang 23.1.4` + `lld-link` + `llvm-readobj` (`-std=c11 -Werror`) | 同上全流程 + `6/6` CTest（含 `P1_02A_CrossThreadCancel` `polls=1876993`）+ **30/30** 精确 PE 白名单 + 全部 `find_package` 消费端 | [`p1_02a_win_clang.log`](tests/phase1/p1_02a_reports/p1_02a_win_clang.log)、[`p1_02a_win_summary.log`](tests/phase1/p1_02a_reports/p1_02a_win_summary.log) | **`PASS`** |
+| **GitHub Actions CI (`P1-02A`)** | `.github/workflows/ci.yml` | 本轮本地验证全绿，尚未推送至 GitHub Actions 执行云端矩阵 | — | **`NOT_TESTED`** |
 | **macOS `APFS` / `.dylib`** | — | 继续按 Phase 0 / `OPEN-03` 决议延期 | — | **`DEFERRED`** |
 
 ---
 
 ## 3. 保留的未决边界与后续前提
 
-1. **Windows 与云端 CI 实测留待回传：** `P1-02A` 在 Windows（MSVC + Clang + Win32 `CreateThread` 跨线程取消 + 30/30 PE 导出白名单）上的实际运行结果当前为 **`NOT_TESTED`**；已另行打包导出 **`ARCX-Windows-Test-P1-02A`** 供用户直接在 Windows 环境运行 `run_p1_02a_windows.ps1` 后回传日志归档。
+1. **云端 GitHub Actions CI 实测待推送验证：** 本地 Linux（GCC/Clang/ASan+UBSan/TSan）与本地 Windows 11（MSVC 19.52.37029.0 / LLVM Clang 23.1.4）全部实测 `PASS` 并已留存完整原始日志；云端 GitHub Actions (`windows-latest` 上的 LLVM `22.1.8` 等) 当前保持 **`NOT_TESTED`**，推送触发工作流并取得 Run URL 后方可标记云端验收。
 2. **Phase 0 开放风险原样保留：** `OPEN-01`（缺 `en_US.UTF-8` locale）、`OPEN-02`（`0.1` 禁用多 Context 并发 ZIP 头部；`tzset()` 预热不标为已解决）、`OPEN-03`（macOS `APFS`/`.dylib` `DEFERRED`）、`OPEN-04`（项目命名检索与安全响应通道），以及 `OPEN-CI-01`（CI 外部 LLVM 安装包 SHA-256 校验与 Windows 第三方依赖策略）全部原样保留，不得标为已解决。
-3. **停步等待：** 在获得 Windows `P1-02A` 实测回传与外部复审确认前，**停止推进，不提前进入 `P1-02B`（`arcx_path` / `utf8proc`）或 `P1-03`**。
+3. **停步等待：** 在推送 CI 确认或获得外部复审批准前，**停止推进，不提前进入 `P1-02B`（`arcx_path` / `utf8proc`）或 `P1-03`**。

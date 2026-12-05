@@ -1,6 +1,6 @@
 # 公共 C API 设计（v1.0.5）
 
-**当前状态：** `TO_VALIDATE`（`ARCX_API_FROZEN == 0`，**未冻结**）。`P1-01A`（`export.h`、`version.h`）已完成验收；`P1-02A` 草案头文件（`arcx.h`、`types.h`、`error.h`、`context.h`，严格 Opaque + `ARCX_API` + `extern "C"` + `struct_size`/`version`）已在 Linux `C11`/`C++17` 消费者验证通过（Windows/CI `P1-02A` `NOT_TESTED`，macOS `.dylib`/`APFS` `DEFERRED`）。在 `1.0` 发布（Phase 6）前**不冻结最终公共 C API / ABI**。
+**当前状态：** `TO_VALIDATE`（`ARCX_API_FROZEN == 0`，**未冻结**）。`P1-01A`（`export.h`、`version.h`）已完成验收；`P1-02A` 草案头文件（`arcx.h`、`types.h`、`error.h`、`context.h`，严格 Opaque + `ARCX_API` + `extern "C"` + `struct_size`/`version`）已在本地 Linux `GCC`/`Clang` 与 Windows 11 `MSVC`/`Clang 23.1.4` 的 `C11`/`C++17` 消费者全量验证通过（GitHub Actions `P1-02A` 待推送 `NOT_TESTED`，macOS `.dylib`/`APFS` `DEFERRED`）。在 `1.0` 发布（Phase 6）前**不冻结最终公共 C API / ABI**。
 
 ## 1. 设计目标与边界（`DECIDED`）
 
