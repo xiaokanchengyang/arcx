@@ -87,8 +87,11 @@ function Invoke-WinToolchainLane {
             $peAuditScript = Join-Path $Root "scripts\verify_pe_exports.ps1"
             foreach ($dllName in @("arcx.dll", "test_export_visibility.dll")) {
                 $dllPath = Join-Path $BuildDir $dllName
-                & $peAuditScript -DllPath $dllPath 2>&1 | Tee-Object -FilePath $LaneLog -Append
-                if ($LASTEXITCODE -ne 0) {
+                $auditOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $peAuditScript -DllPath $dllPath 2>&1
+                $auditRc = $LASTEXITCODE
+                $auditOut | Tee-Object -FilePath $LaneLog -Append
+                "${LaneName}_${dllName}_EXPORT_RC=$auditRc" | Tee-Object -FilePath $SummaryLog -Append
+                if ($auditRc -ne 0) {
                     $laneOk = $false
                 }
             }
