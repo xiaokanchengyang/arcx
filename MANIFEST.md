@@ -1,6 +1,6 @@
 # 文件清单（phase1-p1-01a-build-system）
 
-本仓库快照处于 **`phase1-p1-01a-build-system`** 分支（`P1-01A-R1` 修订：固定 Windows CI LLVM `23.1.4`/`22+`、启用严格 4 符号 ELF/PE 导出白名单、隔离隐藏符号测试夹具 `test_export_visibility_shared`、Linux & Windows MSVC/Clang 实机全部通过且日志完整归档；待推送触发 GitHub Actions 4 平台验证；严禁启动 `P1-02` 或业务编码）。
+本仓库快照处于 **`phase1-p1-01a-build-system`** 分支（`P1-01A` 技术验收完成：GitHub Actions Run `47485478667` Linux GCC/Clang + Windows MSVC/Clang 22.1.8 全绿 `PASS`，本地 Linux GCC/Clang & Windows MSVC/Clang 23.1.4 全绿 `PASS`，精确 4 符号 ELF/PE 白名单与隔离测试夹具全过；macOS、Windows 第三方依赖及 Phase 0 `OPEN-01`～`OPEN-04` 原样保留；未进入 `P1-02`）。
 除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），受控文件共 **372 个**：
 
 - `.agents/skills/arcx-development/SKILL.md`
