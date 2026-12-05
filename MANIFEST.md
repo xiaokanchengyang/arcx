@@ -1,6 +1,6 @@
 # 文件清单（v1.0.5）
 
-本交付包为 **ARCX Design Pack v1.0.5**（基线 `phase0-v1.0.5`：含外部审查修订、文档一致性整改、`PHASE0_OPEN_ISSUES.md`、`PHASE1_IMPLEMENTATION_PLAN.md`、`P0-12` 双门禁/三态退出码与全量 Linux 回归日志；macOS APFS 与 `.dylib` 为 `DEFERRED`；不含构建缓存、正式 C API 冻结与 0.1 业务代码）。
+本交付包为 **ARCX Design Pack v1.0.5**（基线 `phase0-v1.0.5`：含外部审查修订、文档一致性整改、`PHASE0_OPEN_ISSUES.md`、`PHASE1_IMPLEMENTATION_PLAN.md`、`P0-12` 双门禁/三态退出码、全量 Linux 回归日志与 `v1.0.5` Windows 实机复跑日志；macOS APFS 与 `.dylib` 为 `DEFERRED`；不含构建缓存、正式 C API 冻结与 0.1 业务代码）。
 除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），交付包共包含以下 **340 个**受控文件：
 
 - `.agents/skills/arcx-development/SKILL.md`

@@ -86,9 +86,9 @@
 | `./run.sh all` -> `tsan` | [`p0_12_tsan_ctest.log`](tests/phase0/reports/p0_12_tsan_ctest.log) | `15 / 16 Passed`（`24.78 sec`），仅 `#10 P0_07` 保留 `4` 条 `libc`/ZIP TZ 告警（2,000 往返 `failures=0`） | **`8`** |
 | `./run.sh all` 总控总结 | [`p0_12_pipeline_summary.log`](tests/phase0/reports/p0_12_pipeline_summary.log) | `BASE_GATES_STATUS=PASS`、`OVERALL_PIPELINE_STATUS=PARTIAL_KNOWN_TSAN_RISK` | **`20`** |
 
-### Windows 11 实机独立验证基线（沿用 `v1.0.3` / `v1.0.4`，本轮零改动）
+### Windows 11 实机独立验证（`v1.0.5` 独立包复跑 `12/12 RC=0`）
 
-- **环境与编译器：** `Microsoft Windows NT 10.0.26300.0` (x64 NTFS), LLVM `clang 23.1.4` + 原生 MSVC `cl 19.52.37029`
+- **环境与编译器：** `Microsoft Windows NT 10.0.26300.0` (x64 NTFS, `C:\ARCX-Windows-Test-v1.0.5`), LLVM `clang 23.1.4` + 原生 MSVC `cl` (`14.52.37025`)
 - **原始日志：** [`p0_09_windows_env_summary.log`](tests/phase0/reports/p0_09_windows_env_summary.log) (`12/12 RC=0`)、[`p0_09_windows_safety_clang.log`](tests/phase0/reports/p0_09_windows_safety_clang.log)、[`p0_09_windows_safety_msvc_cl.log`](tests/phase0/reports/p0_09_windows_safety_msvc_cl.log)、[`p0_11_windows_dll.log`](tests/phase0/reports/p0_11_windows_dll.log)
 
 ---

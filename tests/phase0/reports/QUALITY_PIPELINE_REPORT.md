@@ -12,7 +12,7 @@
   - [`p0_12_tsan_ctest.log`](p0_12_tsan_ctest.log)
   - [`p0_12_clang_tidy.log`](p0_12_clang_tidy.log)
   - [`p0_12_exit_propagation.log`](p0_12_exit_propagation.log)
-  - Windows Standalone Lane (unchanged in `v1.0.5`): [`p0_09_windows_env_summary.log`](p0_09_windows_env_summary.log)
+  - Windows Standalone Lane (`v1.0.5` re-run on `C:\ARCX-Windows-Test-v1.0.5`): [`p0_09_windows_env_summary.log`](p0_09_windows_env_summary.log)
 
 ---
 
@@ -29,7 +29,7 @@
 | `selftest` Fault-Injection & Exit Semantics (`v1.0.5`) | `./run.sh selftest` | `7 / 7 Passed` (`SELFTEST_FAILURES=0`) | `0` | **`PASS`** |
 | `./run.sh base` (5 Base Quality Gates) | GCC + Clang + ASan/UBSan + Tidy + ExitCheck | `BASE_GATES_STATUS=PASS` | `0` | **`PASS`** |
 | `./run.sh all` (Full Pipeline + TSan Risk Gate) | All 6 Linux lanes (`base` + `tsan`) | `OVERALL_PIPELINE_STATUS=PARTIAL_KNOWN_TSAN_RISK` | **`20`** | **`PARTIAL`** |
-| Windows Standalone Runner (`run_windows_checks.ps1`) | `clang 23.1.4` + `cl 19.52.37029` | `12 / 12` builds & runs (`v1.0.4` baseline, untouched in `v1.0.5`) | `0` | **`PASS`** |
+| Windows Standalone Runner (`run_windows_checks.ps1`) | `clang 23.1.4` + `cl 19.52.37029` | `12 / 12` builds & runs (`v1.0.5` NTFS re-run) | `0` | **`PASS`** |
 | macOS CI / Dylib / APFS | — | Not run in Phase 0 | — | **`DEFERRED`** |
 
 ---
