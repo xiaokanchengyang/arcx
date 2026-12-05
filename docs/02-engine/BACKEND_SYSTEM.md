@@ -28,7 +28,7 @@
 ## 3. 后端类型与演进路线
 
 1. **原生库后端（`DECIDED` 首版核心）：** `libarchive` 为首选候选，按上述严格编解码边界集成。
-2. **专用算法直连适配器（`PLANNED` / 视 Phase 0 评估）：** 若 `P0-02`/`P0-03` 发现 `libarchive` 对单流 `zstd` 多线程、内存上限或 ZIP AES 写入存在严重缺失，可增加直接链接 `libzstd` 等轻量原生库的内置适配器。
+2. **专用算法直连适配器（`PLANNED` / `0.1+` 演进候选）：** `P0-02`/`P0-03`/`P0-05` 已实测确认 `archive_read_set_filter_option()` 为空桩（`XZ`/`LZMA` 硬编码 `LZMA_MEMLIMIT = UINT64_MAX`、`Zstd` 固定 `128 MiB` 解压窗口不可下调）且 `0.1` 加密写入保守禁用（`DISABLED`）；后续若需硬性 `max_codec_memory_bytes` 下限控制或专属多线程控制，可增加直接链接 `libzstd` 等轻量原生库的内置适配器。
 3. **受控外部进程适配器（`DEFERRED`）：** 首版不作为默认路径；若后续引入（如 7z CLI 扩展支持），必须严格遵守：
    - 禁用 `system()`、`popen()` 与 shell 拼接；
    - 通过 `platform/` 进程适配层以 `argv` 数组 + 独立工作目录 + 环境变量白名单启动；

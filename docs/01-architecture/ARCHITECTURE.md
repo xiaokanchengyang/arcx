@@ -1,6 +1,6 @@
-# 总体架构（v1.0.4）
+# 总体架构（v1.0.5）
 
-> `0.1 Core Skeleton` 十模块接口、依赖 DAG、线程边界与错误/取消传播详细预设计见 [`CORE_SKELETON_DESIGN.md`](CORE_SKELETON_DESIGN.md)（仅设计未实现，公共 C API 未冻结）。
+> `0.1 Core Skeleton` 十模块接口、依赖 DAG、线程边界与错误/取消传播详细预设计见 [`CORE_SKELETON_DESIGN.md`](CORE_SKELETON_DESIGN.md)，`0.1` 开工任务拆分见 [`PHASE1_IMPLEMENTATION_PLAN.md`](../../PHASE1_IMPLEMENTATION_PLAN.md)（当前均未正式编码，公共 C API 未冻结）。
 
 ## 1. 架构原则（`DECIDED`）
 
@@ -30,7 +30,7 @@ Public C API (libarcx: Opaque Handles + arcx_path_view + Result/Error)
         |
         +-- Backend Manager (四层能力探测 + 可信度 + 静态适配器注册表)
                 |
-                +-- Codec Adapter: libarchive (仅数据流读写/解析, TO_VALIDATE)
+                +-- Codec Adapter: libarchive (仅流编解码/格式解析；0.1 单上下文基线，0.2+ ZIP 并发锁 TO_VALIDATE)
                 +-- Controlled External Process Adapter (DEFERRED, 仅经 platform/)
         |
         +-- Platform Abstraction (POSIX / Windows / macOS: dirfd/Handle, 进程, 原子操作, 并发原语)

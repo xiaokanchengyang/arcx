@@ -1,6 +1,6 @@
-# 公共 C API 设计（v1.0.1）
+# 公共 C API 设计（v1.0.5）
 
-**当前状态：** `TO_VALIDATE`（概念接口与契约基线）。**在 `docs/05-quality/PHASE0_VALIDATION.md` 全部前置门禁通过并完成 `P0-11` 原型前，不得冻结最终公共 C API 或发布 1.0 ABI。**
+**当前状态：** `TO_VALIDATE`（概念接口与契约基线，**未冻结**）。Linux 与 Windows `P0-11` ABI 最小原型已通过（macOS `.dylib` 与 `APFS` `DEFERRED`），`0.1` 阶段仅实现基础骨架与诊断接口草案；在 Phase 0 (`v1.0.5`) 外部复审批准前不开启 `0.1` 编码，在 `1.0` 发布（Phase 6）前**不冻结最终公共 C API / ABI**。
 
 ## 1. 设计目标与边界（`DECIDED`）
 
@@ -87,4 +87,4 @@ ARCX_API void arcx_context_request_cancel(arcx_context *context);
 
 - 同一 `arcx_context` 不可多线程并发使用，**唯一例外**是 `arcx_context_request_cancel(ctx)` 必须支持从另一线程安全地向正在运行的 `ctx` 发出原子取消信号。
 - 取消检查仅在安全检查点与自定义 I/O 回调边界生效，**不保证能抢占阻塞在第三方压缩库内部纯 CPU 运算中的单次调用**（见 [`RESOURCE_AND_CONCURRENCY.md`](../03-security/RESOURCE_AND_CONCURRENCY.md)）。
-- 不同 `arcx_context` 在不同线程并行执行的可行性取决于 `P0-07` 对 `libarchive` 与依赖库线程安全性的实测验证（`TO_VALIDATE`）。
+- **多 Context 并发边界（`v1.0.5` 与 `OPEN-02` 对齐）：** 鉴于 `P0-07` (`PARTIAL`) 实测 `libarchive 3.8.11` ZIP 时间转换在未插桩 `libc` 引发 TSan 竞态告警，**`0.1` 明确不支持多个 `arcx_context` 并发执行 ZIP 头部操作**（且不得以 `tzset()` 预热宣称消除竞态）；`0.2+` 开放并发 ZIP 支持须先经 `Backend Manager` `arcx_zip_tz_mutex` 加锁并在零 suppression 下通过双 TSan `exit=0` 验证（`TO_VALIDATE`，见 [`RESOURCE_AND_CONCURRENCY.md`](../03-security/RESOURCE_AND_CONCURRENCY.md) §3.1）。

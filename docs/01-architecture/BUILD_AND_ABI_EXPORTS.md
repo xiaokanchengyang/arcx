@@ -1,4 +1,4 @@
-# 构建体系与 ABI 导出规范（v1.0.1）
+# 构建体系与 ABI 导出规范（v1.0.5）
 
 本文档补齐 v1.0.0 缺失的 CMake 构建目标命名、符号可见性控制、导出宏、版本脚本与包分发导出细节。
 
@@ -61,4 +61,4 @@
   - `lib/cmake/arcx/arcxConfig.cmake` & `arcxConfigVersion.cmake` & `arcxTargets.cmake`
   - `lib/pkgconfig/arcx.pc`（静态链接时正确声明 `Libs.private` 与 `Requires.private`）
 
-> **前置约束与 Phase 0 原型验证结果（`P0-11 PARTIAL`）：** 本规范的宏定义、`ARCX_PROTO_API`/`ARCX_PROTO_CALL`、`uint32_t struct_size`、不透明句柄、`alloc/free` 边界、`C_VISIBILITY_PRESET hidden` 与 ELF `.map` 版本脚本已通过独立最小原型（[p0_11_abi_prototype](../../tests/phase0/p0_11_abi_prototype)，**非冻结正式 API**）在 Linux GCC/G++ 16.2.1、Clang/Clang++ 23.1.5 及 ASan+UBSan 下验证通过（含 C11 调用 C、C++17 调用 C、C11 调用隐藏 C++17 `extern "C"` 实现，`nm -D`/`readelf` 证实严格仅导出 9 个 `arcx_proto_*@@ARCX_PROTO_0.0` 符号）。Windows DLL/`__declspec` 与 macOS `.dylib` 实编译仍待目标平台验证，正式 `include/arcx/` API 继续保持**未冻结**。
+> **前置约束与 Phase 0 原型验证结果（`P0-11` Linux + Windows `PASS`；macOS `.dylib` `DEFERRED`）：** 本规范的宏定义、`ARCX_PROTO_API`/`ARCX_PROTO_CALL`、`uint32_t struct_size`、不透明句柄、`alloc/free` 边界、`C_VISIBILITY_PRESET hidden` 与 ELF `.map` 版本脚本已通过独立最小原型（[p0_11_abi_prototype](../../tests/phase0/p0_11_abi_prototype)，**非冻结正式 API**）在 Linux（GCC/G++ 16.2.1、Clang/Clang++ 23.1.5 及 ASan+UBSan）与 Windows 11 NTFS（Clang/Clang++ 23.1.4、`arcx_proto.dll`/`arcx_proto_cpp.dll` `COFF-x86-64`、`llvm-readobj --coff-exports` 严格 9 符号）全部验证通过（见 [ABI_PROTOTYPE_REPORT.md](../../tests/phase0/reports/ABI_PROTOTYPE_REPORT.md)）。macOS `.dylib` 验证正式 **`DEFERRED`**；正式 `include/arcx/` API 继续保持**未冻结**。

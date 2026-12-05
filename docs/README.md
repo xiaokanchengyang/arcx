@@ -1,4 +1,4 @@
-# 文档索引与规范（v1.0.4）
+# 文档索引与规范（v1.0.5）
 
 ## 文档状态标签规范（必读）
 
@@ -15,15 +15,15 @@
 ## 推荐阅读顺序
 
 1. `README.md` 与 `AGENTS.md`：项目定位、工程红线与工作约定。
-2. `CHANGELOG.md` 与 `REVIEW_RESOLUTION.md`：v1.0.1 修订内容及架构审查处理结论。
+2. `CHANGELOG.md`、`REVIEW_RESOLUTION.md`、`PHASE0_CLOSURE_V1_0_5.md`（历史快照 `PHASE0_CLOSURE_V1_0_4.md`）、`PHASE0_OPEN_ISSUES.md` 与 `PHASE1_IMPLEMENTATION_PLAN.md`：版本演进、`v1.0.5` 收口状态、Phase 0 未解决事项清单及 `0.1` 开工任务拆分。
 3. `docs/00-overview/`：`PROJECT_BACKGROUND.md`、`PRODUCT_VISION.md`、`REQUIREMENTS.md`、`USE_CASES.md`。
 4. `docs/01-architecture/`：`ARCHITECTURE.md`、`CORE_SKELETON_DESIGN.md`（`0.1` 骨架预设计，未实现）、`DATA_FLOW.md`、`API_DESIGN.md`、`ERROR_MODEL.md`、`ABI_STABILITY.md`、`BUILD_AND_ABI_EXPORTS.md`。
 5. `docs/02-engine/`：`BACKEND_SYSTEM.md`、`CAPABILITY_MODEL.md`、`FORMAT_SUPPORT.md`、`DECISION_ENGINE.md`。
 6. `docs/03-security/`：`THREAT_MODEL.md`、`SECURITY_DESIGN.md`、`STAGING_AND_RECOVERY.md`、`COMPRESSION_SECURITY.md`、`UNICODE_AND_PATHS.md`、`ENCRYPTION_DESIGN.md`、`RESOURCE_AND_CONCURRENCY.md`。
 7. `docs/04-platform/`：`CROSS_PLATFORM.md`、`DEPENDENCY_POLICY.md`、`COMPATIBILITY_MATRIX.md`。
-8. `docs/05-quality/`：`PHASE0_VALIDATION.md`、`TESTING.md`、`BENCHMARK_METHODOLOGY.md`。
+8. `docs/05-quality/`：`PHASE0_VALIDATION.md`、`PHASE0_RESULTS.md`（当前唯一权威状态矩阵）、`TESTING.md`、`BENCHMARK_METHODOLOGY.md`。
 9. `docs/06-interface/`：`CLI_SPEC.md`、`JSON_OUTPUT_SPEC.md`。
-10. `docs/PROJECT_STATUS.md`、`docs/ROADMAP.md` 与 `docs/decisions/ADR-0001`..`ADR-0010`。
+10. `docs/PROJECT_STATUS.md`、`docs/ROADMAP.md` 与 `docs/decisions/ADR-0001`..`ADR-0010`（当前状态一律与 `PHASE0_CLOSURE_V1_0_5.md` / `PHASE0_OPEN_ISSUES.md` 对齐）。
 
 ## 规范用语
 

@@ -37,6 +37,9 @@
 | | [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md) | 修改（`v1.0.5` 状态矩阵与报告/日志链接） |
 | | [`tests/phase0/reports/QUALITY_PIPELINE_REPORT.md`](tests/phase0/reports/QUALITY_PIPELINE_REPORT.md) | 修改（更新实测数据、`selftest` 与 `0/20/1` 语义） |
 | | [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md) | **新增**（本修订总收口报告） |
+| | [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md) | **新增**（Phase 0 未解决事项正式清单 `OPEN-01`–`OPEN-04`） |
+| | [`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md) | **新增**（`0.1 Core Skeleton` 正式任务拆分 `P1-01`–`P1-06`） |
+| | [`docs/README.md`](docs/README.md)、[`API_DESIGN.md`](docs/01-architecture/API_DESIGN.md)、[`ARCHITECTURE.md`](docs/01-architecture/ARCHITECTURE.md)、[`BUILD_AND_ABI_EXPORTS.md`](docs/01-architecture/BUILD_AND_ABI_EXPORTS.md)、[`COMPATIBILITY_MATRIX.md`](docs/04-platform/COMPATIBILITY_MATRIX.md)、[`CROSS_PLATFORM.md`](docs/04-platform/CROSS_PLATFORM.md) | 整改对齐 `v1.0.5` 版本号、并发契约与实测状态 |
 | | [`MANIFEST.md`](MANIFEST.md)、[`SHA256SUMS.txt`](SHA256SUMS.txt) | 重新生成 |
 | **原始测试日志** | `p0_12_{gcc,clang,asan_ubsan,tsan}_ctest.log`、`p0_12_clang_tidy.log`、`p0_12_exit_propagation.log`、`p0_12_pipeline_summary.log` | 刷新重跑输出 |
 | | [`p0_12_selftest.log`](tests/phase0/reports/p0_12_selftest.log)、[`p0_12_base_summary.log`](tests/phase0/reports/p0_12_base_summary.log) | **新增**日志 |

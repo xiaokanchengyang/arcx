@@ -1,9 +1,10 @@
-# 0.1 Core Skeleton Module & Interface Pre-Design (`PLANNED` / `TO_VALIDATE`)
+# 0.1 Core Skeleton Module & Interface Pre-Design (`v1.0.5`, `PLANNED` / `TO_VALIDATE`)
 
 > **STRICT BOUNDARY NOTICE:**
 > - This document is a **pre-implementation architectural & module-interface design** for Milestone `0.1 Core Skeleton`.
 > - **Public C API (`include/arcx/`) IS NOT FROZEN** (`API_DESIGN.md`).
-> - **Zero `0.1` production implementation or functional compression/extraction code is included or authorized** until independent external review of Phase 0 (`v1.0.4`) passes.
+> - **Zero `0.1` production implementation or functional compression/extraction code is included or authorized** until independent external review of Phase 0 (`v1.0.5`) passes and Phase 1 start is approved.
+> - See [`PHASE0_OPEN_ISSUES.md`](../../PHASE0_OPEN_ISSUES.md) for open risk boundaries and [`PHASE1_IMPLEMENTATION_PLAN.md`](../../PHASE1_IMPLEMENTATION_PLAN.md) (`P1-01`..`P1-06`) for the formal `0.1` task breakdown.
 > - All interfaces follow `ADR-0001`..`ADR-0010`, `ARCHITECTURE.md`, `CAPABILITY_MODEL.md`, `DECISION_ENGINE.md`, `ERROR_MODEL.md`, `RESOURCE_AND_CONCURRENCY.md`, `STAGING_AND_RECOVERY.md`, and `UNICODE_AND_PATHS.md`.
 
 ---

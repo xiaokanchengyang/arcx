@@ -19,17 +19,18 @@
 - [x] `P0-11`：独立 C11 / C++17 调用者 ABI 与导出宏最小原型（不冻结正式 API）。（*`PASS`：Linux ELF `.so`/`.a` 与 Windows `arcx_proto.dll`/`arcx_proto_cpp.dll` 全通过，macOS `.dylib` `DEFERRED` — 见 [`ABI_PROTOTYPE_REPORT.md`](../tests/phase0/reports/ABI_PROTOTYPE_REPORT.md)*）
 - [~] `P0-12`：ASan / UBSan / TSan / `clang-tidy` / CTest 统一质量验证流水线。（*`PARTIAL`：`prepare_libarchive.sh` SHA-256 校验、GCC/Clang/ASan+UBSan `16/16`、`clang-tidy` 工具+分类双门禁、7 项故障注入与退出码语义 `selftest` 全过，Windows `.ps1` `12/12` `RC=0`；`./run.sh all` 如实保留 `P0-07` 已知 TSan `libc` 告警并返回 `exit 20` `PARTIAL_KNOWN_TSAN_RISK`，见 [`QUALITY_PIPELINE_REPORT.md`](../tests/phase0/reports/QUALITY_PIPELINE_REPORT.md)*）
 
-**退出条件与当前进展：** Linux + Windows 核心原型、`P0-07` 风险方案与 [`0.1 Core Skeleton` 模块预设计](01-architecture/CORE_SKELETON_DESIGN.md)（`0.1` 不支持多 Context 并发 ZIP 头部操作）均已对齐 v1.0.5，macOS APFS 实卷正式延期（`DEFERRED`），等待外部独立复审确认是否准许进入 Phase 1（`0.1`）。
+**退出条件与当前进展：** Linux + Windows 核心原型、`P0-07` 风险方案与 [`0.1 Core Skeleton` 模块预设计](01-architecture/CORE_SKELETON_DESIGN.md)（`0.1` 不支持多 Context 并发 ZIP 头部操作）均已对齐 v1.0.5，macOS APFS 实卷正式延期（`DEFERRED`）。Phase 0 未解决事项追踪见 [`PHASE0_OPEN_ISSUES.md`](../PHASE0_OPEN_ISSUES.md)（`OPEN-01`–`OPEN-04`），Phase 1 详细任务拆分见 [`PHASE1_IMPLEMENTATION_PLAN.md`](../PHASE1_IMPLEMENTATION_PLAN.md)（`P1-01`–`P1-06`），等待外部独立复审确认是否准许进入 Phase 1（`0.1`）。
 
-## Phase 1 — `0.1` Core Skeleton（`PLANNED`）
+## Phase 1 — `0.1` Core Skeleton（`PLANNED`，详见 [`PHASE1_IMPLEMENTATION_PLAN.md`](../PHASE1_IMPLEMENTATION_PLAN.md)）
 
-- [ ] 构建体系（`CMake + Ninja`、符号导出、静态/动态目标）、版本、日志与错误模型。
-- [ ] `arcx_context` 生命周期、`arcx_path` 基础模型与 C/C++ 示例。
-- [ ] 静态 backend registry 与四层能力探测框架（含可信度与 `UNKNOWN`）。
-- [ ] `doctor`、`backends`、`formats` 初始实现与零依赖流式 JSON writer。
-- [ ] 单元测试、CI 与 ASan/UBSan 流水线。
+- [ ] `P1-01`：`CMake + Ninja` 构建体系、静态/动态库、符号隐藏与版本导出模型。
+- [ ] `P1-02`：`arcx_context` 生命周期（单线程使用，仅 `request_cancel` 跨线程；禁止多 Context 并发 ZIP 头部）、`arcx_path` 基础模型、错误模型与未冻结 C11 公共 API 草案。
+- [ ] `P1-03`：`Backend Manager` 静态注册表与四层能力探测框架（含可信度、`UNKNOWN`/`LIMITED`/`UNSUPPORTED`，禁止 `archive_write_disk`/`format_all`/`*_program`）。
+- [ ] `P1-04`：`doctor`、`backends`、`formats` 基础诊断接口实现。
+- [ ] `P1-05`：零第三方依赖流式严格转义 JSON writer。
+- [ ] `P1-06`：单元测试、C11/C++17 消费者示例、ASan/UBSan 与 CI。
 
-**退出条件：** 能可靠构建、准确报告真实能力、通过 API smoke test。
+**退出条件：** 能可靠构建、准确报告真实能力、通过 API/ABI smoke test，严格未包含正式压缩/解压/写盘业务实现。
 
 ## Phase 2 — `0.2` Read Path & Streaming（`PLANNED`）
 

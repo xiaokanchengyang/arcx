@@ -17,7 +17,7 @@ cd tests/phase0/p0_12_quality_pipeline
 ./run.sh tsan       # 自动校验 SHA-256 编译 libarchive 3.8.11；如实保留 P0-07 ZIP mktime() 对 libc 的 TSan 告警（exit=8）
 ./run.sh all        # 运行全量 6 通道：ALL_GREEN=exit 0 | PARTIAL_KNOWN_TSAN_RISK=exit 20 | FAIL=exit 1
 ```
-完整结果见 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md)、[`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md)（历史快照）、[`PHASE0_WINDOWS_REPORT.md`](PHASE0_WINDOWS_REPORT.md) 与 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md)。
+完整结果见 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md)、[`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)（未解决事项 `OPEN-01`–`OPEN-04`）、[`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md)（`0.1` 开工任务拆分 `P1-01`–`P1-06`）、[`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md)（历史快照）、[`PHASE0_WINDOWS_REPORT.md`](PHASE0_WINDOWS_REPORT.md) 与 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md)。
 
 Windows 端原生复现（需复制到本地 NTFS 短路径如 `C:\ARCX-Windows-Test`，不可在 `\\wsl.localhost\` 下运行）：
 

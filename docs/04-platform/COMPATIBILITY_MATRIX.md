@@ -1,4 +1,4 @@
-# 兼容性矩阵（v1.0.4）
+# 兼容性矩阵（v1.0.5）
 
 ## 1. 矩阵维度（`DECIDED`）
 
@@ -8,7 +8,7 @@
 
 | 组合 | 目标阶段 | 前置验证关联 | 当前状态 |
 |---|---|---|---|
-| Arch Linux x86_64 + GCC/Clang | 开发首发 / Phase 0 | `P0-01`..`P0-08`, `P0-11`, `P0-12` | Phase 0 Linux 验证已完成（见 `PHASE0_RESULTS.md`） |
+| Arch Linux x86_64 + GCC/Clang | 开发首发 / Phase 0 | `P0-01`..`P0-08`, `P0-10`–`P0-12` | Linux 验证闭环已完成：`P0-01`–`P0-06`/`P0-08`/`P0-11` **`PASS`**；`P0-07`/`P0-10`/`P0-12` 诚实标 **`PARTIAL`**（见 `PHASE0_RESULTS.md`） |
 | Ubuntu LTS x86_64 | 首版 CI | `P0-01`..`P0-08` | 待 CI 验证 |
 | Linux ARM64 | 首个稳定版 | `P0-01`..`P0-08` | 待 CI 验证 |
 | Windows 10/11 x64 + MSVC/LLVM | 首个稳定版 | `P0-09`, `P0-11` | `P0-09` & `P0-11` DLL 已在 Win11 NTFS (`clang 23.1.4` + `cl 19.52.37029`) 实测 `PASS`；全量产品 CI Runner 待 `0.1`+ 接入 |

@@ -1,4 +1,4 @@
-# 跨平台设计（v1.0.1）
+# 跨平台设计（v1.0.5）
 
 ## 1. 目标平台矩阵（`PLANNED`）
 
@@ -32,8 +32,9 @@
 - 针对 Windows 无法在普通用户权限下随意创建 symlink 的情况，安全原型测试已实测覆盖无需提权的 **Directory Junction (Reparse Point)** 对抗验证（`P0-09 PASS`：注意 `Low Mandatory Level` `S-1-16-4096` 沙盒被系统 MIC 拒绝 `FSCTL_SET_REPARSE_POINT`，标准 `Medium Mandatory Level` 用户会话无管理员权限即可成功创建并被 `FILE_FLAG_OPEN_REPARSE_POINT` 可靠拦截）。
 - 针对文件被杀毒软件/资源管理器锁住的情形，`P0-09` Windows 11 实测确认：并发写 `CreateFileW` 报 `ERROR_SHARING_VIOLATION (32)`，而 **`MoveFileExW(..., MOVEFILE_REPLACE_EXISTING)` 替换只读打开的目标文件会返回 `ERROR_ACCESS_DENIED (5)`**；两者均必须纳入冲突诊断并映射到 `IO_ERROR`，安全触发 Mode B 停止/上报而不破坏原有文件。
 
-### macOS
+### macOS（`DEFERRED`）
 - APFS 下必须启用 `MACOS_APFS` 碰撞键检测（大小写折叠 + NFC/NFD 规范化键），但写盘依然保留归档内原始合法字节（前提是系统允许）。
+- **当前状态（`v1.0.5`）：** macOS `APFS` 实卷验证与 `.dylib` 验证已正式延期（`DEFERRED`，见 `PHASE0_OPEN_ISSUES.md` `OPEN-03`），当前仅具备 Linux `utf8proc` 规则模拟覆盖，不得冒充真机实测结果。
 
 ## 4. 一致性目标（`DECIDED`）
 
