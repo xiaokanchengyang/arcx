@@ -1,5 +1,7 @@
 # ARCX Phase 0 第一阶段（P0-01 至 P0-04）工作与验证汇总报告
 
+> **[v1.0.4 历史快照说明]** 本文件保留为第一批（Round 1）执行时的原始历史记录快照；截至 **v1.0.4**，全量 `P0-01`～`P0-12` 的唯一权威当前状态请以 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md)、[`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) 与 [`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md) 为准。
+
 > **用途：** 本文件汇总本轮在 ARCX v1.0.1 基线上执行的全部 Phase 0 技术验证原型、命令、编译/测试结果、实测原始数据、暴露的架构问题及文档同步清单，供外部审阅（如 GPT 独立校验）逐项核对。
 
 ---

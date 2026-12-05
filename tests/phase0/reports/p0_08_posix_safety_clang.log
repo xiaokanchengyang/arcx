@@ -1,7 +1,18 @@
 === Building P0-08 (CMake + Ninja + CC=clang + ASAN=OFF) ===
--- Configuring done (0.0s)
+-- The C compiler identification is Clang 23.1.5
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "3.0.11")
+-- Checking for module 'libarchive'
+--   Found libarchive, version 3.8.11
+-- Looking for renameat2
+-- Looking for renameat2 - found
+-- Configuring done (0.5s)
 -- Generating done (0.0s)
--- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_08_posix_safety/build/clang
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.4/arcx-design-pack/tests/phase0/p0_08_posix_safety/build/clang
 [1/2] Building C object CMakeFiles/p0_08_posix_safety.dir/src/main.c.o
 [2/2] Linking C executable p0_08_posix_safety
 
@@ -30,6 +41,6 @@
 
 === 3. Compression-Side Input Safety Tests (Self-Exclusion & Mid-Write Races) ===
   comp_normal_input          | status=ARCX_OK
-  comp_output_self_exclusion | status=ERR_CONFLICT (dev=2096 ino=67332 matched)
+  comp_output_self_exclusion | status=ERR_CONFLICT (dev=2096 ino=75228 matched)
   comp_mid_write_growth      | status=ERR_CONCURRENT_MOD
   comp_mid_write_truncation  | status=ERR_TRUNCATED

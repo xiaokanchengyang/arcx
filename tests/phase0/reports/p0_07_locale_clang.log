@@ -1,7 +1,19 @@
 === Building P0-07 (CMake + Ninja + CC=clang) ===
--- Configuring done (0.0s)
+-- The C compiler identification is Clang 23.1.5
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Found PkgConfig: /usr/bin/pkg-config (found version "3.0.11")
+-- Checking for module 'libarchive'
+--   Found libarchive, version 3.8.11
+-- Configuring done (0.5s)
 -- Generating done (0.0s)
--- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_07_locale/build/clang
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.4/arcx-design-pack/tests/phase0/p0_07_locale/build/clang
 [1/2] Building C object CMakeFiles/p0_07_locale.dir/src/main.c.o
 [2/2] Linking C executable p0_07_locale
 

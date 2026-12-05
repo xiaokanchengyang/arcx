@@ -1,5 +1,7 @@
 # ARCX Phase 0 第三批任务及第二批风险收口工作与验证汇总
 
+> **[v1.0.4 历史快照说明]** 本文件保留为第三批（v1.0.2）执行时的历史记录快照（后续已在 v1.0.3 完成 Windows `P0-09`/`P0-11` 实机验证，并在 v1.0.4 完成 `P0-07`/`P0-10`/`P0-12` 收口与 `0.1` 骨架预设计）；当前全量 `P0-01`～`P0-12` 唯一权威状态请见 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md) 与 [`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md)。
+
 > **用途：** 汇总本轮针对 Phase 0 第二批风险收口（`TASK-01`～`TASK-03`）及第三批（`P0-10`、`P0-11`、`P0-12`）的全部源码、构建与测试脚本、GCC / Clang / ASan+UBSan / TSan / `clang-tidy` / CTest 实测日志、技术报告与设计同步文档，供外部审查者独立检验。
 
 ---

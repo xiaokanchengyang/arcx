@@ -16,7 +16,7 @@ int main(void) {
     arcx_proto_options_t opts;
     if (arcx_proto_options_init(&opts, (uint32_t)sizeof(opts)) != ARCX_PROTO_OK) return 1;
     opts.flags = 0x5Au;
-    opts.max_bytes_budget = 128u * 1024u * 1024u;
+    opts.max_bytes_budget = (uint64_t)128u * 1024u * 1024u;
     opts.requested_threads = 4;
 
     arcx_proto_i32_status_t st = ARCX_PROTO_ERR_INTERNAL;
@@ -29,7 +29,7 @@ int main(void) {
     uint64_t b = 0;
     int32_t t = 0;
     if (arcx_proto_ctx_query_budget(ctx, &b, &t) != ARCX_PROTO_OK ||
-        b != 128u * 1024u * 1024u || t != 4) {
+        b != (uint64_t)128u * 1024u * 1024u || t != 4) {
         fprintf(stderr, "FAIL: query_budget mismatch\n");
         arcx_proto_ctx_destroy(ctx);
         return 1;

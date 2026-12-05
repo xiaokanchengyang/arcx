@@ -13,18 +13,18 @@
 -- Detecting CXX compile features - done
 -- Configuring done (0.7s)
 -- Generating done (0.0s)
--- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_11_abi_prototype/build/asan
-[1/16] Building C object CMakeFiles/consumer_c11_calls_cpp17.dir/tests/consumer_c11.c.o
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.4/arcx-design-pack/tests/phase0/p0_11_abi_prototype/build/asan
+[1/16] Building C object CMakeFiles/consumer_c11_shared.dir/tests/consumer_c11.c.o
 [2/16] Building C object CMakeFiles/consumer_c11_static.dir/tests/consumer_c11.c.o
-[3/16] Building C object CMakeFiles/consumer_c11_shared.dir/tests/consumer_c11.c.o
-[4/16] Building CXX object CMakeFiles/consumer_cpp17_shared.dir/tests/consumer_cpp17.cpp.o
+[3/16] Building CXX object CMakeFiles/consumer_cpp17_shared.dir/tests/consumer_cpp17.cpp.o
+[4/16] Building C object CMakeFiles/consumer_c11_calls_cpp17.dir/tests/consumer_c11.c.o
 [5/16] Building C object CMakeFiles/arcx_proto_shared.dir/src/arcx_proto.c.o
 [6/16] Building C object CMakeFiles/arcx_proto_static.dir/src/arcx_proto.c.o
-[7/16] Linking C static library libarcx_proto_static.a
-[8/16] Linking C shared library libarcx_proto.so.0.0.1
-[9/16] Creating library symlink libarcx_proto.so.0 libarcx_proto.so
-[10/16] Linking C executable consumer_c11_static
-[11/16] Linking C executable consumer_c11_shared
+[7/16] Linking C shared library libarcx_proto.so.0.0.1
+[8/16] Creating library symlink libarcx_proto.so.0 libarcx_proto.so
+[9/16] Linking C static library libarcx_proto_static.a
+[10/16] Linking C executable consumer_c11_shared
+[11/16] Linking C executable consumer_c11_static
 [12/16] Linking CXX executable consumer_cpp17_shared
 [13/16] Building CXX object CMakeFiles/arcx_proto_cpp_shared.dir/src/arcx_proto_cpp_impl.cpp.o
 [14/16] Linking CXX shared library libarcx_proto_cpp.so.0.0.1

@@ -1,5 +1,7 @@
 # ARCX Phase 0 Windows 实机补充验证报告（P0-09 & P0-11 Windows）
 
+> **[v1.0.4 状态对齐说明]** 本报告记录 Windows 11 实机验证（v1.0.3）的原始证据；v1.0.4 在此基础上进一步完善了 `P0-07`、`P0-10`（明确区分真实 FS 与模拟策略，macOS APFS 标记 `DEFERRED`）及 `P0-12` 流水线（详见 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md) 与 [`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md)）。
+
 > **用途：** 记录在真实 Windows 11 NTFS + LLVM 23.1.4 + 原生 MSVC 19.52 环境下完成 `P0-09` 与 `P0-11` Windows DLL 验证的完整实测证据，以及发现的真实 Win32 行为差异与文档回写范围（仍**未冻结正式公共 C API**，**未进入 `0.1` 业务开发**）。
 
 ---

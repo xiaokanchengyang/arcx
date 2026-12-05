@@ -1,8 +1,8 @@
 === P0-12: Failure Exit-Code Propagation Verification ===
-Test project /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_12_quality_pipeline/build/gcc
+Test project /home/sora/agy/ARCX-Design-Documents-v1.0.4/arcx-design-pack/tests/phase0/p0_12_quality_pipeline/build/gcc
 No tests were found!!!
 Errors while running CTest
-Output from these tests are in: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_12_quality_pipeline/build/gcc/Testing/Temporary/LastTest.log
+Output from these tests are in: /home/sora/agy/ARCX-Design-Documents-v1.0.4/arcx-design-pack/tests/phase0/p0_12_quality_pipeline/build/gcc/Testing/Temporary/LastTest.log
 Use "--rerun-failed --output-on-failure" to re-run the failed cases verbosely.
 Non-existent/failing ctest exit code = 8 (expected non-zero)
 EXIT_PROPAGATION: PASS (non-zero rc=8 propagated cleanly)

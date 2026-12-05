@@ -1,6 +1,6 @@
 # ADR-0009：统一路径与 Unicode 碰撞模型
 
-- 状态：Accepted (`DECIDED`；`P0-10`/`P0-07` 与 Windows NTFS 实卷 `P0-09` 已完成验证，macOS APFS 实卷与 `en_US.UTF-8` 待跨平台 CI 补测 `PARTIAL`)
+- 状态：Accepted (`DECIDED`；`P0-10`/`P0-07` 与 Windows NTFS 实卷 `P0-09` 已完成验证，macOS APFS 实卷正式延期 `DEFERRED`，`en_US.UTF-8` 待跨平台 CI 补测，`P0-10` 总体保持 `PARTIAL`)
 - 日期：2026-12-04
 
 ## 背景
@@ -34,4 +34,4 @@ v1.0.0 虽然提及防大小写碰撞、Unicode 规范化与 POSIX 非 UTF-8 文
 - **`utf8proc`（MIT）选型落地（`P0-10`）：** 实测 `utf8proc 2.12.0`（`358 KB`，Unicode `18.0.0`）全面胜任 `POSIX_BYTES`、`NTFS_WIN32`（`utf8proc_tolower` 1:1 映射 + 保留名/尾随点空格校验）、`MACOS_APFS`（`UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD`）与 `CROSS_STRICT`，且保持 `raw_bytes` 100% `INTACT`。
 - **PAX `"C"` locale 防护闭环（`P0-07` + `TASK-02`）：** 确认 `libarchive 3.8.11` `archive_write_set_format_pax.c:338,1172` 在非 UTF-8 locale 调用 `update_pathname_utf8` 会触发 `SIGSEGV`；已验证只读 `nl_langinfo(CODESET)` + 显式 `REQUIRE_UTF8`/`ALLOW_RAW` 分层策略可实现 0 崩溃、0 `setlocale()`。
 - **Windows NTFS 实卷验证已补齐（`P0-09` 第 6 节）：** Windows 11 NTFS 实测 `Readme.md` vs `README.MD` 碰撞（`win_err=80`），而 `café` NFC 与 NFD 可并存（`DISTINCT`, `win_err=0`），与上述 `NTFS_WIN32` 模型完全吻合。
-- **待后续阶段完成：** macOS APFS 真实卷验证，以及 `en_US.UTF-8` locale 对比（当前 Arch 容器仅生成 `C`/`C.utf8`/`POSIX`）。
+- **延期项（`DEFERRED`）与待后续阶段完成：** macOS APFS 真实卷验证正式延期至后续独立 macOS 阶段（未在本轮实施）；`en_US.UTF-8` locale 对比待带对应 locale 的容器/CI 环境验证。

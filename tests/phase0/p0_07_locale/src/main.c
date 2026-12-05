@@ -140,19 +140,29 @@ static void run_locale_matrix_in_child(const char *locale_req) {
     if (pid < 0) return;
     if (pid == 0) {
         setvbuf(stdout, NULL, _IONBF, 0);
-        const char *applied = "SKIPPED(initial-C)";
+        char applied_buf[128];
+        snprintf(applied_buf, sizeof(applied_buf), "%s", "SKIPPED(initial-C)");
+        int set_failed = 0;
         if (locale_req != NULL) {
-            applied = setlocale(LC_ALL, locale_req);
+            const char *res = setlocale(LC_ALL, locale_req);
+            if (res == NULL) {
+                set_failed = 1;
+                snprintf(applied_buf, sizeof(applied_buf), "%s", "NULL");
+            } else {
+                snprintf(applied_buf, sizeof(applied_buf), "%s", res);
+            }
         }
+        char cur_buf[128];
         const char *cur = setlocale(LC_CTYPE, NULL);
+        snprintf(cur_buf, sizeof(cur_buf), "%s", cur ? cur : "NULL");
         const char *codeset = nl_langinfo(CODESET);
         printf("--- Locale req=%s -> setlocale=%s | active LC_CTYPE=%s CODESET=%s ---\n",
                locale_req ? locale_req : "(none)",
-               applied ? applied : "NULL",
-               cur ? cur : "NULL",
+               applied_buf,
+               cur_buf,
                codeset ? codeset : "NULL");
 
-        if (locale_req != NULL && applied == NULL) {
+        if (locale_req != NULL && set_failed) {
             printf("  SKIPPED locale tests because setlocale(LC_ALL, \"%s\") returned NULL on host.\n",
                    locale_req);
             _exit(0);

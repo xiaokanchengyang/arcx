@@ -1,4 +1,4 @@
-# 兼容性矩阵（v1.0.1）
+# 兼容性矩阵（v1.0.4）
 
 ## 1. 矩阵维度（`DECIDED`）
 
@@ -12,8 +12,8 @@
 | Ubuntu LTS x86_64 | 首版 CI | `P0-01`..`P0-08` | 待 CI 验证 |
 | Linux ARM64 | 首个稳定版 | `P0-01`..`P0-08` | 待 CI 验证 |
 | Windows 10/11 x64 + MSVC/LLVM | 首个稳定版 | `P0-09`, `P0-11` | `P0-09` & `P0-11` DLL 已在 Win11 NTFS (`clang 23.1.4` + `cl 19.52.37029`) 实测 `PASS`；全量产品 CI Runner 待 `0.1`+ 接入 |
-| macOS ARM64 + Apple Clang | 首个稳定版 | `P0-10`, `P0-11` | 待 APFS 与 CI Runner 验证 |
-| macOS x86_64 | 尽力支持 | `P0-10`, `P0-11` | 待评估 |
+| macOS ARM64 + Apple Clang | 首个稳定版 | `P0-10`, `P0-11` | `DEFERRED`（APFS 实卷与 dylib 验证正式延期至后续独立 macOS 阶段） |
+| macOS x86_64 | 尽力支持 | `P0-10`, `P0-11` | `DEFERRED`（按后续独立 macOS 阶段与 CI 配额推进） |
 
 ## 3. 每个构建发布生成物（`PLANNED`）
 

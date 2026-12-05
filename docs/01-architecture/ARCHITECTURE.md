@@ -1,4 +1,6 @@
-# 总体架构（v1.0.1）
+# 总体架构（v1.0.4）
+
+> `0.1 Core Skeleton` 十模块接口、依赖 DAG、线程边界与错误/取消传播详细预设计见 [`CORE_SKELETON_DESIGN.md`](CORE_SKELETON_DESIGN.md)（仅设计未实现，公共 C API 未冻结）。
 
 ## 1. 架构原则（`DECIDED`）
 

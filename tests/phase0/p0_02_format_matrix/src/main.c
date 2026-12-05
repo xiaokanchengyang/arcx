@@ -219,13 +219,13 @@ static int verify_read_buffer(const fmt_spec_t *spec, const mem_buf_t *src, bool
         int dr;
         while ((dr = archive_read_data_block(a, &blk, &blk_sz, &offset)) == ARCHIVE_OK) {
             if (blk_sz > 0) {
-                if ((size_t)offset + blk_sz > items[idx].size) {
+                if (!buf || (size_t)offset + blk_sz > items[idx].size) {
                     snprintf(err_buf, err_cap, "overflow on '%s'", pathname);
                     free(buf);
                     archive_read_free(a);
                     return -1;
                 }
-                memcpy(buf + offset, blk, blk_sz);
+                memcpy(buf + (size_t)offset, blk, blk_sz);
                 total += blk_sz;
             }
         }
@@ -302,7 +302,7 @@ static int run_write_test(const fmt_spec_t *spec, bool use_seekable_mem,
     } else if (use_seekable_mem) {
         /* Use callback with open/write/close (libarchive memory writer or custom) */
         /* Note: open_memory uses fixed buffer; open2 without seek simulates stream */
-        out_mb->cap = 1024 * 1024;
+        out_mb->cap = (size_t)1024u * 1024u;
         out_mb->data = malloc(out_mb->cap);
         r = archive_write_open_memory(a, out_mb->data, out_mb->cap, &out_mb->size);
     } else {
@@ -452,7 +452,7 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sizeof(text_a); i++) text_a[i] = (uint8_t)('A' + (i % 26));
 
     uint8_t bin_b[1024];
-    for (size_t i = 0; i < sizeof(bin_b); i++) bin_b[i] = (uint8_t)(i & 0xFF);
+    for (size_t i = 0; i < sizeof(bin_b); i++) bin_b[i] = (uint8_t)(i & 0xFFu);
 
     char long_path[340];
     snprintf(long_path, sizeof(long_path),

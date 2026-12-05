@@ -303,6 +303,7 @@ typedef struct posix_safe_entry_spec {
 static arcx_status_t arcx_posix_safe_extract_entry(int root_dirfd,
                                                    const posix_safe_entry_spec_t *spec,
                                                    mode_t *out_applied_mode) {
+    if (root_dirfd < 0 || !spec) return ARCX_ERR_INVALID_PATH;
     arcx_status_t rc = ARCX_OK;
     path_comp_vec_t comps = {0};
     int cur_fd = -1;
@@ -311,7 +312,6 @@ static arcx_status_t arcx_posix_safe_extract_entry(int root_dirfd,
 
     /* Validate allowed file types */
     if (spec->is_hardlink) {
-        rc = ARCX_ERR_UNSAFE_FILETYPE;
         /* Hardlinks outside destination or to arbitrary paths forbidden unless relative inside root */
         if (spec->link_target) {
             path_comp_vec_t lcomps = {0};
@@ -469,6 +469,7 @@ static void run_attack_tests(int sandbox_fd) {
     char stage_name[] = "atk_stage";
     mkdirat(sandbox_fd, stage_name, 0700);
     int stage_fd = openat(sandbox_fd, stage_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (stage_fd < 0) return;
 
     /* Pre-plant a symlink inside stage pointing outside sandbox to simulate symlink attack (#4) */
     symlinkat("/tmp/arcx_p0_08_outside_target", stage_fd, "planted_sym");
@@ -580,12 +581,14 @@ static void run_staging_commit_tests(int sandbox_fd) {
     /* Mode B: dest_b already exists with "keep.txt" and symlink "sym_target" -> RENAME_NOREPLACE check */
     mkdirat(sandbox_fd, "dest_b", 0755);
     int dfd_b = openat(sandbox_fd, "dest_b", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dfd_b < 0) return;
     int kf = openat(dfd_b, "keep.txt", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
     if (kf >= 0) { write(kf, "orig", 4); close(kf); }
     symlinkat("/tmp/outside", dfd_b, "sym_target");
 
     mkdirat(sandbox_fd, ".stage_b", 0700);
     int sfd_b = openat(sandbox_fd, ".stage_b", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (sfd_b < 0) { close(dfd_b); return; }
     int sf1 = openat(sfd_b, "new_file.txt", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
     if (sf1 >= 0) { write(sf1, "new!", 4); close(sf1); }
     int sf2 = openat(sfd_b, "keep.txt", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
@@ -691,6 +694,7 @@ static void run_compression_input_safety_tests(int sandbox_fd) {
     printf("\n=== 3. Compression-Side Input Safety Tests (Self-Exclusion & Mid-Write Races) ===\n");
     /* Create output archive file + target source files */
     int out_fd = openat(sandbox_fd, "output.tar", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    if (out_fd < 0) return;
     write(out_fd, "hdr", 3);
     struct stat out_st;
     fstat(out_fd, &out_st);

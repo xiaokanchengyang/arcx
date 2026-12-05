@@ -1,4 +1,4 @@
-# 文档索引与规范（v1.0.1）
+# 文档索引与规范（v1.0.4）
 
 ## 文档状态标签规范（必读）
 
@@ -17,7 +17,7 @@
 1. `README.md` 与 `AGENTS.md`：项目定位、工程红线与工作约定。
 2. `CHANGELOG.md` 与 `REVIEW_RESOLUTION.md`：v1.0.1 修订内容及架构审查处理结论。
 3. `docs/00-overview/`：`PROJECT_BACKGROUND.md`、`PRODUCT_VISION.md`、`REQUIREMENTS.md`、`USE_CASES.md`。
-4. `docs/01-architecture/`：`ARCHITECTURE.md`、`DATA_FLOW.md`、`API_DESIGN.md`、`ERROR_MODEL.md`、`ABI_STABILITY.md`、`BUILD_AND_ABI_EXPORTS.md`。
+4. `docs/01-architecture/`：`ARCHITECTURE.md`、`CORE_SKELETON_DESIGN.md`（`0.1` 骨架预设计，未实现）、`DATA_FLOW.md`、`API_DESIGN.md`、`ERROR_MODEL.md`、`ABI_STABILITY.md`、`BUILD_AND_ABI_EXPORTS.md`。
 5. `docs/02-engine/`：`BACKEND_SYSTEM.md`、`CAPABILITY_MODEL.md`、`FORMAT_SUPPORT.md`、`DECISION_ENGINE.md`。
 6. `docs/03-security/`：`THREAT_MODEL.md`、`SECURITY_DESIGN.md`、`STAGING_AND_RECOVERY.md`、`COMPRESSION_SECURITY.md`、`UNICODE_AND_PATHS.md`、`ENCRYPTION_DESIGN.md`、`RESOURCE_AND_CONCURRENCY.md`。
 7. `docs/04-platform/`：`CROSS_PLATFORM.md`、`DEPENDENCY_POLICY.md`、`COMPATIBILITY_MATRIX.md`。

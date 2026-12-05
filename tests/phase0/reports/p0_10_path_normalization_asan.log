@@ -1,20 +1,11 @@
 === Building P0-10 (CMake + Ninja + CC=clang + ASAN=ON) ===
--- The C compiler identification is Clang 23.1.5
--- Detecting C compiler ABI info
--- Detecting C compiler ABI info - done
--- Check for working C compiler: /usr/bin/clang - skipped
--- Detecting C compile features
--- Detecting C compile features - done
--- Found PkgConfig: /usr/bin/pkg-config (found version "3.0.11")
--- Checking for module 'libutf8proc'
---   Found libutf8proc, version 2.12.0
--- Configuring done (0.3s)
+-- Configuring done (0.0s)
 -- Generating done (0.0s)
--- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.1/arcx-design-pack/tests/phase0/p0_10_path_normalization/build/asan
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.4/arcx-design-pack/tests/phase0/p0_10_path_normalization/build/asan
 [1/2] Building C object CMakeFiles/p0_10_path_normalization.dir/src/main.c.o
 [2/2] Linking C executable p0_10_path_normalization
 
-=== P0-10: Cross-Platform Path Normalization & Collision Matrix ===
+=== P0-10: Cross-Platform Path Normalization & Collision Matrix (Simulated Policies) ===
 Unicode library: utf8proc version=2.12.0 (Unicode 18.0.0)
 
 [01_nfc_vs_nfd_cafe]
@@ -102,3 +93,18 @@ Unicode library: utf8proc version=2.12.0 (Unicode 18.0.0)
   NTFS_WIN32    | e1=OK                      (raw=INTACT  ) | e2=N/A
   MACOS_APFS    | e1=OK                      (raw=INTACT  ) | e2=N/A
   CROSS_STRICT  | e1=OK                      (raw=INTACT  ) | e2=N/A
+[18_dup_slash_collapse]
+  POSIX_BYTES   | e1=OK                      (raw=INTACT  ) | e2=ERR_COLLISION_EXACT
+  NTFS_WIN32    | e1=OK                      (raw=INTACT  ) | e2=ERR_COLLISION_EXACT
+  MACOS_APFS    | e1=OK                      (raw=INTACT  ) | e2=ERR_COLLISION_EXACT
+  CROSS_STRICT  | e1=OK                      (raw=INTACT  ) | e2=ERR_COLLISION_EXACT
+[19_trailing_space_dot_mix]
+  POSIX_BYTES   | e1=OK                      (raw=INTACT  ) | e2=N/A
+  NTFS_WIN32    | e1=ERR_TRAILING_SPACE_DOT  (raw=rejected) | e2=N/A
+  MACOS_APFS    | e1=OK                      (raw=INTACT  ) | e2=N/A
+  CROSS_STRICT  | e1=ERR_TRAILING_SPACE_DOT  (raw=rejected) | e2=N/A
+[20_case_file_vs_subdir]
+  POSIX_BYTES   | e1=OK                      (raw=INTACT  ) | e2=OK
+  NTFS_WIN32    | e1=OK                      (raw=INTACT  ) | e2=ERR_COLLISION_FILE_DIR
+  MACOS_APFS    | e1=OK                      (raw=INTACT  ) | e2=ERR_COLLISION_FILE_DIR
+  CROSS_STRICT  | e1=OK                      (raw=INTACT  ) | e2=ERR_COLLISION_FILE_DIR

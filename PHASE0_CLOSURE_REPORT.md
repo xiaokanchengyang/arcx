@@ -1,5 +1,7 @@
 # ARCX Phase 0 第一批收口任务（P0-01～P0-04）工作与验证汇总
 
+> **[v1.0.4 历史快照说明]** 本文件保留为第一批收口完成时的历史记录快照（后续已完成第二批、第三批、Windows 实机及 v1.0.4 全量收口）；当前全量 `P0-01`～`P0-12` 唯一权威状态请见 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md) 与 [`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md)。
+
 > **用途：** 汇总本轮针对 Phase 0 第一批收口（`TASK-01`～`TASK-04`）所做的全部工作、命令、源码定位、实测结果、文档同步及待确认架构决策，供人工及外部模型（GPT）独立校验。
 
 ---

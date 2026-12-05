@@ -1,5 +1,7 @@
 # ARCX Phase 0 第二批任务（P0-05～P0-08）工作与验证汇总
 
+> **[v1.0.4 历史快照说明]** 本文件保留为第二批执行时的历史记录快照。注意：**本报告第 3.3 节当时初标 `P0-07` 为 `PASS`，后续在第三批与 v1.0.4 审查收口中，因宿主缺少 `en_US.UTF-8` 且插桩 TSan 保留 ZIP `mktime()` `libc` 时区缓存告警，已统一修订为 `PARTIAL`（见 [`P0_07_RISK_CLOSURE_REPORT.md`](tests/phase0/reports/P0_07_RISK_CLOSURE_REPORT.md)）**；另第 5 节的 `NOT_TESTED` 已由后续批次推进完成。当前权威状态以 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md) 为准。
+
 > **用途：** 汇总本轮针对 ARCX Phase 0 第二批（`P0-05`～`P0-08`）所做的全部代码实现、实验设计、双编译器与 Sanitizer 实测数据、关键技术风险发现、文档回写与未完成边界，供人工及外部模型（GPT）严格独立审查。
 
 ---

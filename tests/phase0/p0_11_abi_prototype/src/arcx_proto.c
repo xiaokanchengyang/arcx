@@ -18,7 +18,9 @@ int arcx_internal_unexported_helper(int x) {
 }
 
 uint32_t ARCX_PROTO_CALL arcx_proto_abi_version(void) {
-    return (ARCX_PROTO_ABI_MAJOR << 16) | (ARCX_PROTO_ABI_MINOR << 8) | ARCX_PROTO_ABI_PATCH;
+    return ((uint32_t)ARCX_PROTO_ABI_MAJOR << 16u) |
+           ((uint32_t)ARCX_PROTO_ABI_MINOR << 8u) |
+           (uint32_t)ARCX_PROTO_ABI_PATCH;
 }
 
 const char * ARCX_PROTO_CALL arcx_proto_version_string(void) {
@@ -34,7 +36,7 @@ arcx_proto_status_t ARCX_PROTO_CALL arcx_proto_options_init(
     }
     memset(opts, 0, sizeof(*opts));
     opts->struct_size = struct_size;
-    opts->max_bytes_budget = 64u * 1024u * 1024u;
+    opts->max_bytes_budget = (uint64_t)64u * 1024u * 1024u;
     opts->requested_threads = 1;
     return ARCX_PROTO_OK;
 }

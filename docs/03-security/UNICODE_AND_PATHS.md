@@ -79,8 +79,8 @@ typedef struct arcx_path_view {
 | `MACOS_APFS` | Unicode 大小写折叠 + NFD/NFC 规范化等价折叠 | 同时检测大小写碰撞与 NFC/NFD 碰撞 |
 | `CROSS_PLATFORM_STRICT`（默认安全基线或可选严格策略） | 全开启：大小写折叠 + NFC/NFD 折叠 + Windows 保留名/非法字符检查 | 保证任何平台上都不发生跨条目覆盖 |
 
-**选型验证结论（`P0-10 PARTIAL` —— 逻辑矩阵 `utf8proc 2.12.0` 已验证，待 Windows NTFS / macOS APFS 实卷复测）：**  
-1. 已在 Linux GCC / Clang / ASan+UBSan 下基于 `utf8proc 2.12.0`（MIT，`358 KB` 动态库，支持 Unicode `18.0.0`，无 C++ 运行时依赖）验证 17 组路径规则 × 4 种文件系统策略：
+**选型与分层验证结论（`P0-10 PARTIAL` —— Linux 20×4 模拟 + Windows 11 NTFS 实卷已 `PASS`，macOS APFS 实卷 `DEFERRED`）：**  
+1. 已在 Linux GCC / Clang / ASan+UBSan 下基于 `utf8proc 2.12.0`（MIT，`358 KB` 动态库，支持 Unicode `18.0.0`，无 C++ 运行时依赖）验证 **20 组路径规则 × 4 种文件系统策略**（含斜杠折叠重复目标、混合尾空格点、大小写折叠目录/文件冲突）：
    - 严格隔离 `raw_bytes`（实测 Accepted 条目 `raw=INTACT`）、`display_utf8` 与 `collision_key`；
    - `NTFS_WIN32` 采用 `utf8proc_tolower()` 1:1 映射（精确对齐 NTFS 不合并 NFC/NFD 且保留 `straße` vs `STRASSE` 差异的特性）并拦截保留名/非法字符/尾随空格点；
    - `MACOS_APFS` 与 `CROSS_PLATFORM_STRICT` 采用 `UTF8PROC_STABLE | UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD` 同时检出 NFC/NFD 碰撞与 Unicode 大小写折叠碰撞及文件/目录前缀碰撞；

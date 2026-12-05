@@ -1,7 +1,7 @@
-# 文件清单（v1.0.3）
+# 文件清单（v1.0.4）
 
-本交付包为 **ARCX Design Pack v1.0.3**（含 v1.0.2 基线、Phase 0 Linux 第一至三批验证与真实 Windows 11 NTFS `P0-09`/`P0-11` DLL 实测原型与原始日志，不含构建缓存与正式 0.1 业务代码）。
-除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），交付包共包含以下 **330 个**受控文件：
+本交付包为 **ARCX Design Pack v1.0.4**（含 Phase 0 Linux + Windows 全量验证、风险收口、可复现质量流水线与 `0.1 Core Skeleton` 模块预设计，macOS APFS 实卷 `DEFERRED`；不含构建缓存与正式 0.1 业务代码）。
+除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），交付包共包含以下 **335 个**受控文件：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.gitignore`
@@ -11,6 +11,7 @@
 - `PHASE0_BATCH2_REPORT.md`
 - `PHASE0_BATCH3_REPORT.md`
 - `PHASE0_CLOSURE_REPORT.md`
+- `PHASE0_CLOSURE_V1_0_4.md`
 - `PHASE0_ROUND1_REPORT.md`
 - `PHASE0_WINDOWS_REPORT.md`
 - `README.md`
@@ -25,6 +26,7 @@
 - `docs/01-architecture/API_DESIGN.md`
 - `docs/01-architecture/ARCHITECTURE.md`
 - `docs/01-architecture/BUILD_AND_ABI_EXPORTS.md`
+- `docs/01-architecture/CORE_SKELETON_DESIGN.md`
 - `docs/01-architecture/DATA_FLOW.md`
 - `docs/01-architecture/ERROR_MODEL.md`
 - `docs/02-engine/BACKEND_SYSTEM.md`
@@ -278,10 +280,12 @@
 - `tests/phase0/p0_12_quality_pipeline/.clang-tidy`
 - `tests/phase0/p0_12_quality_pipeline/CMakeLists.txt`
 - `tests/phase0/p0_12_quality_pipeline/README.md`
+- `tests/phase0/p0_12_quality_pipeline/prepare_libarchive.sh`
 - `tests/phase0/p0_12_quality_pipeline/run.sh`
 - `tests/phase0/reports/ABI_PROTOTYPE_REPORT.md`
 - `tests/phase0/reports/CANCELLATION_AND_ERROR_VALIDATION.md`
 - `tests/phase0/reports/LOCALE_AND_PATH_ENCODING.md`
+- `tests/phase0/reports/P0_07_RISK_CLOSURE_REPORT.md`
 - `tests/phase0/reports/PATH_NORMALIZATION_REPORT.md`
 - `tests/phase0/reports/POSIX_SAFE_EXTRACTION_VALIDATION.md`
 - `tests/phase0/reports/QUALITY_PIPELINE_REPORT.md`
@@ -327,6 +331,7 @@
 - `tests/phase0/reports/p0_12_clang_tidy.log`
 - `tests/phase0/reports/p0_12_exit_propagation.log`
 - `tests/phase0/reports/p0_12_gcc_ctest.log`
+- `tests/phase0/reports/p0_12_pipeline_summary.log`
 - `tests/phase0/reports/p0_12_tsan_ctest.log`
 - `tests/phase0/reports/p0_clang_validation.md`
 - `tests/phase0/reports/p0_codec_memory_analysis.md`
@@ -334,4 +339,4 @@
 - `tests/phase0/reports/p0_first_batch_review.md`
 - `tests/phase0/run_windows_checks.ps1`
 
-*(加上 `MANIFEST.md` 与 `SHA256SUMS.txt` 本身，整个交付包目录共 332 个文件。)*
+*(加上 `MANIFEST.md` 与 `SHA256SUMS.txt` 本身，整个交付包目录共 337 个文件。)*

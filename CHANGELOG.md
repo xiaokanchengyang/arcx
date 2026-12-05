@@ -1,5 +1,16 @@
 # Changelog — ARCX Design Pack
 
+## [1.0.4] - 2026-12-05
+
+基于 v1.0.3（GitHub `main`）执行 Phase 0 收口与 `0.1 Core Skeleton` 前置准备，等待外部独立审查；macOS APFS 实机验证正式延期（`DEFERRED`），**仍未冻结正式公共 C API，未进入 `0.1` 正式实现**。
+
+### 核心收口任务（`TASK-01`～`TASK-05`）
+- **`TASK-01`（文档状态统一）：** 统一 `README.md`、`docs/PROJECT_STATUS.md`、`docs/ROADMAP.md` 与 `docs/05-quality/PHASE0_RESULTS.md` 间的 `P0-01`～`P0-12` 状态及五态枚举（`PASS`/`PARTIAL`/`FAIL`/`NOT_TESTED`/`DEFERRED`），并为全部历史批次报告补充阶段快照头注（保留原始实验历史，不删除记录）；新增总收口报告 [`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md)。
+- **`TASK-02`（`P0-07` 风险收口）：** 新增 [`tests/phase0/reports/P0_07_RISK_CLOSURE_REPORT.md`](tests/phase0/reports/P0_07_RISK_CLOSURE_REPORT.md)，完成 `libarchive 3.8.11` ZIP `mktime`/`localtime_r`（`archive_time.c:80,102`）引发 `libc.so.6` `__tzstring` 竞争的根因分析与三方案对比，明确推荐策略（不可变 `LC_CTYPE`/`TZ` + `tzset()` 预热 + `0.2+` ZIP 头部 `tz_mutex` 隔离）及验证计划，不擅改 `libarchive` 且完整保留原始 `p0_07_locale_tsan.log`。
+- **`TASK-03`（`P0-10` Linux+Windows 收口）：** 扩展 `p0_10_path_normalization` 至 `20` 组用例 × `4` FS 策略（新增 `/` 折叠重复目标、混合尾空格点、大小写折叠目录/文件碰撞），在 [`PATH_NORMALIZATION_REPORT.md`](tests/phase0/reports/PATH_NORMALIZATION_REPORT.md) 中严格拆分“模拟策略（Linux `utf8proc`）”与“真实 OS 文件系统（Linux `ext4` + Windows 11 `NTFS`）”，macOS APFS 实卷明确标 **`DEFERRED`**，`P0-10` 总体诚实维持 **`PARTIAL`**。
+- **`TASK-04`（`P0-12` 可复现流水线加固）：** 新增 [`tests/phase0/p0_12_quality_pipeline/prepare_libarchive.sh`](tests/phase0/p0_12_quality_pipeline/prepare_libarchive.sh)（强制 `3.8.11` 版本与 SHA-256 校验，消除 `/tmp/libarchive-3.8.11` 隐式依赖）；修复原有 Phase 0 测试源码中 `clang-tidy` 检出的非 Annex-K 真实隐患，新增不隐藏 Annex-K 诊断的规则分类统计门禁与全通道退出码汇总 `p0_12_pipeline_summary.log`。
+- **`TASK-05`（`0.1 Core Skeleton` 模块预设计）：** 新增 [`docs/01-architecture/CORE_SKELETON_DESIGN.md`](docs/01-architecture/CORE_SKELETON_DESIGN.md)（仅设计未实现），完整定义 10 个核心模块的职责、无环依赖 DAG、线程安全边界、资源所有权、错误/取消/超时传播与声明能力 vs 运行时非降级执行契约。
+
 ## [1.0.3] - 2026-12-05
 
 在 v1.0.2 基础上，于真实 Windows 11 NTFS（`Microsoft Windows NT 10.0.26300.0`）完成 `P0-09`（Windows 文件安全、长路径、Junction、文件锁与真实 NTFS 卷语义）及 `P0-11` Windows DLL 导出验证（LLVM `clang 23.1.4` + 原生 MSVC `cl 19.52.37029` 全数 `RC=0`），仍**未冻结正式公共 C API**，未进入 `0.1` 业务开发。

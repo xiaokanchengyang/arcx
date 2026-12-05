@@ -100,7 +100,7 @@ typedef struct sample_blob {
 /* Helper to build in-memory archive (semi-compressible or all-zero high-ratio bomb) */
 static int build_sample(const char *kind, size_t payload_sz, int all_zero,
                         const char *xz_opts, sample_blob_t *out) {
-    size_t cap = payload_sz + 2u * 1024u * 1024u;
+    size_t cap = payload_sz + (size_t)2u * 1024u * 1024u;
     uint8_t *arch = malloc(cap);
     uint8_t *payload = malloc(payload_sz);
     if (!arch || !payload) {
@@ -113,11 +113,11 @@ static int build_sample(const char *kind, size_t payload_sz, int all_zero,
     } else {
         uint32_t x = 0xCAFEBABEu;
         for (size_t i = 0; i < payload_sz; i++) {
-            if ((i & 31u) < 16u) payload[i] = (uint8_t)('A' + (i % 26));
+            if ((i & 31u) < 16u) payload[i] = (uint8_t)('A' + (i % 26u));
             else {
-                x ^= x << 13;
-                x ^= x >> 17;
-                x ^= x << 5;
+                x ^= x << 13u;
+                x ^= x >> 17u;
+                x ^= x << 5u;
                 payload[i] = (uint8_t)(x & 0xFFu);
             }
         }
@@ -714,12 +714,12 @@ int main(void) {
 
     double tb0 = mono_ms();
     suite_samples_t s = {0};
-    if (build_sample("zip",     32u * 1024u * 1024u, 0, NULL, &s.large_zip) != 0 ||
-        build_sample("tar_zst", 32u * 1024u * 1024u, 0, NULL, &s.large_zst) != 0 ||
-        build_sample("tar_xz",  16u * 1024u * 1024u, 0, "compression-level=1", &s.large_xz) != 0 ||
-        build_sample("zip",     128u * 1024u * 1024u, 1, NULL, &s.bomb_zip) != 0 ||
-        build_sample("tar_zst", 128u * 1024u * 1024u, 1, NULL, &s.bomb_zst) != 0 ||
-        build_sample("tar_xz",  128u * 1024u * 1024u, 1, NULL, &s.bomb_xz) != 0 ||
+    if (build_sample("zip",     (size_t)32u * 1024u * 1024u, 0, NULL, &s.large_zip) != 0 ||
+        build_sample("tar_zst", (size_t)32u * 1024u * 1024u, 0, NULL, &s.large_zst) != 0 ||
+        build_sample("tar_xz",  (size_t)16u * 1024u * 1024u, 0, "compression-level=1", &s.large_xz) != 0 ||
+        build_sample("zip",     (size_t)128u * 1024u * 1024u, 1, NULL, &s.bomb_zip) != 0 ||
+        build_sample("tar_zst", (size_t)128u * 1024u * 1024u, 1, NULL, &s.bomb_zst) != 0 ||
+        build_sample("tar_xz",  (size_t)128u * 1024u * 1024u, 1, NULL, &s.bomb_xz) != 0 ||
         build_sample("zip",     131072, 0, NULL, &s.err_samples[0]) != 0 ||
         build_sample("tar_gz",  131072, 0, NULL, &s.err_samples[1]) != 0 ||
         build_sample("tar_zst", 131072, 0, NULL, &s.err_samples[2]) != 0 ||

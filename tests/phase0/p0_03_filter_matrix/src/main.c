@@ -87,11 +87,11 @@ static uint8_t *make_test_payload(size_t sz) {
     uint32_t x = 0x12345678u;
     for (size_t i = 0; i < sz; i++) {
         if ((i & 63u) < 40u) {
-            buf[i] = (uint8_t)('A' + ((i >> 6) % 26));
+            buf[i] = (uint8_t)('A' + ((i >> 6u) % 26u));
         } else {
-            x ^= x << 13;
-            x ^= x >> 17;
-            x ^= x << 5;
+            x ^= x << 13u;
+            x ^= x >> 17u;
+            x ^= x << 5u;
             buf[i] = (uint8_t)(x & 0x7Fu);
         }
     }
@@ -176,7 +176,7 @@ static int compress_buf(const filter_def_t *f, const char *level, const char *th
 
 static void test_xz_read_memlimit(void) {
     printf("=== Decompression Memory Limit Enforcement Test (XZ level=9 -> 64 MiB dict) ===\n");
-    const size_t sz = 4 * 1024 * 1024; /* 4 MiB payload with level=9 (liblzma uses 64MiB dict for level 9) */
+    const size_t sz = (size_t)4u * 1024u * 1024u; /* 4 MiB payload with level=9 (liblzma uses 64MiB dict for level 9) */
     uint8_t *payload = make_test_payload(sz);
     uint8_t *arch = malloc(sz + 65536);
     size_t arch_sz = 0;
@@ -265,9 +265,9 @@ static int run_bench(const char *fname, const char *threads, const char *level) 
         fprintf(stderr, "Unknown filter: %s\n", fname);
         return 2;
     }
-    const size_t payload_sz = 32u * 1024u * 1024u; /* 32 MiB */
+    const size_t payload_sz = (size_t)32u * 1024u * 1024u; /* 32 MiB */
     uint8_t *payload = make_test_payload(payload_sz);
-    size_t out_cap = payload_sz + (4u * 1024u * 1024u);
+    size_t out_cap = payload_sz + ((size_t)4u * 1024u * 1024u);
     uint8_t *out = malloc(out_cap);
     size_t out_used = 0;
     char msg[256];

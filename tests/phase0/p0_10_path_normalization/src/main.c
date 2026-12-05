@@ -221,11 +221,16 @@ static arcx_path_err_t compute_comp_key(const char *comp, size_t len,
     /* ARCX_FS_MACOS_APFS and ARCX_FS_CROSS_PLATFORM_STRICT:
      * Unicode Case Folding + NFD Canonical Decomposition (catches NFC vs NFD and case) */
     utf8proc_uint8_t *mapped = NULL;
+    const unsigned int fold_opts = (
+        (unsigned int)UTF8PROC_STABLE |
+        (unsigned int)UTF8PROC_DECOMPOSE |
+        (unsigned int)UTF8PROC_CASEFOLD
+    );
     utf8proc_ssize_t mlen = utf8proc_map(
         (const utf8proc_uint8_t *)comp,
         (utf8proc_ssize_t)len,
         &mapped,
-        (unsigned int)(UTF8PROC_STABLE | UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD)
+        fold_opts
     );
     if (mlen < 0 || !mapped) {
         if (mapped) utf8proc_free(mapped);
@@ -266,9 +271,9 @@ static void prepared_path_free(arcx_prepared_path_t *pp) {
         free(pp->keys[i]);
         free(pp->raw_comps[i]);
     }
-    free(pp->keys);
+    free((void *)pp->keys);
     free(pp->key_lens);
-    free(pp->raw_comps);
+    free((void *)pp->raw_comps);
     free(pp->raw_comp_lens);
     memset(pp, 0, sizeof(*pp));
 }
@@ -305,10 +310,14 @@ static arcx_path_err_t prepare_path(const char *raw, size_t raw_len, int is_dir,
 
     /* Count & parse components */
     size_t cap = 8u;
-    out->keys = calloc(cap, sizeof(char *));
+    out->keys = (char **)calloc(cap, sizeof(char *));
     out->key_lens = calloc(cap, sizeof(size_t));
-    out->raw_comps = calloc(cap, sizeof(char *));
+    out->raw_comps = (char **)calloc(cap, sizeof(char *));
     out->raw_comp_lens = calloc(cap, sizeof(size_t));
+    if (!out->keys || !out->key_lens || !out->raw_comps || !out->raw_comp_lens) {
+        prepared_path_free(out);
+        return PATH_ERR_INVALID;
+    }
 
     size_t i = 0;
     while (i < raw_len) {
@@ -344,11 +353,24 @@ static arcx_path_err_t prepare_path(const char *raw, size_t raw_len, int is_dir,
         }
 
         if (out->comp_count == cap) {
-            cap *= 2u;
-            out->keys = realloc(out->keys, cap * sizeof(char *));
-            out->key_lens = realloc(out->key_lens, cap * sizeof(size_t));
-            out->raw_comps = realloc(out->raw_comps, cap * sizeof(char *));
-            out->raw_comp_lens = realloc(out->raw_comp_lens, cap * sizeof(size_t));
+            size_t new_cap = cap * 2u;
+            char **tmp_keys = (char **)realloc((void *)out->keys, new_cap * sizeof(char *));
+            if (!tmp_keys) { prepared_path_free(out); return PATH_ERR_INVALID; }
+            out->keys = tmp_keys;
+
+            size_t *tmp_klens = realloc(out->key_lens, new_cap * sizeof(size_t));
+            if (!tmp_klens) { prepared_path_free(out); return PATH_ERR_INVALID; }
+            out->key_lens = tmp_klens;
+
+            char **tmp_rcomps = (char **)realloc((void *)out->raw_comps, new_cap * sizeof(char *));
+            if (!tmp_rcomps) { prepared_path_free(out); return PATH_ERR_INVALID; }
+            out->raw_comps = tmp_rcomps;
+
+            size_t *tmp_rclens = realloc(out->raw_comp_lens, new_cap * sizeof(size_t));
+            if (!tmp_rclens) { prepared_path_free(out); return PATH_ERR_INVALID; }
+            out->raw_comp_lens = tmp_rclens;
+
+            cap = new_cap;
         }
 
         char *key = NULL;
@@ -426,14 +448,17 @@ static arcx_path_err_t classify_diff_cause(const arcx_prepared_path_t *a,
                                            size_t n) {
     if (raws_equal(a, b, n)) return PATH_ERR_COLLISION_EXACT;
     /* Check if differing component only differs in ASCII/Unicode case vs Unicode NFD/NFC form */
+    const unsigned int decomp_opts = (
+        (unsigned int)UTF8PROC_STABLE | (unsigned int)UTF8PROC_DECOMPOSE
+    );
     for (size_t i = 0; i < n; i++) {
         utf8proc_uint8_t *na = NULL, *nb = NULL;
         utf8proc_ssize_t la = utf8proc_map((const utf8proc_uint8_t *)a->raw_comps[i],
                                            (utf8proc_ssize_t)a->raw_comp_lens[i],
-                                           &na, UTF8PROC_STABLE | UTF8PROC_DECOMPOSE);
+                                           &na, decomp_opts);
         utf8proc_ssize_t lb = utf8proc_map((const utf8proc_uint8_t *)b->raw_comps[i],
                                            (utf8proc_ssize_t)b->raw_comp_lens[i],
-                                           &nb, UTF8PROC_STABLE | UTF8PROC_DECOMPOSE);
+                                           &nb, decomp_opts);
         int eq_nfd_no_case = (la >= 0 && lb >= 0 && la == lb && memcmp(na, nb, (size_t)la) == 0);
         if (na) utf8proc_free(na);
         if (nb) utf8proc_free(nb);
@@ -487,8 +512,14 @@ static arcx_path_err_t index_insert(collision_index_t *idx, const char *raw, siz
     }
 
     if (idx->count == idx->cap) {
-        idx->cap = (idx->cap == 0) ? 16u : idx->cap * 2u;
-        idx->entries = realloc(idx->entries, idx->cap * sizeof(index_entry_t));
+        size_t new_cap = (idx->cap == 0) ? 16u : idx->cap * 2u;
+        index_entry_t *tmp_entries = realloc(idx->entries, new_cap * sizeof(index_entry_t));
+        if (!tmp_entries) {
+            prepared_path_free(&cand);
+            return PATH_ERR_INVALID;
+        }
+        idx->entries = tmp_entries;
+        idx->cap = new_cap;
     }
     idx->entries[idx->count++].path = cand;
     return PATH_OK;
@@ -498,35 +529,38 @@ typedef struct path_pair_case {
     const char *label;
     const char *first;
     size_t first_len;
-    int first_is_dir;
     const char *second; /* optional second colliding/adjacent path */
     size_t second_len;
+    int first_is_dir;
     int second_is_dir;
 } path_pair_case_t;
 
 int main(void) {
-    printf("=== P0-10: Cross-Platform Path Normalization & Collision Matrix ===\n");
+    printf("=== P0-10: Cross-Platform Path Normalization & Collision Matrix (Simulated Policies) ===\n");
     printf("Unicode library: utf8proc version=%s (Unicode %s)\n\n",
            utf8proc_version(), utf8proc_unicode_version());
 
     const path_pair_case_t cases[] = {
-        {"01_nfc_vs_nfd_cafe",       "dir/caf\xC3\xA9" ".txt",     13, 0, "dir/cafe\xCC\x81" ".txt",   14, 0},
-        {"02_ascii_case",            "Readme.md",                   9, 0, "README.MD",                   9, 0},
-        {"03_unicode_case_eacute",   "caf\xC3\x89" ".txt",          9, 0, "caf\xC3\xA9" ".txt",          9, 0},
-        {"04_unicode_case_greek",    "\xCE\xA9" ".txt",             6, 0, "\xCF\x89" ".txt",             6, 0},
-        {"05_german_sharp_s",        "stra\xC3\x9F" "e.txt",       11, 0, "STRASSE.txt",                11, 0},
-        {"06_nfc_plus_case",         "CAF\xC3\x89" ".txt",          9, 0, "cafe\xCC\x81" ".txt",        10, 0},
-        {"07_duplicate_exact",       "sub/file.bin",               12, 0, "sub/file.bin",               12, 0},
-        {"08_file_then_subfile",     "pkg/item",                    8, 0, "pkg/item/sub.txt",           16, 0},
-        {"09_dir_then_samefile",     "pkg/obj",                     7, 1, "pkg/OBJ",                     7, 0},
-        {"10_backslash_sep",         "sub\\evil.txt",              12, 0, NULL,                          0, 0},
-        {"11_win_reserved_con",      "CON",                         3, 0, NULL,                          0, 0},
-        {"12_win_reserved_nul_ext",  "sub/nul.tar.gz",             14, 0, NULL,                          0, 0},
-        {"13_win_illegal_colon",     "sub/a:b.txt",                11, 0, NULL,                          0, 0},
-        {"14_trailing_space",        "sub/name ",                   9, 0, NULL,                          0, 0},
-        {"15_trailing_dot",          "sub/name.",                   9, 0, NULL,                          0, 0},
-        {"16_raw_non_utf8_posix",    "bin/\xFF\xFE" ".dat",        10, 0, "bin/\xFF\xFE" ".dat",        10, 0},
-        {"17_valid_emoji_zh",        "dir/\xE4\xB8\xAD\xE6\x96\x87_\xF0\x9F\x9A\x80" ".txt", 19, 0, NULL, 0, 0},
+        {"01_nfc_vs_nfd_cafe",        "dir/caf\xC3\xA9" ".txt",     13, "dir/cafe\xCC\x81" ".txt",   14, 0, 0},
+        {"02_ascii_case",             "Readme.md",                   9, "README.MD",                   9, 0, 0},
+        {"03_unicode_case_eacute",    "caf\xC3\x89" ".txt",          9, "caf\xC3\xA9" ".txt",          9, 0, 0},
+        {"04_unicode_case_greek",     "\xCE\xA9" ".txt",             6, "\xCF\x89" ".txt",             6, 0, 0},
+        {"05_german_sharp_s",         "stra\xC3\x9F" "e.txt",       11, "STRASSE.txt",                11, 0, 0},
+        {"06_nfc_plus_case",          "CAF\xC3\x89" ".txt",          9, "cafe\xCC\x81" ".txt",        10, 0, 0},
+        {"07_duplicate_exact",        "sub/file.bin",               12, "sub/file.bin",               12, 0, 0},
+        {"08_file_then_subfile",      "pkg/item",                    8, "pkg/item/sub.txt",           16, 0, 0},
+        {"09_dir_then_samefile",      "pkg/obj",                     7, "pkg/OBJ",                     7, 1, 0},
+        {"10_backslash_sep",          "sub\\evil.txt",              12, NULL,                          0, 0, 0},
+        {"11_win_reserved_con",       "CON",                         3, NULL,                          0, 0, 0},
+        {"12_win_reserved_nul_ext",   "sub/nul.tar.gz",             14, NULL,                          0, 0, 0},
+        {"13_win_illegal_colon",      "sub/a:b.txt",                11, NULL,                          0, 0, 0},
+        {"14_trailing_space",         "sub/name ",                   9, NULL,                          0, 0, 0},
+        {"15_trailing_dot",           "sub/name.",                   9, NULL,                          0, 0, 0},
+        {"16_raw_non_utf8_posix",     "bin/\xFF\xFE" ".dat",        10, "bin/\xFF\xFE" ".dat",        10, 0, 0},
+        {"17_valid_emoji_zh",         "dir/\xE4\xB8\xAD\xE6\x96\x87_\xF0\x9F\x9A\x80" ".txt", 19, NULL, 0, 0, 0},
+        {"18_dup_slash_collapse",     "sub//file.bin",              13, "sub/file.bin",               12, 0, 0},
+        {"19_trailing_space_dot_mix", "sub/evil . ",                11, NULL,                          0, 0, 0},
+        {"20_case_file_vs_subdir",    "pkg/sub",                     7, "PKG/SUB/leaf.txt",           16, 0, 0},
     };
 
     const arcx_fs_policy_t pols[4] = {
