@@ -32,8 +32,10 @@ jobs:
           if [ "${{ matrix.cc }}" = "clang" ]; then
             sudo apt-get install -y clang binutils
           fi
+          ${{ matrix.cc }} --version
+          ${{ matrix.cxx }} --version
 
-      - name: Configure, Build & CTest (Shared + Static + CLI)
+      - name: Configure, Build & CTest (Shared + Static + CLI + Export Fixture)
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
@@ -48,15 +50,20 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
 
-      - name: Verify ELF Dynamic Export Whitelist (nm -D)
+      - name: Verify ELF Dynamic Export Whitelist (nm -D on libarcx.so & fixture)
         run: |
-          nm -D --defined-only build/libarcx.so
-          SYM_COUNT=$(nm -D --defined-only build/libarcx.so | grep -cE ' T arcx_')
-          test "$SYM_COUNT" -eq 4
-          if nm -D --defined-only build/libarcx.so | grep -q 'arcx_internal_build_marker'; then
-            echo "ERROR: hidden internal symbol leaked into ELF dynamic export table"
-            exit 1
-          fi
+          expected=$'arcx_abi_is_frozen\narcx_get_version_info\narcx_version_numbers\narcx_version_string'
+          for so in build/libarcx.so build/libtest_export_visibility.so; do
+            echo "=== Auditing $so ==="
+            nm -D --defined-only "$so"
+            if nm -D --defined-only "$so" | grep -q 'arcx_internal_build_marker'; then
+              echo "ERROR: hidden internal symbol leaked into $so"
+              exit 1
+            fi
+            actual=$(nm -D --defined-only "$so" | awk '$2=="T" {sub(/@@.*/, "", $3); print $3}' | sort)
+            diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
+          done
+          echo "ELF_EXPORT_WHITELIST=PASS (4/4 exact symbols on prod & fixture)"
 
       - name: Install & Test Standalone Consumer (find_package + pkg-config)
         env:
@@ -70,7 +77,9 @@ jobs:
           ./build_smoke_shared/smoke_c11_default
           ./build_smoke_shared/smoke_cpp17_default
           ./build_smoke_shared/smoke_c11_shared
+          ./build_smoke_shared/smoke_cpp17_shared
           ./build_smoke_shared/smoke_c11_static
+          ./build_smoke_shared/smoke_cpp17_static
 
           cmake -S tests/consumer_smoke -B build_smoke_static -G Ninja \
             -DCMAKE_PREFIX_PATH="$PWD/install_prefix" \
@@ -103,7 +112,68 @@ jobs:
         with:
           arch: x64
 
-      - name: Configure, Build & CTest (Ninja + DLL + Static)
+      - name: Install Pinned LLVM 23.1.4 (Clang >= 22 for VS STL compatibility)
+        if: ${{ matrix.compiler == 'clang' }}
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $llvmRoot = "C:\arcx-llvm"
+          if (Test-Path $llvmRoot) {
+            Remove-Item -Recurse -Force $llvmRoot
+          }
+          $installed = $false
+          foreach ($ver in @("23.1.4", "22.1.8")) {
+            $exeUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$ver/LLVM-$ver-win64.exe"
+            $exePath = Join-Path $env:RUNNER_TEMP "LLVM-$ver-win64.exe"
+            try {
+              Write-Host "Downloading LLVM $ver from $exeUrl ..."
+              Invoke-WebRequest -Uri $exeUrl -OutFile $exePath -UseBasicParsing
+              Write-Host "Installing LLVM $ver silently into $llvmRoot ..."
+              $proc = Start-Process -FilePath $exePath -ArgumentList "/S", "/D=$llvmRoot" -Wait -PassThru
+              if ($proc.ExitCode -eq 0 -and (Test-Path "$llvmRoot\bin\clang.exe") -and (Test-Path "$llvmRoot\bin\clang++.exe")) {
+                Write-Host "Installed pinned LLVM $ver at $llvmRoot"
+                $installed = $true
+                break
+              }
+            } catch {
+              Write-Warning "LLVM $ver fetch/install failed: $($_.Exception.Message)"
+            } finally {
+              Remove-Item -Path $exePath -Force -ErrorAction SilentlyContinue
+            }
+          }
+          if (-not $installed) {
+            throw "Failed to install pinned LLVM 23.1.4 (or 22.1.8 fallback)."
+          }
+          "$llvmRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Print Toolchain Versions & Enforce Single LLVM 22+ Install
+        if: ${{ matrix.compiler == 'clang' }}
+        shell: pwsh
+        run: |
+          $clangCmd = (Get-Command clang).Source
+          $clangxxCmd = (Get-Command clang++).Source
+          Write-Host "clang   -> $clangCmd"
+          Write-Host "clang++ -> $clangxxCmd"
+          if ((Split-Path -Parent $clangCmd) -ne (Split-Path -Parent $clangxxCmd)) {
+            throw "clang and clang++ resolved to different directories!"
+          }
+          if ((Split-Path -Parent $clangCmd) -ne "C:\arcx-llvm\bin") {
+            throw "Expected pinned C:\arcx-llvm\bin, got $(Split-Path -Parent $clangCmd)"
+          }
+          & clang --version
+          & clang++ --version
+          $vLine = (& clang --version | Select-Object -First 1)
+          if ($vLine -match 'clang version (\d+)\.') {
+            $major = [int]$Matches[1]
+            Write-Host "Detected Clang major version: $major"
+            if ($major -lt 22) {
+              throw "Clang version $major < 22 (unsupported by VS STL)"
+            }
+          } else {
+            throw "Failed to parse clang version: $vLine"
+          }
+
+      - name: Configure, Build & CTest (Ninja + DLL + Static + Export Fixture)
         shell: pwsh
         run: |
           $env:CC = "${{ matrix.cc }}"
@@ -120,20 +190,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path build/arcx.dll)) { throw "Missing build/arcx.dll" }
           if (-not (Test-Path build/arcx_static.lib)) { throw "Missing build/arcx_static.lib" }
+          if (-not (Test-Path build/test_export_visibility.dll)) { throw "Missing build/test_export_visibility.dll" }
           ctest --test-dir build --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify PE Export Table
+      - name: Verify Exact 4-Symbol PE Export Whitelist (arcx.dll & fixture)
         shell: pwsh
         run: |
-          if (Get-Command llvm-readobj -ErrorAction SilentlyContinue) {
-            llvm-readobj --coff-exports build/arcx.dll | Tee-Object -Variable exports
-          } else {
-            dumpbin /EXPORTS build/arcx.dll | Tee-Object -Variable exports
-          }
-          if ($exports -match "arcx_internal_build_marker") {
-            throw "Internal symbol leaked into PE export table"
-          }
+          & .\scripts\verify_pe_exports.ps1 -DllPath "build/arcx.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\scripts\verify_pe_exports.ps1 -DllPath "build/test_export_visibility.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install & Test Standalone Consumer (find_package)
         shell: pwsh
@@ -149,13 +216,23 @@ jobs:
           cmake --build build_smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke\smoke_c11_default.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke\smoke_cpp17_default.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build_smoke\smoke_c11_shared.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build_smoke\smoke_cpp17_shared.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke\smoke_c11_static.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke\smoke_cpp17_static.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           cmake -S tests/consumer_smoke -B build_smoke_static -G Ninja -DCMAKE_PREFIX_PATH="$prefix" -DARCX_USE_STATIC_LIBS=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build_smoke_static
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke_static\smoke_c11_default.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke_static\smoke_cpp17_default.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

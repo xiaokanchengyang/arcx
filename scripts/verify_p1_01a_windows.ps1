@@ -70,8 +70,9 @@ function Invoke-WinToolchainLane {
         if ($laneOk) {
             $hasDll = Test-Path (Join-Path $BuildDir "arcx.dll")
             $hasStatic = Test-Path (Join-Path $BuildDir "arcx_static.lib")
-            "OUTPUT_CHECK: arcx.dll=$hasDll arcx_static.lib=$hasStatic" | Tee-Object -FilePath $LaneLog -Append
-            if (-not $hasDll -or -not $hasStatic) { $laneOk = $false }
+            $hasFixture = Test-Path (Join-Path $BuildDir "test_export_visibility.dll")
+            "OUTPUT_CHECK: arcx.dll=$hasDll arcx_static.lib=$hasStatic test_export_visibility.dll=$hasFixture" | Tee-Object -FilePath $LaneLog -Append
+            if (-not $hasDll -or -not $hasStatic -or -not $hasFixture) { $laneOk = $false }
         }
 
         if ($laneOk) {
@@ -82,19 +83,15 @@ function Invoke-WinToolchainLane {
         }
 
         if ($laneOk) {
-            "`n--- 3. PE Export Table Audit (llvm-readobj / dumpbin) ---" | Tee-Object -FilePath $LaneLog -Append
-            $dllPath = Join-Path $BuildDir "arcx.dll"
-            if (Get-Command "llvm-readobj" -ErrorAction SilentlyContinue) {
-                $expOut = & llvm-readobj --coff-exports $dllPath 2>&1
-            } else {
-                $expOut = & dumpbin /EXPORTS $dllPath 2>&1
+            "`n--- 3. PE Export Table Strict Whitelist Audit (arcx.dll & fixture) ---" | Tee-Object -FilePath $LaneLog -Append
+            $peAuditScript = Join-Path $Root "scripts\verify_pe_exports.ps1"
+            foreach ($dllName in @("arcx.dll", "test_export_visibility.dll")) {
+                $dllPath = Join-Path $BuildDir $dllName
+                & $peAuditScript -DllPath $dllPath 2>&1 | Tee-Object -FilePath $LaneLog -Append
+                if ($LASTEXITCODE -ne 0) {
+                    $laneOk = $false
+                }
             }
-            $expOut | Tee-Object -FilePath $LaneLog -Append
-            $expText = $expOut -join "`n"
-            $hasLeak = $expText -match "arcx_internal_build_marker"
-            $hasFour = ($expText -match "arcx_get_version_info") -and ($expText -match "arcx_version_string") -and ($expText -match "arcx_version_numbers") -and ($expText -match "arcx_abi_is_frozen")
-            "EXPORT_AUDIT: has_4_symbols=$hasFour internal_leak=$hasLeak" | Tee-Object -FilePath $LaneLog -Append
-            if ($hasLeak -or -not $hasFour) { $laneOk = $false }
         }
 
         if ($laneOk) {

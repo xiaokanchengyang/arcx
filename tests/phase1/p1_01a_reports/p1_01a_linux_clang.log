@@ -17,25 +17,28 @@ ninja: 1.13.2
 Change Dir: '/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang'
 
 Run Build Command(s): /usr/bin/ninja -v
-[1/11] /usr/bin/clang -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
-[2/11] /usr/bin/clang  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/arcx_cli.dir/src/cli/main.c.o -MF CMakeFiles/arcx_cli.dir/src/cli/main.c.o.d -o CMakeFiles/arcx_cli.dir/src/cli/main.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/cli/main.c
-[3/11] /usr/bin/clang -DARCX_TEST_LINK_MODE=\"shared\" -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -MF CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o.d -o CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_version_build.c
-[4/11] /usr/bin/clang -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
-[5/11] /usr/bin/clang -DARCX_STATIC -DARCX_TEST_LINK_MODE=\"static\" -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -MF CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o.d -o CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_version_build.c
-[6/11] : && /usr/bin/cmake -E rm -f libarcx.a && /usr/bin/llvm-ar qc libarcx.a  CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o && /usr/bin/llvm-ranlib libarcx.a && :
-[7/11] : && /usr/bin/clang -fPIC -O3 -DNDEBUG  -shared -Wl,--version-script=/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/libarcx.map -Wl,--exclude-libs,ALL -Xlinker --dependency-file=CMakeFiles/libarcx_shared.dir/link.d -Wl,-soname,libarcx.so.0.1 -o libarcx.so.0.1.0 CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o   && :
-[8/11] /usr/bin/cmake -E cmake_symlink_library libarcx.so.0.1.0  libarcx.so.0.1 libarcx.so && :
-[9/11] : && /usr/bin/clang -O3 -DNDEBUG -Xlinker --dependency-file=CMakeFiles/test_version_static.dir/link.d CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -o test_version_static  libarcx.a && :
-[10/11] : && /usr/bin/clang -O3 -DNDEBUG -Xlinker --dependency-file=CMakeFiles/test_version_shared.dir/link.d CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -o test_version_shared  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang  libarcx.so.0.1.0 && :
-[11/11] : && /usr/bin/clang -O3 -DNDEBUG -Xlinker --dependency-file=CMakeFiles/arcx_cli.dir/link.d CMakeFiles/arcx_cli.dir/src/cli/main.c.o -o arcx  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang:  libarcx.so.0.1.0 && :
+[1/14] /usr/bin/clang -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o -MF CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/hidden_symbol_fixture.c
+[2/14] /usr/bin/clang -DARCX_BUILDING_DLL -Dlibarcx_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o -MF CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
+[3/14] /usr/bin/clang -DARCX_BUILDING_DLL -Dtest_export_visibility_shared_EXPORTS -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o -MF CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
+[4/14] /usr/bin/clang -DARCX_STATIC -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -fvisibility=hidden -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o -MF CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o.d -o CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/core/version.c
+[5/14] /usr/bin/clang  -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/arcx_cli.dir/src/cli/main.c.o -MF CMakeFiles/arcx_cli.dir/src/cli/main.c.o.d -o CMakeFiles/arcx_cli.dir/src/cli/main.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/cli/main.c
+[6/14] /usr/bin/clang -DARCX_STATIC -DARCX_TEST_LINK_MODE=\"static\" -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -MF CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o.d -o CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_version_build.c
+[7/14] /usr/bin/clang -DARCX_TEST_LINK_MODE=\"shared\" -I/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/include -O3 -DNDEBUG -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror=implicit-function-declaration -Werror -MD -MT CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -MF CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o.d -o CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -c /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/tests/unit/test_version_build.c
+[8/14] : && /usr/bin/clang -fPIC -O3 -DNDEBUG  -shared -Wl,--version-script=/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/libarcx.map -Wl,--exclude-libs,ALL -Xlinker --dependency-file=CMakeFiles/libarcx_shared.dir/link.d -Wl,-soname,libarcx.so.0.1 -o libarcx.so.0.1.0 CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o   && :
+[9/14] : && /usr/bin/clang -fPIC -O3 -DNDEBUG  -shared -Wl,--version-script=/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/src/libarcx/libarcx.map -Wl,--exclude-libs,ALL -Xlinker --dependency-file=CMakeFiles/test_export_visibility_shared.dir/link.d -Wl,-soname,libtest_export_visibility.so -o libtest_export_visibility.so CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o   && :
+[10/14] : && /usr/bin/cmake -E rm -f libarcx.a && /usr/bin/llvm-ar qc libarcx.a  CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o && /usr/bin/llvm-ranlib libarcx.a && :
+[11/14] /usr/bin/cmake -E cmake_symlink_library libarcx.so.0.1.0  libarcx.so.0.1 libarcx.so && :
+[12/14] : && /usr/bin/clang -O3 -DNDEBUG -Xlinker --dependency-file=CMakeFiles/test_version_static.dir/link.d CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o -o test_version_static  libarcx.a && :
+[13/14] : && /usr/bin/clang -O3 -DNDEBUG -Xlinker --dependency-file=CMakeFiles/arcx_cli.dir/link.d CMakeFiles/arcx_cli.dir/src/cli/main.c.o -o arcx  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang:  libarcx.so.0.1.0 && :
+[14/14] : && /usr/bin/clang -O3 -DNDEBUG -Xlinker --dependency-file=CMakeFiles/test_version_shared.dir/link.d CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o -o test_version_shared  -Wl,-rpath,/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang  libarcx.so.0.1.0 && :
 
 
 --- 2. Output Filenames Check ---
--rwxrwxrwx 1 sora sora 16296 Dec  5 13:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/arcx
--rw-rw-rw- 1 sora sora  1998 Dec  5 13:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libarcx.a
-lrwxrwxrwx 1 sora sora    14 Dec  5 13:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libarcx.so -> libarcx.so.0.1
-lrwxrwxrwx 1 sora sora    16 Dec  5 13:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libarcx.so.0.1 -> libarcx.so.0.1.0
--rwxrwxrwx 1 sora sora 15464 Dec  5 13:13 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libarcx.so.0.1.0
+-rwxrwxrwx 1 sora sora 16296 Dec  5 13:31 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/arcx
+-rw-rw-rw- 1 sora sora  1870 Dec  5 13:31 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libarcx.a
+lrwxrwxrwx 1 sora sora    14 Dec  5 13:31 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libarcx.so -> libarcx.so.0.1
+lrwxrwxrwx 1 sora sora    16 Dec  5 13:31 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libarcx.so.0.1 -> libarcx.so.0.1.0
+-rwxrwxrwx 1 sora sora 15416 Dec  5 13:31 /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libarcx.so.0.1.0
 
 --- 3. CTest (Shared + Static + CLI Skeleton) ---
 Test project /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang
@@ -50,12 +53,19 @@ Test project /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_
 
 Total Test time (real) =   0.01 sec
 
---- 4. ELF Dynamic Export Audit (nm -D --defined-only libarcx.so) ---
+--- 4. ELF Dynamic Export Audit (nm -D --defined-only libarcx.so & fixture) ---
+=== Auditing /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libarcx.so ===
 0000000000000000 A ARCX_0.1_UNFROZEN
 0000000000001124 T arcx_abi_is_frozen@@ARCX_0.1_UNFROZEN
 0000000000001130 T arcx_get_version_info@@ARCX_0.1_UNFROZEN
 0000000000001100 T arcx_version_numbers@@ARCX_0.1_UNFROZEN
-00000000000010f8 T arcx_version_string@@ARCX_0.1_UNFROZEN
+00000000000010f0 T arcx_version_string@@ARCX_0.1_UNFROZEN
+=== Auditing /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/build_clang/libtest_export_visibility.so ===
+0000000000000000 A ARCX_0.1_UNFROZEN
+0000000000001124 T arcx_abi_is_frozen@@ARCX_0.1_UNFROZEN
+0000000000001130 T arcx_get_version_info@@ARCX_0.1_UNFROZEN
+0000000000001100 T arcx_version_numbers@@ARCX_0.1_UNFROZEN
+00000000000010f0 T arcx_version_string@@ARCX_0.1_UNFROZEN
 EXPORTED_ARCX_SYMBOL_COUNT=4
 ELF_EXPORT_AUDIT=PASS
 
@@ -89,21 +99,21 @@ ELF_EXPORT_AUDIT=PASS
 -- Check for working CXX compiler: /usr/bin/clang++ - skipped
 -- Detecting CXX compile features
 -- Detecting CXX compile features - done
--- Configuring done (0.8s)
+-- Configuring done (0.7s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/smoke_clang_default
 [1/12] Building C object CMakeFiles/smoke_c11_default.dir/consumer_c11.c.o
 [2/12] Building C object CMakeFiles/smoke_c11_shared.dir/consumer_c11.c.o
 [3/12] Building C object CMakeFiles/smoke_c11_static.dir/consumer_c11.c.o
-[4/12] Linking C executable smoke_c11_shared
-[5/12] Linking C executable smoke_c11_static
-[6/12] Linking C executable smoke_c11_default
-[7/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
-[8/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
+[4/12] Linking C executable smoke_c11_default
+[5/12] Linking C executable smoke_c11_shared
+[6/12] Linking C executable smoke_c11_static
+[7/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
+[8/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
 [9/12] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
 [10/12] Linking CXX executable smoke_cpp17_shared
-[11/12] Linking CXX executable smoke_cpp17_default
-[12/12] Linking CXX executable smoke_cpp17_static
+[11/12] Linking CXX executable smoke_cpp17_static
+[12/12] Linking CXX executable smoke_cpp17_default
 [Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 [Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 [Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
@@ -124,21 +134,21 @@ ELF_EXPORT_AUDIT=PASS
 -- Check for working CXX compiler: /usr/bin/clang++ - skipped
 -- Detecting CXX compile features
 -- Detecting CXX compile features - done
--- Configuring done (0.8s)
+-- Configuring done (0.7s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_01a_verify/smoke_clang_prefer_static
 [1/12] Building C object CMakeFiles/smoke_c11_static.dir/consumer_c11.c.o
-[2/12] Building C object CMakeFiles/smoke_c11_default.dir/consumer_c11.c.o
-[3/12] Building C object CMakeFiles/smoke_c11_shared.dir/consumer_c11.c.o
+[2/12] Building C object CMakeFiles/smoke_c11_shared.dir/consumer_c11.c.o
+[3/12] Building C object CMakeFiles/smoke_c11_default.dir/consumer_c11.c.o
 [4/12] Linking C executable smoke_c11_static
 [5/12] Linking C executable smoke_c11_default
 [6/12] Linking C executable smoke_c11_shared
-[7/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
-[8/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
-[9/12] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
-[10/12] Linking CXX executable smoke_cpp17_static
+[7/12] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
+[8/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
+[9/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
+[10/12] Linking CXX executable smoke_cpp17_default
 [11/12] Linking CXX executable smoke_cpp17_shared
-[12/12] Linking CXX executable smoke_cpp17_default
+[12/12] Linking CXX executable smoke_cpp17_static
 [Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 [Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
 

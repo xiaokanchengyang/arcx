@@ -153,6 +153,33 @@ if(ARCX_BUILD_TESTS)
                     "$<TARGET_FILE_DIR:test_version_shared>"
             )
         endif()
+
+        # Uninstalled shared test fixture containing an unexported internal marker symbol
+        add_library(test_export_visibility_shared SHARED
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/version.c"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/hidden_symbol_fixture.c"
+        )
+        set_target_properties(test_export_visibility_shared PROPERTIES
+            OUTPUT_NAME "test_export_visibility"
+            C_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN ON
+            WINDOWS_EXPORT_ALL_SYMBOLS OFF
+            POSITION_INDEPENDENT_CODE ON
+        )
+        target_include_directories(test_export_visibility_shared PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        )
+        target_compile_definitions(test_export_visibility_shared PRIVATE ARCX_BUILDING_DLL)
+        arcx_apply_warnings(test_export_visibility_shared)
+        arcx_apply_sanitizers(test_export_visibility_shared)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            set(_arcx_fixture_map "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/libarcx.map")
+            target_link_options(test_export_visibility_shared PRIVATE
+                "-Wl,--version-script=${_arcx_fixture_map}"
+                "-Wl,--exclude-libs,ALL"
+            )
+            set_target_properties(test_export_visibility_shared PROPERTIES LINK_DEPENDS "${_arcx_fixture_map}")
+        endif()
     endif()
 
     if(ARCX_BUILD_STATIC)

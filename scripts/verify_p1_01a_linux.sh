@@ -45,19 +45,20 @@ run_toolchain_lane() {
         ctest --test-dir "$bdir" --output-on-failure
 
         echo ""
-        echo "--- 4. ELF Dynamic Export Audit (nm -D --defined-only libarcx.so) ---"
-        nm -D --defined-only "$bdir/libarcx.so"
-        local exported_cnt
-        exported_cnt="$(nm -D --defined-only "$bdir/libarcx.so" | grep -cE ' T arcx_')"
-        echo "EXPORTED_ARCX_SYMBOL_COUNT=$exported_cnt"
-        if [ "$exported_cnt" -ne 4 ]; then
-            echo "ERROR: expected strictly 4 exported symbols, got $exported_cnt"
-            exit 1
-        fi
-        if nm -D --defined-only "$bdir/libarcx.so" | grep -q 'arcx_internal_build_marker'; then
-            echo "ERROR: hidden symbol arcx_internal_build_marker leaked!"
-            exit 1
-        fi
+        echo "--- 4. ELF Dynamic Export Audit (nm -D --defined-only libarcx.so & fixture) ---"
+        local expected_syms actual_syms
+        expected_syms=$'arcx_abi_is_frozen\narcx_get_version_info\narcx_version_numbers\narcx_version_string'
+        for so in "$bdir/libarcx.so" "$bdir/libtest_export_visibility.so"; do
+            echo "=== Auditing $so ==="
+            nm -D --defined-only "$so"
+            if nm -D --defined-only "$so" | grep -q 'arcx_internal_build_marker'; then
+                echo "ERROR: hidden symbol arcx_internal_build_marker leaked into $so!"
+                exit 1
+            fi
+            actual_syms="$(nm -D --defined-only "$so" | awk '$2=="T" {sub(/@@.*/, "", $3); print $3}' | sort)"
+            diff -u <(printf '%s\n' "$expected_syms") <(printf '%s\n' "$actual_syms")
+        done
+        echo "EXPORTED_ARCX_SYMBOL_COUNT=4"
         echo "ELF_EXPORT_AUDIT=PASS"
 
         echo ""
