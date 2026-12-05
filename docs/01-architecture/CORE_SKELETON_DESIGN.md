@@ -64,13 +64,16 @@
 
 ### Module 1: Core Context (`arcx_context` & Library Bootstrap)
 - **Responsibilities:**
-  - Global read-only bootstrap (`arcx_global_init()` via `call_once`: verifies `TZ` / `tzset()` warm-up, locks capability tables, binds static backend registry).
+  - Global read-only bootstrap (`arcx_global_init()` via `call_once`: binds static backend registry, locks capability tables, and may invoke baseline `tzset()` — noting explicitly per `P0_07_RISK_CLOSURE_REPORT.md` that `tzset()` warm-up is `TO_VALIDATE` and does NOT by itself eliminate concurrent `libc` `mktime()` TSan races).
   - Owns per-operation mutable state: configured `arcx_resource_limits`, active `arcx_cancel_token`, progress callback + user pointer, passphrase callback + user pointer, and result/diagnostic collector.
   - Orchestrates `plan -> execute` (`arcx_plan_compress` / `arcx_plan_extract` / `arcx_execute_plan`) and direct read/diagnostic flows (`detect`, `list`, `test`, `doctor`, `query_capabilities`).
 - **Draft Conceptual Interface (Unfrozen):**
   - `arcx_context *arcx_context_create(const arcx_context_options *opts, arcx_error **out_err)`
   - `void arcx_context_destroy(arcx_context *ctx)`
-- **Thread-Safety Boundary:** Single-thread confined per `arcx_context *`; **ONLY** `arcx_context_request_cancel(ctx)` is safe to invoke concurrently from external threads/signal-flag pollers. Concurrent independent `arcx_context *` instances are permitted once `TZ` & `LC_CTYPE` immutability and ZIP header `tz_mutex` (Module 2/5/6) are respected.
+- **Thread-Safety & `0.1` vs `0.2+` Concurrency Contract:**
+  - **Per-context:** Single-thread confined per `arcx_context *`; **ONLY** `arcx_context_request_cancel(ctx)` is safe to invoke concurrently from external threads/signal-flag pollers.
+  - **Host invariant:** Host process MUST NOT modify `TZ` or `LC_CTYPE` concurrently during any `libarcx` call.
+  - **`0.1` Multi-Context Scope (`DECIDED` restriction):** `0.1 Core Skeleton` only delivers single-thread / serialized context smoke execution (`doctor`, `backends`, `formats`, ABI probes). **Concurrent multi-context ZIP header operations are NOT supported in `0.1`**, and multi-context concurrency upgrade waits for the **`0.2+` `arcx_zip_tz_mutex` TSan verification gate (`TO_VALIDATE`)**.
 - **Ownership:** Caller owns `ctx` via create/destroy; `ctx` borrows caller callback pointers only for the duration of active synchronous calls.
 
 ### Module 2: Backend Manager (`src/libarcx/backend/` + `capability/`)
@@ -83,7 +86,7 @@
     4. Active minimal runtime probe (e.g., `archive_write_set_format_*` / `archive_read_support_filter_*` returning exact `ARCHIVE_OK` — `ARCHIVE_WARN` immediately frees handle and disqualifies fallback per `P0-04` double-lock).
   - **Declared vs Executed Capability Contract:** Distinguishes `SUPPORTED`, `LIMITED` (e.g. `tar_ustar` 256B limit, `zip_streamable` unknown size, `zstd` 128 MiB fixed window), `UNKNOWN`, `UNSUPPORTED` (e.g. `7zip` `stream_read`, `libarchive` `max_codec_memory_bytes`), and `DISABLED` (e.g. `ZipCrypto` write).
   - **Hard Non-Downgrade Guarantee:** Before execution, verifies requested plan constraints against verified backend capabilities; if caller demands a hard constraint backed only by `UNKNOWN` or `UNSUPPORTED` (e.g. `max_codec_memory_bytes` under `libarchive`), returns `ARCX_ERR_UNSUPPORTED` / `ARCX_ERR_CONSTRAINT_UNMET` (`ADR-0006` A + C).
-- **Thread-Safety:** Registry & cached `arcx_capability_snapshot` are immutable after bootstrap (`thread-safe read-only`). Encapsulates internal `arcx_zip_tz_mutex` for ZIP header time conversions (`P0-07` Risk Closure).
+- **Thread-Safety & Mutex Ownership:** Registry & cached `arcx_capability_snapshot` are immutable after bootstrap (`thread-safe read-only`). Any future **`0.2+` `arcx_zip_tz_mutex`** (`PLANNED` / `TO_VALIDATE`, NOT claimed verified in `0.1`) belongs exclusively to `Backend Manager` (`libarchive` adapter singleton over `platform/` mutex primitive: POSIX `pthread_mutex_t` / Win32 `SRWLOCK`), protecting ONLY ZIP `archive_read_next_header()` and `archive_write_header()` calls in Modules 5 & 6 once TSan Experiment 1 & Experiment 2 pass with `exit=0`.
 
 ### Module 3: Policy Engine (`src/libarcx/policy/`)
 - **Responsibilities:**

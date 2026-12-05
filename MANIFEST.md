@@ -1,7 +1,7 @@
-# 文件清单（v1.0.4）
+# 文件清单（v1.0.5）
 
-本交付包为 **ARCX Design Pack v1.0.4**（含 Phase 0 Linux + Windows 全量验证、风险收口、可复现质量流水线与 `0.1 Core Skeleton` 模块预设计，macOS APFS 实卷 `DEFERRED`；不含构建缓存与正式 0.1 业务代码）。
-除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），交付包共包含以下 **335 个**受控文件：
+本交付包为 **ARCX Design Pack v1.0.5**（基于 v1.0.4 外部独立审查意见执行 `TASK-01`～`TASK-05` 专项修订，涵盖 `P0-12` `clang-tidy` 错误传播与三态退出码修复、故障注入自检、`0.1` 与 `P0-07` 并发契约对齐及全量 Linux 回归日志；macOS APFS 实卷 `DEFERRED`；不含构建缓存、正式 C API 冻结与 0.1 业务代码）。
+除本 `MANIFEST.md` 与校验清单 `SHA256SUMS.txt` 外（`SHA256SUMS.txt` 对其余全部文件做完整性校验），交付包共包含以下 **338 个**受控文件：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.gitignore`
@@ -12,6 +12,7 @@
 - `PHASE0_BATCH3_REPORT.md`
 - `PHASE0_CLOSURE_REPORT.md`
 - `PHASE0_CLOSURE_V1_0_4.md`
+- `PHASE0_CLOSURE_V1_0_5.md`
 - `PHASE0_ROUND1_REPORT.md`
 - `PHASE0_WINDOWS_REPORT.md`
 - `README.md`
@@ -327,16 +328,16 @@
 - `tests/phase0/reports/p0_11_abi_prototype_clang.log`
 - `tests/phase0/reports/p0_11_windows_dll.log`
 - `tests/phase0/reports/p0_12_asan_ubsan_ctest.log`
+- `tests/phase0/reports/p0_12_base_summary.log`
 - `tests/phase0/reports/p0_12_clang_ctest.log`
 - `tests/phase0/reports/p0_12_clang_tidy.log`
 - `tests/phase0/reports/p0_12_exit_propagation.log`
 - `tests/phase0/reports/p0_12_gcc_ctest.log`
 - `tests/phase0/reports/p0_12_pipeline_summary.log`
+- `tests/phase0/reports/p0_12_selftest.log`
 - `tests/phase0/reports/p0_12_tsan_ctest.log`
 - `tests/phase0/reports/p0_clang_validation.md`
 - `tests/phase0/reports/p0_codec_memory_analysis.md`
 - `tests/phase0/reports/p0_external_source_audit.md`
 - `tests/phase0/reports/p0_first_batch_review.md`
 - `tests/phase0/run_windows_checks.ps1`
-
-*(加上 `MANIFEST.md` 与 `SHA256SUMS.txt` 本身，整个交付包目录共 337 个文件。)*

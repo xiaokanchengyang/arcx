@@ -1,5 +1,15 @@
 # Changelog — ARCX Design Pack
 
+## [1.0.5] - 2026-12-05
+
+依据对 v1.0.4 的外部独立审查意见执行专项修订（`TASK-01`～`TASK-05`），当前仍**未冻结正式公共 C API、未实施 `ADR-0011`、未进入 `0.1` 正式业务开发**，macOS APFS 实卷验证保持 `DEFERRED`，停止等待外部复审。
+
+### 审查问题逐项修订
+- **`TASK-01`（修复 `P0-12` `clang-tidy` 错误传播缺陷）：** 在 `tests/phase0/p0_12_quality_pipeline/run.sh` 中修复 `run_clang_tidy()` 仅检查 `actionable_warn` 而忽略 `tidy_tool_err` 的缺陷，改为工具预检（缺失工具 / 无效 `.clang-tidy` / CMake 失败）+ 单文件执行状态 `CLANG_TIDY_TOOL_EXEC_EXIT` 与诊断分类 `ACTIONABLE_NON_ANNEX_K_WARNINGS` **双重门禁缺一不可**，完整保留全部原始诊断输出零屏蔽，并新增缺失工具/坏配置/单文件静默非零退出的自动化故障注入自检（`./run.sh selftest`）。
+- **`TASK-02`（明确 TSan 与全量流水线退出码语义）：** 修正 `v1.0.4` `./run.sh all` 在 `TSAN_CTEST_RAW_EXIT=8` 下仍返回 `0` 的歧义；明确定义 `./run.sh base`（5 项基础门禁全绿 `exit 0`）与 `./run.sh all` 三态语义（`ALL_GREEN` `exit 0` / `PARTIAL_KNOWN_TSAN_RISK` 严格校验仅 `#10 P0_07` 触发已知 `archive_time.c`/`libc` 竞态后返回 **`exit 20`** / `FAIL` **`exit 1`**），并附 7 项自动化语义自检（`p0_12_selftest.log`）。
+- **`TASK-03`（统一 `P0-07` 与 `0.1` 并发契约）：** 同步消除 `P0_07_RISK_CLOSURE_REPORT.md`、`CORE_SKELETON_DESIGN.md`、`RESOURCE_AND_CONCURRENCY.md` 与 `BACKEND_SYSTEM.md` 之间的并发口径冲突：明确 **`0.1` 不支持也不承诺多 `arcx_context` 并发 ZIP 头部操作**，明确 **`tzset()` 预热不等于消除 `libc` 竞态（保持 `TO_VALIDATE`）**，明确 `0.2+` 解锁并发的 **`arcx_zip_tz_mutex` 归属（`Backend Manager` / `libarchive` 适配器单例）**、保护范围（仅 ZIP `next_header`/`write_header`）与双 TSan 零告警升级门禁（`TO_VALIDATE`），重申宿主进程禁止并发修改 `TZ` 与 `LC_CTYPE`。
+- **`TASK-04` & `TASK-05`（全量回归与交付收口）：** 在 Linux 端重跑 GCC、Clang、ASan+UBSan、TSan、`clang-tidy`、Exit propagation 与 `selftest` 全通道并留存原始日志（Windows `P0-09`/`P0-11` 代码与 `.ps1` 本轮零修改，沿用 v1.0.3 实测证据）；保留历史报告 `PHASE0_CLOSURE_V1_0_4.md` 不覆盖，新增 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md)，更新 `README.md`、`docs/PROJECT_STATUS.md`、`docs/ROADMAP.md`、`docs/05-quality/PHASE0_RESULTS.md`、`QUALITY_PIPELINE_REPORT.md`、`MANIFEST.md` 与 `SHA256SUMS.txt`。
+
 ## [1.0.4] - 2026-12-05
 
 基于 v1.0.3（GitHub `main`）执行 Phase 0 收口与 `0.1 Core Skeleton` 前置准备，等待外部独立审查；macOS APFS 实机验证正式延期（`DEFERRED`），**仍未冻结正式公共 C API，未进入 `0.1` 正式实现**。

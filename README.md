@@ -2,8 +2,8 @@
 
 > 一个面向开发者与自动化系统的跨平台归档处理引擎。C 核心库优先，CLI 是参考客户端。
 
-**设计文档版本：** 1.0.4（v1.0.3 基线 + Phase 0 文档状态统一、`P0-07` 风险收口、`P0-10` Linux+Windows 分层实证、`P0-12` 可复现流水线加固、`0.1` 骨架预设计）  
-**项目阶段：** Phase 0 收口等待外部独立审查（Linux + Windows 主基线就绪；macOS APFS 实卷 `DEFERRED`；尚未冻结正式 C API，未进入 `0.1` 正式编码）  
+**设计文档版本：** 1.0.5（v1.0.4 外部审查意见专项修订：修复 `clang-tidy` 错误传播、明确 `P0-12` 退出码三态 `0/20/1`、统一 `P0-07` 与 `0.1` 并发契约）  
+**项目阶段：** Phase 0 外部复审待批（Linux + Windows 主基线就绪；macOS APFS 实卷 `DEFERRED`；尚未冻结正式 C API，未进入 `0.1` 正式编码）  
 **主要开发环境：** Arch Linux x86_64（`GCC 16.2.1` + `Clang 23.1.5` + `CMake 4.5.1` + `Ninja 1.13.2` + `libarchive 3.8.11` + `zlib 1.4` + `libutf8proc 2.12.0`）+ Windows 11 x64 NTFS（`LLVM Clang 23.1.4` + `MSVC cl 19.52.37029`）  
 **目标平台：** Linux（首发）、Windows、macOS  
 **核心语言：** C11（允许在经过评审的 `platform/` 模块中使用平台适配代码）
@@ -12,12 +12,12 @@
 
 ```bash
 cd tests/phase0/p0_12_quality_pipeline
-./run.sh gcc && ./run.sh clang && ./run.sh asan && ./run.sh tidy && ./run.sh exitcheck
-./run.sh tsan   # 自动校验 SHA-256 解压编译 libarchive 3.8.11；如实保留 P0-07 ZIP mktime() 对 libc 的 3 条 TSan 告警（exit=8）
-# 或一键运行全量 6 通道并生成汇总日志 p0_12_pipeline_summary.log：
-./run.sh all
+./run.sh base       # 跑 GCC / Clang / ASan+UBSan / clang-tidy / exitcheck（5 项基础门禁全过返回 exit 0）
+./run.sh selftest   # 故障注入与退出码语义自检（7/7 通过返回 exit 0）
+./run.sh tsan       # 自动校验 SHA-256 编译 libarchive 3.8.11；如实保留 P0-07 ZIP mktime() 对 libc 的 TSan 告警（exit=8）
+./run.sh all        # 运行全量 6 通道：ALL_GREEN=exit 0 | PARTIAL_KNOWN_TSAN_RISK=exit 20 | FAIL=exit 1
 ```
-完整结果见 [`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md)、[`PHASE0_WINDOWS_REPORT.md`](PHASE0_WINDOWS_REPORT.md) 与 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md)。
+完整结果见 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md)、[`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md)（历史快照）、[`PHASE0_WINDOWS_REPORT.md`](PHASE0_WINDOWS_REPORT.md) 与 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md)。
 
 Windows 端原生复现（需复制到本地 NTFS 短路径如 `C:\ARCX-Windows-Test`，不可在 `\\wsl.localhost\` 下运行）：
 

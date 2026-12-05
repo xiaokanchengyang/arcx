@@ -1,4 +1,4 @@
-# 资源限制与并发模型（v1.0.1）
+# 资源限制与并发模型（v1.0.5）
 
 本文档补齐 v1.0.0 中缺失的完整资源预算体系（含稀疏文件、元数据炸弹、算法内存、并发内存乘数）以及取消与多线程语义的诚实边界。
 
@@ -49,17 +49,20 @@
 
 ## 3. 并发模型与内存预算（`DECIDED`）
 
-### 3.1 Context 并发规则
-- **单 `arcx_context` 非线程安全：** 同一时间只能在一个线程上对同一 `arcx_context` 执行操作（含在回调中严禁重入同一 `context`）。
-- **跨 `arcx_context` 并发约束：** 目标是允许不同线程各自持有独立 `arcx_context` 并行执行操作，**前提条件**是：
-  1. 引擎核心无全局可变状态（避免静态缓存、全局错误变量）；
-  2. 禁止库内调用 `setlocale()` 且运行期假定进程级 `LC_CTYPE` 与 `TZ` 保持不变（不与 `setenv("TZ")`/`setlocale()` 并发）；
-  3. **`P0-07` 与 `TASK-02`/`TASK-03` 验证结果（GCC / Clang / TSan 插桩 `libarchive 3.8.11` —— 标 `PARTIAL`）：**
-     - 8 线程 × 125 次 × 2 组 = 2,000 次独立句柄并发往返全部零错误通过（`failures=0`）；
-     - `pax`/`tar`/`gzip`/`zstd` 路径 0 数据竞争；
-     - **`zip` 时间转换（`archive_time.c:80, 102`，`TASK-03` 保留告警不得掩盖）：** `worker_fn` -> `slurp_central_directory` / `zip_read_local_file_header` / `archive_write_zip_header` -> `__archive_dos_to_unix` (`mktime()`) / `__archive_unix_to_dos` (`localtime_r()`) 触发未插桩 `libc.so.6` `__tzstring` (`free`/`strdup`) 的 3 次 TSan 告警（CTest 返回退出码 8）。除 `libc` 内部未对 TSan 可见的 futex 外，POSIX 本身不保证 `mktime` 免疫并发 `setenv("TZ")`/`tzset()` 且 ZIP 时间强依赖全局 `TZ`；因此运行期**必须保持 `LC_CTYPE` 与 `TZ` 不可变**，后续应评估独立纯整数/隔离 DOS 时间转换实现以彻底摆脱全局 `TZ`；
-     - **默认 `"C"` locale 缺陷（`TASK-02` 已闭环）：** `"C"`/`"POSIX"` locale 下 `archive_entry_update_pathname_utf8()` 写入非 ASCII PAX 路径触发 `libarchive 3.8.11` **`SIGSEGV`**（`archive_write_set_format_pax.c:338,1172`）。适配器层已通过只读 `nl_langinfo(CODESET)` + 严格 UTF-8 校验 + `REQUIRE_UTF8`/`ALLOW_RAW` 显式分层策略阻断危险路径（绝不拿 `BINARY` 掩盖编码语义，亦绝不在库内调用 `setlocale()`）。
-     - **子进程内存限制与 Sanitizer 交互（`P0-12` 实证）：** `setrlimit(RLIMIT_AS)` 会与 ASan/TSan 虚拟影子内存冲突引发 `mmap ENOMEM`，Sanitizer 构建下子进程隔离须改用 `RLIMIT_CPU` + 看门狗（或 `RLIMIT_DATA`）。
+### 3.1 Context 并发规则与 `0.1` / `0.2+` 演进边界
+- **单 `arcx_context` 非线程安全（`DECIDED`）：** 同一时间只能在一个线程上对同一 `arcx_context` 执行操作（含在回调中严禁重入同一 `context`），唯一跨线程安全接口为 `arcx_context_request_cancel(ctx)`。
+- **宿主进程不可变前置约束（`DECIDED`）：** 库内禁止调用 `setlocale()`；宿主进程在任意 `libarcx` 调用期间**严禁并发修改进程级 `TZ`（`setenv("TZ", ...)` / `unsetenv("TZ")`）或 `LC_CTYPE`（`setlocale()`）**。
+- **`0.1 Core Skeleton` 并发契约明确边界（`DECIDED` 范围限定）：**
+  1. `0.1` 仅交付单线程/串行上下文骨架、四层能力探测、`doctor`/`backends`/`formats` 与 ABI 冒烟；**`0.1` 不支持也不承诺多 `arcx_context` 并发执行 ZIP 头部读写**（`UNSUPPORTED` / 明确串行化边界）。
+  2. **关于 `tzset()` 预热的诚实界定（`TO_VALIDATE`）：** 在初始化中调用一次 `tzset()` 属于必要准备，**但绝不等同于已消除所有未插桩 `libc.so.6` `__tzstring` / `mktime()` TSan 竞态**；未经过独立 TSan 实测归零前，严禁将其标为 `PASS` 或 `DECIDED`。
+- **`P0-07` 实测证据（GCC / Clang / SHA-256 校验插桩 `libarchive 3.8.11` — 状态 `PARTIAL`）：**
+  - 8 线程 × 125 次 × 2 组 = 2,000 次独立句柄并发往返功能零失败（`failures=0`），`pax`/`tar`/`gzip`/`zstd` 路径 0 数据竞争；
+  - **`zip` 时间转换（`archive_time.c:80, 102`，原始告警完整保留不得屏蔽）：** `slurp_central_directory` / `zip_read_local_file_header` / `archive_write_zip_header` 调用 `mktime()` / `localtime_r()` 触发未插桩 `libc.so.6` `__tzstring` (`free`/`strdup`) TSan 数据竞争告警（独立测试退出码 66，CTest 退出码 8；详细三方案分析见 [`P0_07_RISK_CLOSURE_REPORT.md`](../../tests/phase0/reports/P0_07_RISK_CLOSURE_REPORT.md)）。
+  - **默认 `"C"` locale PAX 防护（已闭环）：** 通过只读 `nl_langinfo(CODESET)` + 严格 UTF-8 校验 + `REQUIRE_UTF8`/`ALLOW_RAW` 阻断 `archive_write_set_format_pax.c:338,1172` 空指针 `SIGSEGV`。
+- **`0.2+` 解锁多 Context ZIP 并发的升级门禁（`PLANNED` / `TO_VALIDATE`，未验证前不得提前宣称可用）：**
+  1. **Mutex 归属与保护范围（`PLANNED`）：** 由 `Backend Manager` 内的 `libarchive` 适配器单例通过 `platform/` 互斥原语（POSIX `pthread_mutex_t` / Win32 `SRWLOCK`）持有 **`arcx_zip_tz_mutex`**，**仅**包裹 ZIP 格式的 `archive_read_next_header()` 与 `archive_write_header()` 调用（绝不锁住 `data_block` 流解码/压缩或 `tar`/`pax` 等非 ZIP 格式）；
+  2. **准入验证条件（`TO_VALIDATE`）：** 必须完成 `tzset()` 预热探针（Experiment 1）与 `arcx_zip_tz_mutex` 并发 8 线程 × 1,000 次 ZIP TSan 回归（Experiment 2），并在**零 suppression** 下实现 `0` 告警 `exit=0`，方可升级状态并开放 `0.2+` 多线程 ZIP 支持。
+- **子进程内存限制与 Sanitizer 交互（`P0-12` 实证）：** `setrlimit(RLIMIT_AS)` 会与 ASan/TSan 虚拟影子内存冲突引发 `mmap ENOMEM`，Sanitizer 构建下子进程隔离须改用 `RLIMIT_CPU` + 看门狗（或 `RLIMIT_DATA`）。
 
 ### 3.2 多线程过滤器与内存乘数控制
 - 启用多核压缩（例如 `zstd -T N`、`xz -T N`）时，每个工作线程都需要独立的压缩窗口和历史缓冲区，内存开销呈 $O(N \times \text{block\_or\_window\_size})$ 增长。

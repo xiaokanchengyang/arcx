@@ -27,15 +27,16 @@ During `P0-07` Section 3 (`8` worker threads × `125` concurrent independent `st
 
 Per v1.0.4 constraints: **No unilateral replacement of `libarchive`'s internal time conversion behavior is permitted without explicit architectural approval, and raw TSan warnings MUST remain visible.**
 
-### Option A: Accept Bounded Third-Party Risk + Process Startup Pre-Condition (`tzset()` Warm-Up & Immutable `LC_CTYPE`/`TZ`)
+### Option A: Accept Bounded Third-Party Risk + Process Startup Pre-Condition (`Immutable LC_CTYPE/TZ` + Optional `tzset()` Warm-Up, `TO_VALIDATE`)
 - **Mechanism:**
   1. Treat `libarchive 3.8.11` as unmodified system/upstream codec dependency (`ADR-0003`).
-  2. In `arcx` initialization / documentation contract, mandate process-wide immutability of `LC_CTYPE` and `TZ` while any `libarcx` call runs.
-  3. Require a one-time single-thread `tzset()` warm-up during process/library bootstrap (before spawning multi-threaded ZIP workers) so glibc initializes global TZ tables prior to concurrent `mktime()`/`localtime_r()`.
+  2. Mandate process-wide immutability of `LC_CTYPE` and `TZ` while any `libarcx` call runs (host MUST NOT call `setenv("TZ", ...)` / `unsetenv("TZ")` / `setlocale()` concurrently).
+  3. **In `0.1` Core Skeleton (`DECIDED` scope restriction):** Do NOT claim or support multi-context concurrent ZIP header execution; `0.1` supports only serialized / single-context ZIP execution (plus `call_once` `tzset()` initialization), while non-ZIP formats (`tar`/`pax`) remain free of `libc` TZ cache contention.
+- **Critical Fact (`tzset()` Warm-Up Does NOT Guarantee Full Elimination):** Calling `tzset()` once during library bootstrap prepares initial TZ state, **but does NOT prove elimination of all uninstrumented glibc `libc.so.6` `__tzstring` / `mktime()` TSan diagnostics under concurrent multi-thread stress** (untested in Phase 0 -> **`TO_VALIDATE`**, never marked `PASS` or `DECIDED`).
 - **Pros:** Zero upstream fork/patch of `libarchive`; keeps Linux distro dynamic packaging clean (`ADR-0003`); preserves standard PKWARE local-wall-clock MS-DOS timestamp interpretation.
 - **Cons / Residual Risk:**
-  - Cannot protect against host applications outside `libarcx` calling `setenv("TZ", ...)` or mutating locale concurrently;
-  - Under uninstrumented `libc.so.6` + TSan, any glibc internal read/write inside `mktime` if not pre-warmed (or internal glibc lock unknown to TSan on static/custom builds) can still trigger TSan diagnostics unless tested with explicit `tzset()` warm-up verification.
+  - `0.1` cannot claim concurrent multi-context ZIP header parallelism;
+  - Host mutations of `TZ` or `LC_CTYPE` outside `libarcx` remain strictly forbidden (`RESOURCE_AND_CONCURRENCY.md`).
 
 ### Option B: Independent ZIP DOS Timestamp Conversion (Bypassing `mktime` / `localtime_r`)
 - **Mechanism:** Replace `__archive_dos_to_unix()` / `__archive_unix_to_dos()` with pure re-entrant calendar arithmetic (`UTC` civil conversion or explicit fixed offset) without calling `libc` timezone APIs.
@@ -57,16 +58,17 @@ Per v1.0.4 constraints: **No unilateral replacement of `libarchive`'s internal t
 
 ---
 
-## 3. Recommended Decision & Verification Plan
+## 3. Recommended Decision, `0.1` vs `0.2+` Boundary & Verification Plan
 
-### Recommendation: **Option A (Strict Pre-Condition) + Option C (ZIP Header `tz_mutex` Isolation in `0.2`/`0.3` Multi-Context Path)**
+### Contract Across `0.1` and `0.2+` (Zero Premature `PASS`/`DECIDED` Claims)
 1. **Do NOT alter `libarchive 3.8.11`** or mask TSan logs in Phase 0.
-2. **Document Hard Runtime Invariant:** `LC_CTYPE` and `TZ` MUST remain immutable across the process lifetime while `libarcx` executes (`RESOURCE_AND_CONCURRENCY.md`).
-3. **Single-Threaded `0.1` + Guarded Multi-Thread `0.2`+:**
-   - Single-context execution (`0.1` baseline) invokes `tzset()` once during library init (`call_once`) and runs ZIP/TAR/PAX safely.
-   - Multi-context concurrent ZIP processing (`0.2`+) acquires internal `arcx_zip_tz_mutex` around ZIP header read/write transitions (never holding it across bulk `data_block` compression/decompression), eliminating concurrent `mktime`/`localtime_r` entry from ARCX threads.
-
-### Follow-Up Verification Plan (for `0.2` Architecture Gate)
-1. **Control (Existing Evidence Preserved):** `P0-07` un-serialized concurrent ZIP under TSan -> preserves exact 3 `__tzstring` races (`p0_07_locale_tsan.log`).
-2. **Experiment 1 (`tzset()` Pre-Warm Only):** Call `tzset()` once before `pthread_create()` in a new `0.2` test target and verify under instrumented `libarchive` + TSan whether glibc still writes `__tzstring`.
-3. **Experiment 2 (`arcx_zip_tz_mutex` Isolation):** Guard ZIP `next_header`/`write_header` under TSan with `8` concurrent threads × `1,000` ZIP roundtrips and verify `0` TSan warnings (`exit=0`) without suppressions.
+2. **Host Process Hard Invariant (`DECIDED`):** Host applications MUST NOT modify `TZ` or `LC_CTYPE` concurrently while any `libarcx` call runs (`RESOURCE_AND_CONCURRENCY.md`).
+3. **`0.1 Core Skeleton` Concurrency Scope (`DECIDED` restriction):**
+   - `0.1` does **NOT** implement multi-context concurrent archive read/write or ZIP Header parallelism (`0.1` targets skeleton lifecycle, `doctor`/`backends`/`formats`, capability probes, and single-context smoke checks; concurrent multi-context ZIP header processing is explicitly **`NOT SUPPORTED` in `0.1`**).
+   - Calling `tzset()` at bootstrap (`call_once`) is **explicitly NOT treated as eliminating all `libc` TSan races** (`TO_VALIDATE` only).
+4. **`0.2+` Upgrade Gate to Unlock Concurrent Multi-Context ZIP (`TO_VALIDATE` / `PLANNED`):**
+   - **Implementation Ownership & Scope (`PLANNED`):** If `0.2+` enables concurrent multi-context ZIP execution, `Backend Manager` (`src/libarcx/backend/` singleton adapter state) owns a dedicated `arcx_zip_tz_mutex` implemented over `platform/` mutex primitives (`pthread_mutex_t` on POSIX, `SRWLOCK` on Windows), guarding **strictly** ZIP `archive_read_next_header()` and `archive_write_header()` transitions in `Archive Reader` / `Archive Writer` (never held across `archive_read_data_block()` / `archive_write_data()` payload I/O or non-ZIP formats like `tar`/`pax`).
+   - **Mandatory Verification Gate (`TO_VALIDATE`):** Concurrent multi-context ZIP MUST NOT be unlocked or labeled safe until **both** follow-up experiments below are implemented and pass under Clang TSan + instrumented `libarchive 3.8.11` with **`0` TSan warnings and exit code `0` (zero suppressions)**:
+     - **Control (Existing Evidence Preserved):** `P0-07` un-serialized concurrent ZIP under TSan -> preserves exact `__tzstring` races (`p0_07_locale_tsan.log`, exit `66`).
+     - **Experiment 1 (`tzset()` Warm-Up Probe — `TO_VALIDATE`):** Call `tzset()` once before `pthread_create()` in a dedicated `0.2` test target and record exact TSan output/exit code.
+     - **Experiment 2 (`arcx_zip_tz_mutex` Isolation — `TO_VALIDATE`):** Guard ZIP `next_header`/`write_header` under TSan across `8` concurrent threads × `1,000` ZIP roundtrips and require clean `exit=0` with zero suppressions.

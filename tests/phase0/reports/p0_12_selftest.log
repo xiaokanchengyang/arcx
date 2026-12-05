@@ -1,0 +1,10 @@
+=== P0-12 Automated Fault-Injection & Exit-Code Semantics Selftest ===
+[SELFTEST 1] missing_clang_tidy_bin     | gate_rc=1 tool_exec=127 (expect !=0)
+[SELFTEST 2] invalid_clang_tidy_config  | gate_rc=1 tool_exec=1 (expect !=0)
+[SELFTEST 3] single_file_exec_failure   | gate_rc=1 tool_exec=2 actionable_warn=0 (expect gate!=0, exec=2, warn=0)
+[SELFTEST 4] status_all_green           | rc=0 status=ALL_GREEN (expect rc=0, ALL_GREEN)
+[SELFTEST 5] status_partial_known_risk  | rc=20 status=PARTIAL_KNOWN_TSAN_RISK (expect rc=20, PARTIAL_KNOWN_TSAN_RISK)
+[SELFTEST 6] status_unexpected_tsan     | rc=1 status=FAIL (expect rc=1, FAIL)
+[SELFTEST 7] status_tidy_gate_fail      | rc=1 status=FAIL (expect rc=1, FAIL)
+SELFTEST_FAILURES=0
+P0_12_SELFTEST=PASS (7/7 scenarios passed)

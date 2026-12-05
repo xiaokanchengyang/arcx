@@ -1,10 +1,10 @@
-# 开发路线图（v1.0.4）
+# 开发路线图（v1.0.5）
 
-路线图按风险和基础设施依赖排序，而不是按“看起来有多少功能”排序。版本号仅是规划占位。**Phase 0 外部独立审查批准前，不得冻结公共 C API 或进入 `0.1` 正式业务代码开发。**
+路线图按风险和基础设施依赖排序，而不是按“看起来有多少功能”排序。版本号仅是规划占位。**Phase 0 外部独立复审批准前，不得冻结公共 C API 或进入 `0.1` 正式业务代码开发。**
 
-## Phase 0 — 设计验证与可行性原型（当前等待外部审查，`v1.0.4` 收口完成）
+## Phase 0 — 设计验证与可行性原型（当前等待外部复审，`v1.0.5` 修订完成）
 
-详细可执行计划与实测结果见 [`docs/05-quality/PHASE0_VALIDATION.md`](05-quality/PHASE0_VALIDATION.md)、[`docs/05-quality/PHASE0_RESULTS.md`](05-quality/PHASE0_RESULTS.md) 与 [`PHASE0_CLOSURE_V1_0_4.md`](../PHASE0_CLOSURE_V1_0_4.md)。
+详细可执行计划与实测结果见 [`docs/05-quality/PHASE0_VALIDATION.md`](05-quality/PHASE0_VALIDATION.md)、[`docs/05-quality/PHASE0_RESULTS.md`](05-quality/PHASE0_RESULTS.md) 与 [`PHASE0_CLOSURE_V1_0_5.md`](../PHASE0_CLOSURE_V1_0_5.md)（历史 `v1.0.4` 快照保留于 [`PHASE0_CLOSURE_V1_0_4.md`](../PHASE0_CLOSURE_V1_0_4.md)）。
 
 - [x] `P0-01`：Arch Linux 构建环境与 `CMake` + `Ninja` + `GCC`/`Clang` 依赖就位验证。（*`PASS`*）
 - [x] `P0-02`：`libarchive 3.8.11` 核心格式（`tar`、`pax`、`zip`、`7z` 候选）读写对称性与能力边界验证。（*`PASS`*）
@@ -17,9 +17,9 @@
 - [x] `P0-09`：Windows 文件操作、UTF-16、`\\?\` 长路径、保留名、reparse point 与文件占用锁原型。（*`PASS`：Windows 11 NTFS + LLVM `clang 23.1.4` + 原生 MSVC `cl 19.52.37029` 双通 — 见 [`WINDOWS_SAFETY_AND_NTFS_VALIDATION.md`](../tests/phase0/reports/WINDOWS_SAFETY_AND_NTFS_VALIDATION.md)*）
 - [~] `P0-10`：NFC/NFD、大小写碰撞及统一 `arcx_path` 碰撞检测原型。（*`PARTIAL`：Linux `20×4` 模拟 + Linux `ext4` + Windows 11 `NTFS` 实卷 **`PASS`**；macOS `APFS` 实卷 **`DEFERRED`** — 见 [`PATH_NORMALIZATION_REPORT.md`](../tests/phase0/reports/PATH_NORMALIZATION_REPORT.md)*）
 - [x] `P0-11`：独立 C11 / C++17 调用者 ABI 与导出宏最小原型（不冻结正式 API）。（*`PASS`：Linux ELF `.so`/`.a` 与 Windows `arcx_proto.dll`/`arcx_proto_cpp.dll` 全通过，macOS `.dylib` `DEFERRED` — 见 [`ABI_PROTOTYPE_REPORT.md`](../tests/phase0/reports/ABI_PROTOTYPE_REPORT.md)*）
-- [~] `P0-12`：ASan / UBSan / TSan / `clang-tidy` / CTest 统一质量验证流水线。（*`PARTIAL`：可复现 SHA-256 `libarchive` 源码准备、GCC/Clang/ASan+UBSan `16/16` 与 `clang-tidy` 分类门禁全过，Windows `.ps1` `12/12` `RC=0`；TSan 保留 `P0-07` `libc` 告警，见 [`QUALITY_PIPELINE_REPORT.md`](../tests/phase0/reports/QUALITY_PIPELINE_REPORT.md)*）
+- [~] `P0-12`：ASan / UBSan / TSan / `clang-tidy` / CTest 统一质量验证流水线。（*`PARTIAL`：`prepare_libarchive.sh` SHA-256 校验、GCC/Clang/ASan+UBSan `16/16`、`clang-tidy` 工具+分类双门禁、7 项故障注入与退出码语义 `selftest` 全过，Windows `.ps1` `12/12` `RC=0`；`./run.sh all` 如实保留 `P0-07` 已知 TSan `libc` 告警并返回 `exit 20` `PARTIAL_KNOWN_TSAN_RISK`，见 [`QUALITY_PIPELINE_REPORT.md`](../tests/phase0/reports/QUALITY_PIPELINE_REPORT.md)*）
 
-**退出条件与当前进展：** Linux + Windows 核心原型、`P0-07` 风险方案与 [`0.1 Core Skeleton` 模块预设计](01-architecture/CORE_SKELETON_DESIGN.md) 均已就绪，macOS APFS 实卷正式延期（`DEFERRED`），等待外部独立审查确认是否准许进入 Phase 1（`0.1`）。
+**退出条件与当前进展：** Linux + Windows 核心原型、`P0-07` 风险方案与 [`0.1 Core Skeleton` 模块预设计](01-architecture/CORE_SKELETON_DESIGN.md)（`0.1` 不支持多 Context 并发 ZIP 头部操作）均已对齐 v1.0.5，macOS APFS 实卷正式延期（`DEFERRED`），等待外部独立复审确认是否准许进入 Phase 1（`0.1`）。
 
 ## Phase 1 — `0.1` Core Skeleton（`PLANNED`）
 
