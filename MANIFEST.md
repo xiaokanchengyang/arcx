@@ -1,6 +1,6 @@
 # 文件清单（phase1-p1-02a-context-error-cancel）
 
-本仓库快照处于 **`phase1-p1-02a-context-error-cancel`** 分支（基于 `phase1-p1-01a-build-system` `858f6921` 完成 `P1-02A` / `P1-02A-R1` Final Closure：历史基线 `f06a1b1` Run `47489750592` 与 `cfb4f19` Run `47491989438` 已四平台全绿 `PASS`；Final Closure 增补 `arcx_error_create()` 枚举合法性严检、API 边界 `UNFROZEN / TO_REVIEW` 评审决策与文档收口，本地 Linux `GCC 16.2.1` / `Clang 23.1.5` / `ASan+UBSan` / 零 suppression `TSan` 与本地 Windows 11 `MSVC 19.52.37029.0` / `LLVM 23.1.4` 均 `7/7` CTest、30/30 ELF/PE 白名单与消费者 `PASS`，`ARCX_API_FROZEN == 0`）。
+本仓库快照处于 **`phase1-p1-02a-context-error-cancel`** 分支（基于 `phase1-p1-01a-build-system` `858f6921` 完成 `P1-02A` / `P1-02A-R1` Final Closure 最终验收归档：`R1` `f06a1b1` Run `47489750592`、`cfb4f19` Run `47491989438` 与 Final Closure 代码 `5acca86` Run `47509815775` 均已 GitHub Actions 四平台全绿 `PASS`，本地 Linux `GCC 16.2.1` / `Clang 23.1.5` / `ASan+UBSan` / 零 suppression `TSan` `7/7` 与本地 Windows 11 `MSVC 19.52.37029.0` / `LLVM 23.1.4` `7/7` 均已 `PASS`；`ARCX_API_FROZEN == 0`，`arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 为 `UNFROZEN / TO_REVIEW`，`P1-02B` 保持 `PLANNED`）。
 下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **401 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **401 个** 受控文件及 `MANIFEST.md` 自身（共 **402 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
