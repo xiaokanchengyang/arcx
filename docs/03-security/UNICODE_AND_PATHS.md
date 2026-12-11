@@ -23,21 +23,34 @@ typedef enum arcx_path_encoding {
     ARCX_PATH_ENC_UNKNOWN = 0,   /* 未知编码原始字节 */
     ARCX_PATH_ENC_UTF8 = 1,      /* 经验证合法 UTF-8 */
     ARCX_PATH_ENC_RAW_POSIX = 2, /* 含非 UTF-8 字节的 POSIX 路径 */
-    ARCX_PATH_ENC_UTF16_ORIG = 3 /* 来自 Windows UTF-16 转换 */
+    ARCX_PATH_ENC_UTF16_ORIG = 3 /* 源于 Win32 UTF-16LE 严格转入的 UTF-8 字节 */
 } arcx_path_encoding;
 
+/* 纯输入描述符（调用方传入；不含 display_utf8 与 encoding，消除外部展示串信任面） */
+typedef struct arcx_path_input {
+    uint32_t struct_size;
+    uint32_t version;
+    const uint8_t *raw_bytes;    /* 原始路径字节，长度严格由 raw_len 指定 */
+    size_t raw_len;
+    uint8_t is_dir;
+    uint8_t reserved[7];
+} arcx_path_input;
+
+/* 只读输出/回调借用视图（仅由 libarcx 内部构造输出，严禁作为外部可信输入源） */
 typedef struct arcx_path_view {
     const uint8_t *raw_bytes;    /* 原始路径字节（不可含内嵌 NUL），长度由 raw_len 指定 */
     size_t raw_len;
     arcx_path_encoding encoding;
-    const char *display_utf8;    /* 保证为 NUL 结尾的合法 UTF-8 安全展示串（非法字节转义/替换） */
+    const char *display_utf8;    /* 仅由 libarcx 生成的 NUL 结尾合法 UTF-8 安全展示串（\xHH 转义） */
 } arcx_path_view;
 ```
 
 **关键约束：**
-- `arcx_path_view` 为**只读借用视图（non-owning borrowed view）**，严格**不包含 `collision_key`**；其指针仅在所属内部 `arcx_prepared_path` / 回调期间有效，调用方绝不可对其执行 `free()`。按组件与策略计算的 `collision_key` 仅归属内部 `arcx_prepared_path` 与目录树 Trie 碰撞索引。
-- 不依赖 `NUL` 结尾截断来判断长度，明确记录 `raw_len`，在组件解析器首步拒绝内部包含 `\0` 字节的伪造路径。
-- `display_utf8` **仅用于日志、错误信息、进度显示和人类列表**（按 `\xHH` 转义控制字符 `0x00`–`0x1F`、`0x7F` 及非 UTF-8 原始字节），严禁拿 `display_utf8` 直接作为文件系统 `open()` 参数！
+- **输入与输出严格分离：** 外部传入路径使用纯输入 `arcx_path_input`；若未来便利接口以 `arcx_path_view` 接收值，调用方应设 `display_utf8 = NULL`，且库内 **100% 忽略传入的 `display_utf8` 与 `encoding`**，仅从 `(raw_bytes, raw_len)` 验证后重新生成。
+- `arcx_path_view` 为**只读借用视图（non-owning borrowed view）**，严格**不包含 `collision_key`**；由 `arcx_prepared_path_as_view()` 取得的视图指针仅在所属内部 `arcx_prepared_path` / 错误诊断对象 / 回调期间有效，`destroy()` / `free()` 后立即失效，调用方绝不可对其执行 `free()`。按组件与策略计算的 `collision_key` 仅归属内部 `arcx_prepared_path` 与目录树 Trie 碰撞索引。
+- `ARCX_PATH_ENC_UTF16_ORIG` 中的 `raw_bytes` 存储的是经平台层严格无损转换后的 **UTF-8 字节**（非未转换的 UTF-16LE 双字节），仅借该枚举保留 Win32 源编码审计语义。
+- 不依赖 `NUL` 结尾截断来判断长度，明确记录 `raw_len`，在组件解析器前部拒绝内嵌 `\0` 字节，并在检查前导 `/` 绝对路径之前优先将全 `'/'` 零组件路径（如 `"/"`、`"///"`）及非目录声明尾随 `/` 拒绝为 `ARCX_ERR_INVALID_ARGUMENT`。
+- `display_utf8` **仅用于日志、错误信息、进度显示和人类列表**（按 `\xHH` 转义控制字符 `0x00`–`0x1F`、`0x7F` 及非 UTF-8 原始字节），严禁拿 `display_utf8` 直接作为文件系统 `open()` 参数，也不得影响任何安全校验！
 - 序列化到 JSON 时，若 `encoding == ARCX_PATH_ENC_UTF8` 直接输出标准字段；若含非 UTF-8 字节，见 [`JSON_OUTPUT_SPEC.md`](../06-interface/JSON_OUTPUT_SPEC.md) 的原始字节编码补充字段（如 base64/hex + 安全展示串）。
 
 ---
@@ -57,7 +70,7 @@ typedef struct arcx_path_view {
   1. 拒绝盘符（`C:`）、UNC（`\\host\share`）、设备路径（`\\.\`、`\\?\`）；
   2. 拒绝反斜杠与正斜杠混用带来的穿越歧义（归档路径规范中按 `/` 切分，若组件内部出现 `\` 在严格跨平台/安全模式下默认拒绝或按平台策略明确拒绝）；
   3. 拒绝非法字符 `< > : " / \ | ? *` 及 ASCII 控制字符 `0x00`–`0x1F`；
-  4. **拒绝 Windows 保留设备名：** `CON`、`PRN`、`AUX`、`NUL`、`COM1`–`COM9`、`LPT1`–`LPT9`（大小写不敏感，且包括带任意扩展名的变体如 `NUL.txt`、`con.tar.gz`）；
+  4. **拒绝 Windows 保留设备名：** `CON`、`PRN`、`AUX`、`NUL`、`COM1`–`COM9`、`LPT1`–`LPT9` 以及 Unicode/ISO-8859-1 上标变体 **`COM¹`、`COM²`、`COM³`、`LPT¹`、`LPT²`、`LPT³`**（大小写不敏感，取首 `.` 前主干并剥离主干末尾空格后比对，自动覆盖 `"CON .txt"`、`"NUL.txt"`、`"com¹.tar.gz"` 等单/多扩展名及目录/文件所有组件）；
   5. **拒绝组件尾部空格与尾部句点：** Win32 普通路径 API 会静默剥离文件名末尾的 `.` 和 `' '`（例如 `"evil. "` 变成 `"evil"`），这会绕过后缀检查或覆盖同名文件，因此组件末尾含 `' '` 或 `'.'`（除去已被禁止的 `.` 与 `..`）在安全解压中必须拒绝！
   6. **长路径处理：** 平台层在调用 Win32 宽字符 API 时通过受控方式规范化并使用 `\\?\` 绝对前缀突破 260 字符限制（仅在引擎路径解析验证完毕后于 `platform/win32` 内部拼接，绝不信任归档输入自带 `\\?\`）。
 
@@ -75,15 +88,15 @@ typedef struct arcx_path_view {
 
 | 规范策略名 | 语法与编码校验（Axis A） | 碰撞键规则（Axis B） | 说明 |
 |---|---|---|---|
-| `POSIX_BYTES` | 通用安全语法（禁空/`\0`/前导`/`/`\`/`.`/`..`）；允许 `RAW_POSIX` | 原始合法字节序列（无折叠） | 仅检测完全字节重复及文件/目录碰撞（废弃旧称 `STRICT_POSIX_BYTES`） |
-| `NTFS_WIN32` | 通用语法 + 严格 UTF-8 + Win32 非法字符/保留设备名/尾随空格句点 | `utf8proc_tolower()` 1:1 Unicode 映射（对齐 NTFS `$UpCase`，不折叠 NFC/NFD 与 `ß`） | 不可简并为通用 `CASE_INSENSITIVE`；已由 Windows 11 NTFS 实卷验证 |
-| `MACOS_APFS` | 通用语法 + 严格 UTF-8（允许普通 POSIX 符号与保留名） | `UTF8PROC_STABLE \| UTF8PROC_DECOMPOSE \| UTF8PROC_CASEFOLD` | 同时检测大小写碰撞与 NFC/NFD 碰撞；macOS 实卷 `DEFERRED` |
-| `CROSS_STRICT` | 最严语法合集：通用语法 + 严格 UTF-8 + 全部 Win32 合法性校验 | `UTF8PROC_STABLE \| UTF8PROC_DECOMPOSE \| UTF8PROC_CASEFOLD` | 保证跨平台最严安全基线（废弃旧称 `CROSS_PLATFORM_STRICT`） |
+| `POSIX_BYTES` | `SYNTAX_POSIX_BYTES`（禁空/`\0`/前导`/`/`\`/`.`/`..`；允许 `RAW_POSIX`） | `COLL_RAW_BYTES`（原始合法字节精确比对） | 仅检测完全字节重复及文件/目录碰撞（废弃旧称 `STRICT_POSIX_BYTES`） |
+| `NTFS_WIN32` | `SYNTAX_WIN32_STRICT`（严格 UTF-8 + Win32 非法字符/全保留名含 `¹²³`/尾随空格点） | `COLL_WIN32_1TO1_LOWER`（`utf8proc_tolower()` 1:1 映射，不折叠 NFC/NFD 与 `ß`） | **保守近似兼容 NTFS 模型**（不宣称与全版本 `$UpCase` 100% 等价；不可简并为通用 `CASE_INSENSITIVE`；已由 Windows 11 NTFS 实卷补充验证） |
+| `MACOS_APFS` | `SYNTAX_POSIX_UTF8`（严格 UTF-8，允许普通 POSIX 符号与保留名） | `COLL_UNICODE_NFD_CFOLD`（`UTF8PROC_STABLE \| UTF8PROC_DECOMPOSE \| UTF8PROC_CASEFOLD`） | 同时检测大小写碰撞与 NFC/NFD 碰撞；macOS 实卷 `DEFERRED` |
+| `CROSS_STRICT` | `SYNTAX_WIN32_STRICT`（最严语法合集） | `COLL_UNICODE_NFD_CFOLD`（全 Unicode 大小写折叠 + NFD 分解） | **推荐默认最严安全基线**（废弃旧称 `CROSS_PLATFORM_STRICT`） |
 
 **选型与分层验证结论（`P0-10 PARTIAL` —— Linux 20×4 模拟 + Windows 11 NTFS 实卷已 `PASS`，macOS APFS 实卷 `DEFERRED`）：**  
-1. 已在 Linux GCC / Clang / ASan+UBSan 下基于 `utf8proc 2.12.0`（MIT，`358 KB` 动态库，支持 Unicode `18.0.0`，无 C++ 运行时依赖）验证 **20 组路径规则 × 4 种文件系统策略**（含斜杠折叠重复目标、混合尾空格点、大小写折叠目录/文件冲突）：
+1. 已在 Linux GCC / Clang / ASan+UBSan 下基于 `utf8proc 2.12.0`（MIT + Unicode Data License，`358 KB` 动态库，支持 Unicode `18.0.0`，无 C++ 运行时依赖）验证 **20 组路径规则 × 4 种文件系统策略**（含斜杠折叠重复目标、混合尾空格点、大小写折叠目录/文件冲突）：
    - 严格隔离 `raw_bytes`（实测 Accepted 条目 `raw=INTACT`）、`display_utf8` 与内部按组件计算的 `collision_key`；
-   - `NTFS_WIN32` 采用 `utf8proc_tolower()` 1:1 映射（精确对齐 NTFS 不合并 NFC/NFD 且保留 `straße` vs `STRASSE` 差异的特性）并拦截保留名/非法字符/尾随空格点；
+   - `NTFS_WIN32` 采用 `utf8proc_tolower()` 1:1 映射作为**保守近似兼容策略**（允许极生僻字符的保守误拒，绝不放行常规覆盖碰撞，且不对可能启用的目录级大小写敏感模式松口；Phase 2 落盘仍须依靠 OS 原生存在检查兜底）并拦截完整 Win32 保留名/非法字符/尾随空格点；
    - `MACOS_APFS` 与 `CROSS_STRICT` 采用 `UTF8PROC_STABLE | UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD` 同时检出 NFC/NFD 碰撞与 Unicode 大小写折叠碰撞及文件/目录前缀碰撞；
 2. 决定首版采用轻量 MIT 许可 **`utf8proc`** 计算内存碰撞键（不用于篡改原始路径）。
 

@@ -1,6 +1,6 @@
-# 文件清单（phase1-p1-02a-context-error-cancel + P1-02B-00 设计审查）
+# 文件清单（phase1-p1-02a-context-error-cancel + P1-02B-00-R1 设计审查）
 
-本仓库快照基于分支 **`phase1-p1-02a-context-error-cancel`**（`P1-02A` 已于 `24d9cc7` / `5acca86` Run `47509815775` 完成收口，`ARCX_API_FROZEN == 0`），并已完成 **`P1-02B-00` Path Engine 设计审查**（[`P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`](P1_02B_PATH_ENGINE_DESIGN_REVIEW.md) 与 `ADR-0009 Rev.1`；零 `src/libarcx/path/`、`utf8proc` 或 `libarchive` 编码，未提前开始 `P1-02B-01`）。
+本仓库快照基于分支 **`phase1-p1-02a-context-error-cancel`**（`P1-02A` 已于 `24d9cc7` / `5acca86` Run `47509815775` 及 `2c7ffe7` Run `48742016258` 完成收口，`ARCX_API_FROZEN == 0`），并已完成 **`P1-02B-00-R1` Path Engine 设计审查修订**（[`P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`](P1_02B_PATH_ENGINE_DESIGN_REVIEW.md) 与 `ADR-0009 Rev.1–Rev.2`；零 `src/libarcx/path/`、`utf8proc` 或 `libarchive` 编码，未提前开始 `P1-02B-01`）。
 下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **402 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **402 个** 受控文件及 `MANIFEST.md` 自身（共 **403 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`

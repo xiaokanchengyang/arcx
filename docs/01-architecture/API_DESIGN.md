@@ -54,7 +54,8 @@ include/arcx/archive.h     # [PLANNED 0.2+] detect / list / test / compress / ex
 > 以下仅为设计形态草案，非冻结声明：
 
 ```c
-/* 只读借用路径视图（含 raw_bytes/raw_len/encoding/display_utf8，不含 collision_key；见 UNICODE_AND_PATHS.md & ADR-0009 Rev.1） */
+/* 纯输入描述符 arcx_path_input（无 display_utf8）与库输出只读借用视图 arcx_path_view（无 collision_key）；见 UNICODE_AND_PATHS.md & ADR-0009 Rev.1-Rev.2 */
+typedef struct arcx_path_input arcx_path_input;
 typedef struct arcx_path_view arcx_path_view;
 
 typedef enum arcx_result_status {

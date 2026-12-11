@@ -1,271 +1,335 @@
-# ARCX `P1-02B-00` Path Engine 设计审查报告与实现契约规范
+# ARCX `P1-02B-00-R1` Path Engine 设计审查修订报告与实现契约规范
 
-- **文档状态：** `PROPOSED_FOR_REVIEW`（设计审查完成，待外部批准冻结后进入 `P1-02B-01` 编码）
-- **仓库与基线：** [`xiaokanchengyang/arcx`](https://github.com/xiaokanchengyang/arcx) 分支 `phase1-p1-02a-context-error-cancel` (`24d9cc7cedd94e78527c96cc09d7a49804b6c40d`)
-- **前置基线：** `P1-02A`（`arcx_context` / `arcx_error` / 跨线程取消 / 平台原语，`ARCX_API_FROZEN == 0`，7/7 CTest、30/30 ELF/PE 导出、ASan+UBSan 与零 suppression TSan 全绿 `PASS`）
-- **本轮约束：** 仅执行设计审查、冲突消解、契约统一与测试矩阵映射；**未**编写 `src/libarcx/path/`、`utf8proc` 接入或修改任何 `P1-02A` 源码与公共头文件。
+- **文档状态：** `PROPOSED_FOR_REVIEW`（R1 修订完成，待外部批准冻结后方可进入 `P1-02B-01` 编码）
+- **仓库与基线：** [`xiaokanchengyang/arcx`](https://github.com/xiaokanchengyang/arcx) 分支 `phase1-p1-02a-context-error-cancel` (`2c7ffe7a197d503c6da91de7dd7d2987cab7bd32`)
+- **前置验证：** 上一轮 GitHub Actions [`48742016258`](https://github.com/xiaokanchengyang/arcx-/actions/runs/48742016258)（Linux GCC / Clang、Windows MSVC / Clang 四平台全部 `PASS`）；`P1-02A` (`ARCX_API_FROZEN == 0`) 维持 `7/7` CTest、30/30 ELF/PE 导出白名单、ASan+UBSan 与零 suppression TSan 全绿。
+- **本轮约束：** 仅执行设计审查、矛盾消解、安全/算法补强、依赖与测试契约修订，**未**创建 `src/libarcx/path/`、**未**改动 `include/arcx/` 或 `P1-02A` 核心源码、**未**启用 `utf8proc` / `libarchive`、**未**冻结公共 C API。
 
 ---
 
 ## 1. 当前架构与阶段边界
 
-1. **已验收边界（`P1-01A` + `P1-02A`）：**
-   - 仅交付公共基础头文件 [`export.h`](include/arcx/export.h)、[`version.h`](include/arcx/version.h)、[`arcx.h`](include/arcx/arcx.h)、[`types.h`](include/arcx/types.h)、[`error.h`](include/arcx/error.h)、[`context.h`](include/arcx/context.h)（`ARCX_API_FROZEN == 0`），实现错误模型（12 个非零错误分类 + 3 个 OS 错误域）、单线程 Context 约束、跨线程原子取消及平台原语；[`ArcxDependencies.cmake`](cmake/ArcxDependencies.cmake) 保持所有第三方库开关默认 `OFF` 且严禁静默联网。
-2. **`P1-02B` 唯一职责域（后续编码阶段）：**
-   - 交付纯内存路径解析、RFC-3629 严格 UTF-8 校验、安全展示转义、Win32/POSIX/APFS/Cross-Strict 路径合法性与碰撞键计算，以及基于目录树 Trie 的冲突索引引擎；
-   - **不**在本阶段实现磁盘安全写入（`openat`/`CreateFileW` 写盘属 Phase 2+ 文件系统执行层）、**不**引入 `libarchive` / Backend Manager / JSON Writer / CLI `doctor`（分属 `P1-03`–`P1-05`）。
-3. **公共 API 状态：** 继续保持 `ARCX_API_FROZEN == 0`（`0.1.0-dev`）；先前 `P1-02A` 标记为 `UNFROZEN / TO_REVIEW` 的 `arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 维持原样不受本轮影响。
+1. **已验收基线（`P1-01A` + `P1-02A`）：**
+   - 公共头文件仅包含 [`export.h`](include/arcx/export.h)、[`version.h`](include/arcx/version.h)、[`arcx.h`](include/arcx/arcx.h)、[`types.h`](include/arcx/types.h)、[`error.h`](include/arcx/error.h)、[`context.h`](include/arcx/context.h)（`ARCX_API_FROZEN == 0`），导出表严格为 30 个公开符号；[`ArcxDependencies.cmake`](cmake/ArcxDependencies.cmake) 禁用静默联网且第三方开关默认 `OFF`。
+2. **`P1-02B` 唯一职责域（后续子阶段）：**
+   - 交付纯内存路径解析、RFC-3629 严格 UTF-8 校验、安全展示转义、基于双正交策略轴的合法性与碰撞键计算、抗哈希洪水与事务性目录树 Trie 碰撞索引，以及 `utf8proc 2.12.0` 离线接入；
+   - **不**实现真实文件系统写盘（属 Phase 2+ `Filesystem Adapter`），**不**引入 `libarchive` / Backend Manager / JSON Writer / CLI `doctor`（分属 `P1-03`–`P1-05`）。
+3. **未冻结状态重申：** `ARCX_API_FROZEN == 0` 维持不变；`arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 继续保持 `UNFROZEN / TO_REVIEW`。
 
 ---
 
-## 2. 现有文档冲突清单与裁决
+## 2. 完整冲突与设计缺陷解决对照表（`C-01` ～ `C-11`）
 
-| 编号 | 冲突来源 | 当前矛盾表现 | 最终裁决与理由 |
+| 编号 | 来源 / 审查发现 | 矛盾或安全/兼容性缺口 | R1 最终裁决与理由 |
 |---|---|---|---|
-| **C-01** | [`UNICODE_AND_PATHS.md`](docs/03-security/UNICODE_AND_PATHS.md) §4 表 vs [`ADR-0009`](docs/decisions/ADR-0009-unicode-and-path-model.md)、[`PATH_NORMALIZATION_REPORT.md`](tests/phase0/reports/PATH_NORMALIZATION_REPORT.md) | §4 表使用 `STRICT_POSIX_BYTES`、`CASE_INSENSITIVE`、`CROSS_PLATFORM_STRICT`，而同一文件第 85–86 行与 ADR/P0-10 使用 `POSIX_BYTES`、`NTFS_WIN32`、`MACOS_APFS`、`CROSS_STRICT`；且原表误将通用 `CASE_INSENSITIVE` 与 `NTFS_WIN32` 混同 | **统一策略名为 `POSIX_BYTES`、`NTFS_WIN32`、`MACOS_APFS`、`CROSS_STRICT`；并在内部模型中拆分“路径语法合法性策略”与“碰撞键折叠规则”双正交轴**。理由：NTFS 除了 1:1 `$UpCase` 大小写折叠且不合并 NFC/NFD 外，还包含保留设备名/非法字符/尾随点空格拦截，不能简并成单纯的 `CASE_INSENSITIVE` |
-| **C-02** | [`ADR-0009`](docs/decisions/ADR-0009-unicode-and-path-model.md) §1 & [`UNICODE_AND_PATHS.md`](docs/03-security/UNICODE_AND_PATHS.md) §2 vs [`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md) 第 88 行 | ADR-0009 与路径规范的 `arcx_path_view` 仅含 `raw_bytes`/`raw_len`/`encoding`/`display_utf8`（无 `collision_key`）；但 `PHASE1_IMPLEMENTATION_PLAN.md` 将 `collision_key` 写进 `arcx_path_view` | **将 `collision_key` 从 `arcx_path_view` 中彻底剥离，仅归属内部准备结果 `arcx_prepared_path` 与目录 Trie 索引**。理由：碰撞键按组件与目标策略计算且需堆分配，而 `arcx_path_view` 是策略无关的只读借用视图（见第 4 节） |
-| **C-03** | [`UNICODE_AND_PATHS.md`](docs/03-security/UNICODE_AND_PATHS.md) §3.1 vs `P0-10` 用例 `10_backslash_sep` ([`main.c`](tests/phase0/p0_10_path_normalization/src/main.c)) | §3.1 称 POSIX 文件名允许除 `/` 与 `\0` 外任意字节（含 `\`）；但 `P0-10` 用例 `10_backslash_sep` (`sub\evil.txt`) 在含 `POSIX_BYTES` 在内的 4 种策略下全部返回 `ERR_BACKSLASH_SEP` | **区分“POSIX 本地宿主机文件名”与“ARCX 归档内部相对路径语法”：归档条目路径统一以 `/` 为唯一分隔符，4 种策略均默认拒绝未转义 `\`**（防 ZipSlip/混用分隔符穿越歧义并保持 `P0-10` `10_backslash_sep` 实测语义一致） |
-| **C-04** | [`P0-10`](tests/phase0/p0_10_path_normalization/src/main.c) 线性数组索引 vs [`RESOURCE_AND_CONCURRENCY.md`](docs/03-security/RESOURCE_AND_CONCURRENCY.md) `max_entries=1,000,000` | `P0-10` 原型采用全数组线性前缀扫描（$O(N^2)$）；面对 100k–1M 条目大型归档会产生严重性能退化（$10^{12}$ 次比较） | **`P1-02B` 碰撞索引改为按组件逐层建树的目录树 Trie + 开放寻址/链式哈希子节点表（均摊 $O(L)$，$L$ 为路径总长）**，配合显式迭代释放防止深目录栈溢出 |
-| **C-05** | [`P0-10`](tests/phase0/p0_10_path_normalization/src/main.c) 细粒度 `arcx_path_err` 枚举 vs [`types.h`](include/arcx/types.h) / [`ERROR_MODEL.md`](docs/01-architecture/ERROR_MODEL.md) | `P0-10` 输出 `ERR_WIN_RESERVED`、`ERR_COLLISION_CASE` 等 11 个私有枚举；`P1-02A` 已定型 `arcx_error_category`（如 `SECURITY_REJECTED`、`CONFLICT`、`INVALID_ARGUMENT`、`RESOURCE_LIMIT`） | **不增改 `arcx_error_category` 主分类枚举**；将所有语法/安全拦截映射到 `ARCX_ERR_SECURITY_REJECTED`（空输入/非法参数映射 `ARCX_ERR_INVALID_ARGUMENT`，超长/超深映射 `ARCX_ERR_RESOURCE_LIMIT`），所有碰撞映射到 `ARCX_ERR_CONFLICT`，细粒度原因通过 `arcx_error_get_code()` 与 `source`/`detail` 无损透传 |
-| **C-06** | [`ArcxDependencies.cmake`](cmake/ArcxDependencies.cmake) vs [`DEPENDENCY_POLICY.md`](docs/04-platform/DEPENDENCY_POLICY.md) & `OPEN-CI-01` | `ArcxDependencies.cmake` 对 `WIN32` 硬拒绝所有第三方依赖，且未实现 `utf8proc` 的 `PORTABLE` 离线模式；Windows 静态内嵌 `utf8proc.c` 若遗漏 `UTF8PROC_STATIC` 会触发 `__declspec(dllexport)` 污染 `arcx.dll` 导出白名单 | **明确双模式离线获取方案**：Linux `SYSTEM` 仅离线查找系统 `libutf8proc` 并隐藏传递符号；`PORTABLE`/Windows 采用经 SHA-256 校验后离线落盘的 `utf8proc 2.12.0` 源码编译并强制定义 **`UTF8PROC_STATIC`**，确保 0 联网下载且 `arcx.dll` / `libarcx.so` 零 `utf8proc_*` 导出泄漏 |
+| **C-01** | [`UNICODE_AND_PATHS.md`](docs/03-security/UNICODE_AND_PATHS.md) §4 vs [`ADR-0009`](docs/decisions/ADR-0009-unicode-and-path-model.md) / `P0-10` | `STRICT_POSIX_BYTES`、`CASE_INSENSITIVE`、`CROSS_PLATFORM_STRICT` 与 `POSIX_BYTES`、`NTFS_WIN32`、`MACOS_APFS`、`CROSS_STRICT` 混用 | 统一为 **`POSIX_BYTES`、`NTFS_WIN32`、`MACOS_APFS`、`CROSS_STRICT`**；内部落地为双正交策略枚举，拒绝将 `CASE_INSENSITIVE` 等同于 `NTFS_WIN32` |
+| **C-02** | [`ADR-0009`](docs/decisions/ADR-0009-unicode-and-path-model.md) §1 vs [`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md) | 原实施计划误将 `collision_key` 放入 `arcx_path_view` | **剥离出 `arcx_path_view`**，仅由内部 `arcx_prepared_path` 与 Trie 索引持有 |
+| **C-03** | [`UNICODE_AND_PATHS.md`](docs/03-security/UNICODE_AND_PATHS.md) §3.1 vs `P0-10` `10_backslash_sep` | 原文称 POSIX 原生文件名允许 `\`，但 `10_backslash_sep` 在 4 策略下全部拒收 | 明确区分宿主机 POSIX 本地文件名与 ARCX 归档条目相对路径；**归档路径以 `/` 为唯一分隔符，4 策略统一拒收 `\`** |
+| **C-04** | `P0-10` 原型线性表 vs `max_entries=1,000,000` | 原型 $O(N^2)$ 扫描在大归档下退化 | 改为**目录树 Trie + 每目录 Keyed Hash 桶表**，销毁采用显式堆栈迭代遍历 |
+| **C-05** | `P0-10` 11 个私有枚举 vs [`types.h`](include/arcx/types.h) `arcx_error_category` | 细粒度原因缺少稳定数值码，只靠字符串无法机器判别 | 保留 `arcx_error_category` 数值不变，补充 **`1101`–`1502` 稳定内部错误子码注册表**（见第 7 节） |
+| **C-06** | `UNICODE_AND_PATHS.md` §3.2 vs Microsoft Naming Spec | 保留设备名遗漏 **`COM¹`–`COM³`、`LPT¹`–`LPT³`** 与主干尾空格（如 `"CON .txt"`） | 补齐 ASCII `1–9` + ISO-8859-1/UTF-8 上标 `¹²³` + 剥离主干尾空格 + 全扩展名 + 文件/目录双检（`TASK-01`） |
+| **C-07** | 初版设计报告第 3 节对 NTFS 的过强断言 | 初版宣称 `utf8proc_tolower()` “精确对齐 NTFS `$UpCase`”，缺少跨 Windows 版本与目录级大小写敏感实证依据 | 正式修正为**“保守近似兼容的 1:1 Unicode 模型”**（见第 3 节），严禁宣称与内核 `$UpCase` 100% 等价 |
+| **C-08** | 初版报告第 7 节无密钥 FNV-1a/Wyhash 与非事务插入 | 确定性哈希易遭恶意 Hash-Flooding DoS；深路径失败时新建的隐式祖先目录可能污染既有索引 | 强制采用**每实例 CSPRNG 128-bit 密钥 SipHash-2-4 + 硬探针上限 `64` + 节点预算 + 两阶段“预分配-单点提交”事务性插入**（见第 6 节） |
+| **C-09** | `arcx_path_view` 输入态与输出态混淆 | 外部输入能否传 `display_utf8`、`ARCX_PATH_ENC_UTF16_ORIG` 存的是 UTF-16 还是 UTF-8 未明确 | 拆分 **`arcx_path_input`**（纯输入）与 **`arcx_path_view`**（库输出/回调借用视图），严格规定不可信展示串隔离与 `UTF16_ORIG` 真实字节含义（见第 4 节） |
+| **C-10** | 第 5 步前导 `/` 检查与 `S-03` (`"///"`) 矛盾 | 若先判断 `raw[0] == '/'` 为 `SECURITY_REJECTED`，则 `"///"` 无法触发预期的 `INVALID_ARGUMENT` | 调整**Step 5 全分隔符零组件检测优先于 Step 6 前导 `/` 绝对路径拦截**，并明确普通文件 `is_dir=0` 带尾随 `/` 拒绝规则（见第 5 节） |
+| **C-11** | 初版未核实官方 Release tarball 哈希 & `.github/workflows/ci.yml` 标题陈旧 | GitHub Release 资产 `utf8proc-2.12.0.tar.gz` 与标签源码快照字节流哈希不同；Windows CI 步骤名仍写 `4-Symbol`（实测 30 符号） | 实测锁定官方 Release 资产哈希 **`a393fbef...`**（commit `79cdd5a`），明确 Windows `SYSTEM = UNSUPPORTED`，同步更新 `ci.yml` 为 `30-Symbol` |
 
 ---
 
-## 3. 统一后的路径策略定义（`TASK-01`）
+## 3. 双正交策略轴与 NTFS 兼容性安全决策（`TASK-02` & `TASK-05`）
 
-### 3.1 规范策略枚举
+### 3.1 真正落实双正交策略枚举（替代单枚举混用）
 
-`P1-02B` 公共策略枚举统一为四个规范标识符（废弃旧称 `STRICT_POSIX_BYTES`、`CASE_INSENSITIVE`、`CROSS_PLATFORM_STRICT`）：
+公开 Profile 维持 4 个规范标识符（不新增多余公开枚举），并在引擎内部显式拆分为**两条正交枚举**与**统一映射函数**：
 
-| 规范枚举值 | 目标场景 | Axis A：语法/编码合法性规则 | Axis B：碰撞键规则（每组件独立计算） |
-|---|---|---|---|
-| **`POSIX_BYTES`** | 标准区分大小写 POSIX 挂载点（ext4/xfs/btrfs，未开 `casefold`） | 执行归档通用安全语法（禁空、禁 `\0`、禁绝对 `/`、禁 `X:`/UNC/设备、禁 `\`、禁 `.`/`..`、深度/长度上限）；**允许合法非 UTF-8 原始字节（`RAW_POSIX`）**；不拦截 Windows 保留名/非法符号/尾随空格点 | **`RAW_BYTES`**：精确原始字节比较（无大小写折叠，无 NFC/NFD 折叠） |
-| **`NTFS_WIN32`** | Windows NTFS / Win32 挂载点 | 通用安全语法 + **严格要求 RFC-3629 UTF-8** + 禁 `< > : " \| ? *` 及 ASCII `0x00`–`0x1F` + 禁 Win32 保留设备名（含带扩展名）+ 禁组件尾随 `' '` / `'.'` | **`WIN32_NTFS_1TO1_LOWER`**：`utf8proc_tolower()` 逐码点 1:1 映射（匹配 NTFS `$UpCase`：`straße != STRASSE`，NFC `café != NFD cafe\u0301`，Windows 11 NTFS 实测 `win_err=80`/`0`） |
-| **`MACOS_APFS`** | macOS 默认 APFS / HFS+（大小写不敏感 + 规范等价） | 通用安全语法 + **严格要求 RFC-3629 UTF-8**；允许普通 POSIX 符号与保留名（如 `CON`、`a:b`、`name ` 维持 `raw=INTACT`） | **`UNICODE_NFD_CASEFOLD`**：`utf8proc_map(UTF8PROC_STABLE \| UTF8PROC_DECOMPOSE \| UTF8PROC_CASEFOLD)`，同时捕获大小写与 NFC/NFD 碰撞（含 `straße == STRASSE`） |
-| **`CROSS_STRICT`** | 跨平台安全默认/严格基线（确保任意主流 OS 均不碰撞/不失真） | 取最严格合集：通用安全语法 + **严格 UTF-8** + 全部 Win32 非法字符/保留设备名/尾随空格点约束 | **`UNICODE_NFD_CASEFOLD`**：全 Unicode 大小写折叠 + NFD 规范分解 |
-
-> **关键设计澄清：**
-> 1. 后续阶段若需支持 Linux `ext4-casefold` / exFAT / FAT32 等目标，应新增独立配置（组合不同的 Axis A 与 Axis B），**绝不能**把 `CASE_INSENSITIVE` 直接等同于 `NTFS_WIN32`（因 Linux `ext4-casefold` 并不拦截 `CON.txt` 或 `:`）。
-> 2. **三类判断严格正交：**
->    - **路径合法性：** 单条路径本身是否违反通用或目标策略语法/编码边界；
->    - **碰撞判定：** 两条**各自合法**的路径在目标文件系统上是否指向同一物理对象（含文件/目录前缀冲突）；
->    - **目标无损表示性：** 如非 UTF-8 原始 POSIX 字节在 Windows/APFS 下无法无损表示为 Unicode 路径，直接在语法/编码层拒绝，绝不替换为 `?` 或 `_`。
-
----
-
-## 4. 路径数据结构与内存所有权（`TASK-02`）
-
-建立严格的三层隔离模型，确保原始字节不可变（`raw=INTACT`）且所有权清晰：
-
-### 4.1 `arcx_path_view`（公共只读借用视图，**不含 `collision_key`**）
 ```c
-typedef enum arcx_path_encoding {
-    ARCX_PATH_ENC_UNKNOWN    = 0,
-    ARCX_PATH_ENC_UTF8       = 1, /* 经严格 RFC-3629 验证的 UTF-8（含纯 ASCII） */
-    ARCX_PATH_ENC_RAW_POSIX  = 2, /* 含合法 POSIX 非 UTF-8 原始字节 */
-    ARCX_PATH_ENC_UTF16_ORIG = 3  /* 源自 Windows UTF-16 严格转换 */
-} arcx_path_encoding;
+/* Axis A：路径语法与编码合法性策略（内部枚举） */
+typedef enum arcx_path_syntax_policy {
+    ARCX_SYNTAX_POSIX_BYTES  = 1, /* 通用归档语法 + 允许 RAW_POSIX + 允许 Win32 符号/保留名 */
+    ARCX_SYNTAX_POSIX_UTF8   = 2, /* 通用归档语法 + 严格 RFC-3629 UTF-8 + 允许 POSIX 符号/保留名 */
+    ARCX_SYNTAX_WIN32_STRICT = 3  /* 通用归档语法 + 严格 RFC-3629 UTF-8 + 全部 Win32 非法字符/保留名/尾随点空格拦截 */
+} arcx_path_syntax_policy;
 
+/* Axis B：组件碰撞键计算规则（内部枚举） */
+typedef enum arcx_path_collision_policy {
+    ARCX_COLL_RAW_BYTES         = 1, /* 原始字节精确比对 */
+    ARCX_COLL_WIN32_1TO1_LOWER  = 2, /* utf8proc_tolower() 1:1 映射（保守近似 NTFS $UpCase） */
+    ARCX_COLL_UNICODE_NFD_CFOLD = 3  /* UTF8PROC_STABLE | UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD */
+} arcx_path_collision_policy;
+```
+
+**公开 Profile 到双正交轴固定映射表：**
+
+| 公开 Profile (`arcx_path_policy`) | Axis A (`syntax_policy`) | Axis B (`collision_policy`) | 扩展性说明 |
+|---|---|---|---|
+| **`POSIX_BYTES`** | `ARCX_SYNTAX_POSIX_BYTES` | `ARCX_COLL_RAW_BYTES` | 区分大小写 POSIX 挂载点 |
+| **`NTFS_WIN32`** | `ARCX_SYNTAX_WIN32_STRICT` | `ARCX_COLL_WIN32_1TO1_LOWER` | 保守近似兼容 NTFS / Win32 |
+| **`MACOS_APFS`** | `ARCX_SYNTAX_POSIX_UTF8` | `ARCX_COLL_UNICODE_NFD_CFOLD` | APFS/HFS+（实卷仍 `DEFERRED`） |
+| **`CROSS_STRICT`** | `ARCX_SYNTAX_WIN32_STRICT` | `ARCX_COLL_UNICODE_NFD_CFOLD` | **推荐默认/跨平台最严基线** |
+
+- **未来扩展示例（`ext4-casefold` / exFAT）：** 未来支持 Linux `ext4-casefold` 时，只需映射 `ARCX_SYNTAX_POSIX_UTF8` + 对应字符折叠 Axis B，无需复制解析器或 Trie 引擎，也绝不错误绑定 Win32 设备名约束。
+
+### 3.2 NTFS `$UpCase` 核对分析与安全决策（`TASK-02`）
+
+1. **Microsoft NTFS `$UpCase` 机制：** 每个 NTFS 卷在格式化时将 128 KiB（65,536 个 `wchar_t` 条目）的 `$UpCase` 元数据表写入卷根目录；内核在 `$I30` 目录 B 树中按该卷固定表执行 1:1 码元大写映射并按二进制排序对比，不做 NFC/NFD 规范折叠，也不做 `ß -> SS` 1:多展开。
+2. **`utf8proc_tolower()` 语义差异：** `utf8proc 2.12.0` 的 `utf8proc_tolower()` 基于 **Unicode `18.0.0`** 的单码点 `lowercase_seqindex` 执行 1:1 映射。其与实际 NTFS 卷存在两类不可忽视的偏差：
+   - **映射方向与版本漂移：** `$UpCase` 为卷格式化时期固化的大写映射（如旧版 Windows 10/Server 卷可能缺少 Unicode 15–18 新增字符对），且罕见多对一字符的正向大写与 `utf8proc_tolower()` 反向小写未必全同（如 `İ`/`I`、`ς`/`σ`/`Σ` 类多形映射）；
+   - **OS API 与跨平台边界：** Windows 用户态 **`CompareStringOrdinal(..., bIgnoreCase=TRUE)`** 遵循当前宿主机 OS 字符表，在异机移动硬盘、历史卷与 Linux 预打包场景下均无法充当全卷通用 Oracle。
+3. **NTFS 目录级大小写敏感模式（`FILE_CS_FLAG_CASE_SENSITIVE_DIR` / `fsutil`）：** 现代 Windows 允许对个别目录启用大小写敏感以服务 WSL；但由于归档可在默认非敏感卷、跨目录重放或被一般 Win32 应用读取，**启用 `NTFS_WIN32` 策略时绝不因某目录可能处于 case-sensitive 模式而放宽大小写碰撞检查**；若调用方明确把特定目录树视为纯粹区分大小写目录（且仅关心语义），只能显式选择支持敏感目录的独立组合策略，而不能暗中弱化 `NTFS_WIN32`。
+4. **最终安全决策：**
+   - **明确弃用“精确匹配 / 精确对齐 NTFS `$UpCase`”表述**；将 `NTFS_WIN32` 正式定性为 **保守近似兼容模型（Conservative Approximate Compatibility Model）**：允许极少数历史/多对一边缘字符发生保守误拒（例如将个别在旧版卷不折叠而在 Unicode 18.0.0 折叠的大小写对判为 `COLLISION_CASE`），严禁出现常规可预见碰撞的静默覆盖；
+   - **通用推荐：** 对跨平台归档制作与安全默认校验，优先推荐 **`CROSS_STRICT`**；
+   - **Phase 2 落盘兜底：** 真实 Windows 宿主机写入阶段仍须依赖 OS 原生存在性检查与互斥打开标志（`CREATE_NEW` / `FILE_FLAG_OPEN_REPARSE_POINT` / `CompareStringOrdinal` 辅助核验），不把内存碰撞键当成替代内核写盘检查的唯一保障。
+
+---
+
+## 4. Path View 输入与输出生命周期契约（`TASK-04`）
+
+采用**纯输入结构与库生成只读输出视图严格分离**的三层模型（保证原始字节 `raw=INTACT` 且零信任外部展示串）：
+
+### 4.1 结构体边界定义
+
+```c
+/* 1. 纯输入描述符（调用方填充；完全不含 display_utf8 与 encoding） */
+typedef struct arcx_path_input {
+    uint32_t       struct_size;
+    uint32_t       version;
+    const uint8_t *raw_bytes; /* 借用输入字节缓冲，长度严格由 raw_len 指定 */
+    size_t         raw_len;
+    uint8_t        is_dir;    /* 1 = 目录条目（含明确目录类型），0 = 非目录普通条目 */
+    uint8_t        reserved[7];
+} arcx_path_input;
+
+/* 2. 公共只读输出/回调借用视图（仅由 libarcx 内部构造输出，不含 collision_key） */
 typedef struct arcx_path_view {
-    const uint8_t     *raw_bytes;    /* 不可变原始路径字节切片；严禁修改；不一定 NUL 结尾 */
-    size_t             raw_len;      /* 精确字节长度，不可用 strlen() 替代 */
-    arcx_path_encoding encoding;     /* 编码状态标记 */
-    const char        *display_utf8; /* 保证 NUL 结尾的合法 UTF-8 安全展示串（不可用于 OS open()） */
+    const uint8_t     *raw_bytes;    /* 指向 owned 不可变深拷贝缓冲（不依赖 NUL 截断） */
+    size_t             raw_len;
+    arcx_path_encoding encoding;     /* 由库内严格验证后标注；UTF16_ORIG 仅记源编码 */
+    const char        *display_utf8; /* 严格由 libarcx 生成的安全 UTF-8 展示串，严禁用于 open() */
 } arcx_path_view;
 ```
-- **所有权与有效期：** `arcx_path_view` **永远不拥有内存**（pure non-owning borrowed view）。其 `raw_bytes` 与 `display_utf8` 由生成它的 `arcx_prepared_path` / 错误诊断对象 / 操作回调上下文托管；调用方**严禁**对视图字段执行 `free()`，且不得在回调或拥有对象释放后保存悬垂指针。
 
-### 4.2 `arcx_prepared_path`（内部路径准备对象，完全拥有堆内存）
-```c
-typedef struct arcx_path_component {
-    const uint8_t *raw_comp;     /* 指向 owned raw_bytes 内部组件切片（无额外拷贝，不可改） */
-    size_t         raw_comp_len;
-    char          *coll_key;     /* 堆分配的策略碰撞键（NUL 结尾，仅用于 Trie 比较/索引） */
-    size_t         coll_key_len;
-} arcx_path_component;
+*(附注：`arcx_prepared_path` 内部对象同步保存 `arcx_path_policy profile`、`arcx_path_syntax_policy syntax_policy`、`arcx_path_collision_policy collision_policy`、堆拥有的 `raw_bytes`、`display_utf8` 及逐组件 `comps[i].raw_comp` / `comps[i].coll_key`，仅经 `arcx_prepared_path_create()` / `arcx_prepared_path_destroy()` 管理。)*
 
-typedef struct arcx_prepared_path {
-    uint8_t             *raw_bytes;    /* 堆拷贝的原始输入（末尾附加保护 NUL，长度恒为 raw_len） */
-    size_t               raw_len;
-    arcx_path_encoding   encoding;
-    char                *display_utf8; /* 内部生成的安全展示串（0x00..0x1F/0x7F/非UTF8 转 \xHH） */
-    arcx_path_policy     policy;
-    uint8_t              is_dir;       /* 1 = 目录条目（含显式尾随 '/' 或后端目录类型） */
-    size_t               comp_count;
-    arcx_path_component *comps;        /* 逐组件切片与独立碰撞键 */
-} arcx_prepared_path;
-```
-- **所有权与释放：** 统一通过内部函数 `arcx_prepared_path_create(...)` 构造，并经唯一释放入口 `arcx_prepared_path_destroy(arcx_prepared_path *p)` 释放（支持任意中途 OOM 局部回滚；可通过内部 `arcx_prepared_path_as_view(const arcx_prepared_path *p)` 生成只读 `arcx_path_view`）。
-- **`display_utf8` 可信边界：** 仅由 `libarcx` 路径模块内部按 `raw_bytes` + `raw_len` 生成（保证严格合法 UTF-8、无 `\0` 截断与终端控制序列注入），仅供日志、JSON `display_utf8`、错误信息展示；**绝不允许传入 POSIX `openat()` 或 Win32 `CreateFileW()`**。
+### 4.2 7 条生命周期与可信性强制规则
+
+1. **禁止外部伪造展示串：** 调用方经 `arcx_path_input` 传入路径时不存在 `display_utf8` 字段；即使未来有诊断便利接口按 `arcx_path_view` 接收值，调用方**必须将 `display_utf8` 设为 `NULL` 且库实现 100% 忽略传入的 `display_utf8` 与 `encoding`**，仅从 `(raw_bytes, raw_len)` 重新验证生成。
+2. **展示串唯一责任主体：** 所有 `display_utf8` 必须由 `libarcx` 路径模块内部生成（`0x00`–`0x1F`、`0x7F` 及非 UTF-8 字节一律转义为 `\xHH`），防止终端控制序列注入或误导性外观欺骗。
+3. **展示字段与安全校验彻底隔离：** 任何语法校验、保留名拦截与碰撞键计算只读取不可变 `raw_bytes`/`raw_len`，`display_utf8` 绝不逆向参与解析或 OS `openat()`/`CreateFileW()`。
+4. **`arcx_prepared_path_as_view()` 有效期：** 返回值拷贝的 `arcx_path_view` 内的 `raw_bytes` 和 `display_utf8` 指针直接指向对应 `arcx_prepared_path` 内部堆块，有效期严格等同于该 `arcx_prepared_path`（或诊断回调单次返回前）。
+5. **销毁即失效规则：** 调用 `arcx_prepared_path_destroy(p)`（或 `arcx_error_free()` 释放附带诊断路径的错误对象）后，所有先前取得的 `arcx_path_view` 指针**立即悬垂失效**；调用方绝不可保存跨销毁指针，亦绝不可对视图成员执行 `free()`。
+6. **`ARCX_PATH_ENC_UTF16_ORIG` 真实语义：** 当宿主机 Win32 `platform_win32.c` 接收宽字符 UTF-16LE `host_input_path` 时，须先行执行严格无损 UTF-16 -> UTF-8 转换（遇孤立代理对直接报错拒绝），将**合法的 UTF-8 字节序列**写入 `raw_bytes` / `raw_len`，并将 `encoding` 标为 `ARCX_PATH_ENC_UTF16_ORIG` 以留存来源审计。`raw_bytes` 本身**绝不直接存放未转换的 UTF-16LE 双字节**（否则每 ASCII 字符含 `\0` 高字节将误触发内嵌 NUL 拦截），并在语法和碰撞阶段享受与 `UTF8` 完全一致的合法性处理。
 
 ---
 
-## 5. 路径解析与安全检查完整流程（`TASK-03`）
+## 5. 修订后的 13 步路径解析与 Win32 完整规则（`TASK-01` & `TASK-06`）
 
-对每一条归档输入 `(raw, raw_len, is_dir, policy, limits)` 按严格固定顺序执行以下 **13 步**：
+按固定优先序执行以下 **13 步**（已消除全分隔符 vs 绝对路径顺序冲突，并与测试矩阵 100% 一致）：
 
-1. **输入参数与长度预检：** 检查 `raw != NULL`、`raw_len > 0`（拒绝空路径），且 `raw_len <= limits->max_path_length`（超限报 `ARCX_ERR_RESOURCE_LIMIT`）。
-2. **内嵌 NUL 检查：** `memchr(raw, '\0', raw_len) != NULL` 一律拒绝（`ARCX_ERR_SECURITY_REJECTED`，`ERR_PATH_EMBEDDED_NUL`）。*(注：对被拒绝路径如需在外部错误对象返回诊断视图，可由诊断辅助构造含 `\x00` 转义的 `display_utf8`)*。
-3. **严格 RFC-3629 UTF-8 校验：** 全扫描确定编码：
-   - 拒绝过长编码（overlong：`0xC0`/`0xC1`、`<0xE0 0xA0`、`<0xF0 0x90`）；
-   - 拒绝 UTF-16 代理对码点（`U+D800`–`U+DFFF`，即 `0xED 0xA0..BF`）；
-   - 拒绝超范围码点（`> U+10FFFF`，即 `0xF4 > 0x8F` 或 `>= 0xF5`）；
-   - 拒绝截断序列与非法续字节（`(b & 0xC0) != 0x80`）。
-   - 全合法记录 `ARCX_PATH_ENC_UTF8`，任一非法字节序列标为 `ARCX_PATH_ENC_RAW_POSIX`（绝不替换为 `?`/`_`）。
-4. **`display_utf8` 生成：** 将 `< 0x20`、`0x7F` 及非 UTF-8 原始字节（若为 `RAW_POSIX`）转义为 `\xHH` 写入独立展示缓冲；原 `raw_bytes` 保持逐字节不变。
-5. **绝对路径、盘符、UNC 与设备前缀检查：**
-   - `raw[0] == '/'` -> 拒绝绝对路径（`ARCX_ERR_SECURITY_REJECTED`）；
-   - `raw_len >= 2 && is_ascii_alpha(raw[0]) && raw[1] == ':'` -> 拒绝 Win32 盘符（`ARCX_ERR_SECURITY_REJECTED`）。
-6. **反斜杠 `\` 规则裁决（§5.1）：**
-   - **最终规则：** ARCX 归档条目路径语法以 `/` 为唯一分隔符，**4 种策略统一拒绝 `memchr(raw, '\\', raw_len) != NULL`**（统一返回 `ARCX_ERR_SECURITY_REJECTED` / `ERR_BACKSLASH_SEP`）。此规则同时封堵 `sub\evil.txt`、UNC（`\\host\share`）、设备前缀（`\\?\`、`\\.\`）与混用 `a\..\b` 穿越，且 100% 保持 `P0-10` `10_backslash_sep` 在四策略下的既有结果。宿主机本地含 `\` 的普通文件名（`host_input_path`）不混同于归档提取相对路径规则。
-7. **策略 UTF-8 门禁：** 若 `policy != POSIX_BYTES` 且 `encoding == ARCX_PATH_ENC_RAW_POSIX`，立即拒绝（`ARCX_ERR_SECURITY_REJECTED` / `ERR_INVALID_UTF8`）。
-8. **组件切分与重复分隔符折叠：** 按 `/` 切分组件，折叠连续 `/`（如 `sub//file.bin` -> `["sub", "file.bin"]`，记录原始末尾含 `/` 或入参 `is_dir` 为目录属性）；若切分后 `comp_count == 0`（如 `"///"`）报空路径拒绝（`ARCX_ERR_INVALID_ARGUMENT`）；若 `comp_count > limits->max_directory_depth` 报 `ARCX_ERR_RESOURCE_LIMIT`。
-9. **`.` 与 `..` 穿越检查：** 逐组件严格比较 `clen == 1 && comp[0] == '.'` 与 `clen == 2 && comp[0] == '.' && comp[1] == '.'`，命中即拒绝（`ARCX_ERR_SECURITY_REJECTED`）。
-10. **Windows 特殊字符、保留设备名与尾随点空格检查（`NTFS_WIN32` 与 `CROSS_STRICT`，逐组件）：**
-    - **尾随空格/句点：** `comp[clen - 1] == ' ' || comp[clen - 1] == '.'` 立即拒绝（防 Win32 静默剥离绕过扩展名或覆写）。
-    - **非法字符：** 拒绝 `< > : " / \ | ? *` 及 ASCII `0x00`–`0x1F`。
-    - **保留设备名：** 截取首 `.` 前缀主干 `stem`（再剥离 `stem` 尾随空格以防御 `"CON .txt"` 变体），ASCII 大小写无关比对 `CON`、`PRN`、`AUX`、`NUL`、`COM1`–`COM9`、`LPT1`–`LPT9`（自动覆盖 `NUL.txt`、`con.tar.gz`、`COM1.bin` 等带扩展名变体），命中即拒绝（`ARCX_ERR_SECURITY_REJECTED`）。
-11. **不可变深拷贝固化 `raw_bytes`：** 拷贝原始输入字节并记录各组件相对偏移与长度。
-12. **每组件计算 `collision_key`（第 6 节）：** 按策略计算每个组件的 `coll_key`。
-13. **写入 Collision Engine Trie 并检查文件/目录前缀冲突（第 7 节）：** 检查精确重复、大小写碰撞、NFC/NFD 碰撞及文件-目录前缀冲突。
-
----
-
-## 6. Unicode 规范边界（`TASK-03 §5.2`）
-
-1. **校验与写盘零替换：** 严格使用自主 RFC-3629 字节态校验器 + `utf8proc`（仅用于比较键）；遇到非法 UTF-8 时，在支持原始字节的 `POSIX_BYTES` 保留原始字节（或以 `raw_hex` 导出 JSON），在其他策略下直接拒收条目，**严禁替换成 `?` 或 `_` 后继续写盘**。
-2. **`utf8proc` API 最小安全子集：**
-   - **`NTFS_WIN32`：** 循环调用 `utf8proc_iterate(p, rem, &cp)` -> `utf8proc_tolower(cp)` -> `utf8proc_encode_char(...)`（1:1 映射，不展开 `ß -> ss`，不折叠 NFC/NFD）；
-   - **`MACOS_APFS` / `CROSS_STRICT`：** 调用 `utf8proc_map(comp, len, &mapped, UTF8PROC_STABLE | UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD)`（显式不传递 `COMPAT` / `IGNORE` / `STRIPCC` / `LUMP` 等会消除语义差异的标志），计算后立刻深拷贝至引擎可控缓冲并调用 `utf8proc_free(mapped)` 释放。
-   - **全局 `locale` 隔离：** 全程 `0` `setlocale()` 调用。
+1. **输入对象与上限预检：**
+   - `input == NULL` 或 `raw_bytes == NULL` -> `ARCX_ERR_INVALID_ARGUMENT` (`ARCX_PERR_INVALID_ARG`, `1103`)；
+   - `raw_len == 0`（空路径 `""`）-> `ARCX_ERR_INVALID_ARGUMENT` (`ARCX_PERR_EMPTY_PATH`, `1101`)；
+   - `raw_len > limits->max_path_length` -> `ARCX_ERR_RESOURCE_LIMIT` (`ARCX_PERR_PATH_TOO_LONG`, `1301`)。
+2. **内嵌 NUL 检查：** `memchr(raw, '\0', raw_len) != NULL` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_EMBEDDED_NUL`, `1201`)（由诊断辅助按 `raw_len` 生成含 `\x00` 转义的 `display_utf8`）。
+3. **严格 RFC-3629 UTF-8 扫描 & `display_utf8` 生成：**
+   - 覆盖过长编码（`0xC0`/`0xC1`、`<0xE0 0xA0`、`<0xF0 0x90`）、代理对（`0xED 0xA0..BF`）、超范围（`> U+10FFFF`）、截断与孤立续字节；合法标 `UTF8`（或保留 `UTF16_ORIG` 溯源），任一非法字节标 `RAW_POSIX`（绝不替换为 `?`/`_`）并同步生成安全 `display_utf8`。
+4. **反斜杠 `\` 与 Win32 盘符检查（全策略生效）：**
+   - `memchr(raw, '\\', raw_len) != NULL` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_BACKSLASH_SEP`, `1202`)；归档内部相对路径以 `/` 为唯一分隔符，统一封堵 `sub\evil.txt`、UNC（`\\host\share`）、Win32 设备前缀（`\\?\`、`\\.\`）与混用穿越；
+   - `raw_len >= 2 && is_ascii_alpha(raw[0]) && raw[1] == ':'` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_WIN_DRIVE_PREFIX`, `1203`)。
+5. **全分隔符 / 零有效组件检测（先于前导 `/` 绝对路径检查）：**
+   - 全串扫描检查是否全部字节均为 `'/'`（如 `"/"`、`"///"`）：若不存在任何非 `'/'` 字节，说明折叠后组件数为 `0`、无有效条目名，统一拒为 **`ARCX_ERR_INVALID_ARGUMENT`** (`ARCX_PERR_EMPTY_COMPONENTS`, `1102`)。
+6. **前导 `/` 绝对路径拦截：**
+   - 至此字符串必含至少 1 个非 `'/'` 组件；若 `raw[0] == '/'`（如 `"/etc/passwd"`、`"//root"`、`"/a/b"`），立即拒收为 **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_ABSOLUTE_PATH`, `1204`)。
+7. **策略 UTF-8 门禁：**
+   - 若 `syntax_policy != ARCX_SYNTAX_POSIX_BYTES` 且 `encoding == ARCX_PATH_ENC_RAW_POSIX` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_INVALID_UTF8`, `1206`)。
+8. **重复 `/` 折叠、尾随 `/` 与目录深度检查：**
+   - 折叠连续 `/` 切分所有非空组件（如 `a///b//c.txt` -> `["a", "b", "c.txt"]`，保证任何切出组件 `clen >= 1`，消除中间空组件）；
+   - 记录 `has_trailing_slash = (raw[raw_len - 1] == '/')`；若 **`has_trailing_slash && input->is_dir == 0`**（后端明确声明普通文件却带尾随 `/`），报 **`ARCX_ERR_INVALID_ARGUMENT`** (`ARCX_PERR_FILE_TRAILING_SLASH`, `1104`)，禁止把普通文件误建为目录；若 `input->is_dir == 1`（合法目录，如 `"dir/"`、`"dir///"`），`is_dir` 为真并移除尾随 `/` 进行组件建树；
+   - `comp_count > limits->max_directory_depth` -> **`ARCX_ERR_RESOURCE_LIMIT`** (`ARCX_PERR_DEPTH_EXCEEDED`, `1302`)。
+9. **`.` 与 `..` 穿越检查：** 逐组件匹配 `"."` / `".."` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_TRAVERSAL_DOT`, `1205`)。
+10. **Win32 组件安全检查（当 `syntax_policy == ARCX_SYNTAX_WIN32_STRICT`，对目录和文件所有组件同等执行）：**
+    - **尾随空格 / 句点：** `comp[clen - 1] == ' ' || comp[clen - 1] == '.'` -> `ARCX_ERR_SECURITY_REJECTED` (`ARCX_PERR_TRAILING_SPACE_DOT`, `1209`)；
+    - **非法字符：** `< > : " / \ | ? *` 及 `0x00`–`0x1F` -> `ARCX_ERR_SECURITY_REJECTED` (`ARCX_PERR_WIN_ILLEGAL_CHAR`, `1207`)；
+    - **完整保留设备名：** 取首个 `.` 之前的主干 `stem` 并**剥离 `stem` 尾随 `' '`**（防御 `"CON .txt"`、`"com¹ .tar.gz"`），执行 ASCII 大小写无关比对：
+      - **`CON`, `PRN`, `AUX`, `NUL`**
+      - **`COM1`–`COM9`、`LPT1`–`LPT9`**
+      - **`COM¹`, `COM²`, `COM³`, `LPT¹`, `LPT²`, `LPT³`**（UTF-8 上标 `0xC2 0xB9`/`0xB2`/`0xB3`，U+00B9/U+00B2/U+00B3）
+      - 覆盖无扩展名、单扩展名、多扩展名以及中间目录组件（如 `dir/COM²/a.txt`），命中即拒 **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_WIN_RESERVED`, `1208`)。
+11. **固化不可变 `raw_bytes`：** 拷贝原输入字节并定位各组件 `raw_comp` 只读切片。
+12. **按 Axis B 逐组件计算 `coll_key`：** `RAW_BYTES` / `WIN32_1TO1_LOWER`（保守近似）/ `UNICODE_NFD_CASEFOLD`。
+13. **Trie 事务性插入与前缀冲突判定（见第 6 节）。**
 
 ---
 
-## 7. Collision Engine 算法与目录树 Trie 设计（`TASK-04`）
+## 6. Trie 哈希抗攻击与完整事务性插入设计（`TASK-03`）
 
-1. **为何选用目录树 Trie（替代 $O(N^2)$ 扁平列表）：**
-   - 扁平前缀循环在 10 万+ 条目时会发生平方级性能崩溃；**目录树 Trie** 使单条目插入/冲突检测复杂度固定为 $O(\sum_{k=0}^{d-1} |key_k|)$，与已归档总数无关。
-2. **数据结构定义：**
-   - 每个 `arcx_trie_node` 代表一个目录或普通文件，持有：
-     - `char *key` / `size_t key_len`（当前层组件规范化碰撞键）
-     - `uint8_t *raw_comp` / `size_t raw_comp_len`（首个胜出条目的该层原始组件字节，用于事后细分报错：`EXACT` vs `UNICODE_NORM` vs `CASE`）
-     - `uint8_t node_type`（`DIR` vs `FILE`）与 `uint8_t implicit_dir`（由父级路径隐式补齐还是归档显式条目）
-     - `children` 哈希表（开放寻址或拉链桶，FNV-1a/Wyhash 64-bit 散列 `(key, key_len)`，负载因子超 `0.7` 自动倍增扩容）
-3. **冲突裁决表：**
-   - **祖先组件遍历（`i = 0 .. comp_count - 2`）：**
-     - 子节点不存在 -> 创建隐式 `DIR` 节点并继续向下；
-     - 子节点存在且为 `FILE` -> **`ARCX_ERR_CONFLICT`**（`COLLISION_FILE_DIR`：文件阻止创建同名子目录，涵盖 `08_file_then_subfile` 与 `20_case_file_vs_subdir`）；
-     - 子节点存在且为 `DIR` -> 继续向下。
-   - **末级组件落地（`i = comp_count - 1`）：**
-     - 子节点不存在 -> 插入 `FILE` 或 `DIR` 节点；
-     - 已有 `DIR` vs 新来 `FILE` 或 已有 `FILE` vs 新来 `DIR` -> **`ARCX_ERR_CONFLICT`**（`COLLISION_FILE_DIR`，涵盖 `09_dir_then_samefile`）；
-     - 已有 `DIR` vs 新来 `DIR` -> 允许合并（同目录多次出现属合法 TAR/ZIP 常规情况；若首条为显式且本次亦重复可按需记录非致命提示，绝不产生文件覆写）；
-     - 已有 `FILE` vs 新来 `FILE` -> **`ARCX_ERR_CONFLICT`**。进一步按祖先至末级每组件 `raw_comp` 比对：全相同为 **`COLLISION_EXACT`**（涵盖 `07_duplicate_exact` 与折叠 `//` 后的 `18_dup_slash_collapse`）；若差异组件经 `UTF8PROC_STABLE | UTF8PROC_DECOMPOSE` 分解后字节相等则为 **`COLLISION_UNICODE_NORM`**（涵盖 `01_nfc_vs_nfd_cafe`）；否则为 **`COLLISION_CASE`**（涵盖 `02`/`03`/`04`/`05`/`06`）。
-4. **安全与内存边界：**
-   - Trie 插入计数受 `limits->max_entries` 约束，最大深度受 `limits->max_directory_depth` 约束；
-   - Trie 销毁与清理严格采用**显式堆栈迭代遍历**（严禁递归释放以规避深树爆栈风险）；
-   - 查找/比对只读取 `coll_key`，**零路径回写或篡改 `raw_bytes`**。
+### 6.1 抗哈希洪水（Hash Flooding）安全参数
+
+| 防护机制 | R1 强制设计契约 | 失败/超限处理 |
+|---|---|---|
+| **带密钥哈希算法** | **禁用确定性无密钥 FNV-1a/Wyhash**；全面采用 **SipHash-2-4**（对 `(key, key_len)` 散列为 64-bit 摘要） | 编译期/单测禁止回退无密钥哈希 |
+| **每实例 128-bit 随机种子** | `arcx_collision_index_create()` 通过内部平台原语 `arcx_plat_random_bytes(seed, 16)` 从 OS CSPRNG 取熵（POSIX `getrandom(2)` -> `/dev/urandom`；Win32 `BCryptGenRandom`） | **随机源失败策略：** 默认严格 **Fail-Closed** 返回 `ARCX_ERR_INTERNAL` (`ARCX_PERR_RNG_FAILED`, `1502`)；严禁静默使用全零固定种子 |
+| **探测步数硬预算** | 开放寻址线性/Robin Hood 探测（或拉链桶）设定硬预算 **`ARCX_TRIE_MAX_PROBE_STEPS = 64`**；负载因子达 `0.70` 触发提前倍增扩容，扩容后若仍触及 `64` 步极限立即熔断 | 拒绝条目并报 `ARCX_ERR_RESOURCE_LIMIT` (`ARCX_PERR_HASH_PROBE_BUDGET`, `1305`) |
+| **单目录子节点预算** | 单目录 `max_children_per_dir = min(limits->max_entries, 262144u)`（与全局 `max_entries` 联动） | 拒绝条目并报 `ARCX_ERR_RESOURCE_LIMIT` (`ARCX_PERR_DIR_CHILDREN_LIMIT`, `1304`) |
+
+### 6.2 两阶段事务性插入协议（Zero-Mutation on Conflict / OOM）
+
+**强制不变量：** 任何失败的 `arcx_collision_index_insert()`（包括冲突、资源/探针超限或任一点 `malloc`/`rehash` OOM）**绝不改动调用前的既有索引内容，也绝不遗留半途创建的隐式祖先目录节点**。
+
+1. **Phase 1 — 只读探路 + 预校验 + 独立暂存构建（0 修改既有树）：**
+   - 自 `root` 逐层查找 `comps[0 .. comp_count - 1]`：
+     - 若某既有祖先节点类型已是 `FILE` -> 立即返回 `ARCX_ERR_CONFLICT` (`1404`, `COLLISION_FILE_DIR`)（0 变更）；
+     - 若全程均命中且走到末级节点：按 `DIR` vs `DIR` 允许合并（幂等 `OK`，0 变更）；`DIR` vs `FILE` 报 `COLLISION_FILE_DIR`；`FILE` vs `FILE` 进一步对比组件原始字节分类报 `1401`/`1402`/`1403`（全程 0 变更）。
+   - 若在第 `split_idx` 层未找到匹配子节点（需新增 `k = comp_count - split_idx >= 1` 个新节点，含新建隐式祖先目录与末级节点）：
+     - 先核验全局条目预算 `total_entries + k <= limits->max_entries` 与挂接父节点 `attach_parent->child_count + 1 <= max_children_per_dir`；
+     - **原子预留父槽位（`rehash` 隔离）：** 若 `attach_parent->children` 负载因子将超 `0.70`（或需初始化首桶表），**提前分配全新双倍容量桶表**并将既有子节点按 SipHash 迁入新表（若中途探针超 `64` 或 `malloc` 失败，直接 `free` 未完成的新表并报错返回，旧 `attach_parent->children` 100% 保持原样！）；新表就绪后才切换 `attach_parent->children` 指针并释放旧表（注意：**切换前暂不插入新子节点，所以即使先扩容完成，索引语义集合与外部查询结果仍保持 100% 等价不变**；若追求连哈希表容量都不提前变，甚至可以先挂起待提交新表并在 Phase 2 一并替换 `attach_parent->children = prepared_buckets`！**规范直接采用“暂存新桶表 `pending_buckets`，Phase 2 一次性替换”**，实现扩容过程中的 100% 物理零状态变化）；
+     - **独立构建待挂接单链分支 `new_branch`：** 在内存中独立分配并串联 `comps[split_idx .. comp_count - 1]` 这 `k` 个节点与各自最小 1 槽位儿童表；预计算每层挂载所需的桶位置与 `MAX_PROBE_STEPS` 核验；此步任意分配/预算失败时，**迭代释放局部变量 `new_branch` 与 `pending_buckets`** 后直接退出，既有 Trie 保持字面零字节修改。
+2. **Phase 2 — 单点不可失败指针提交（Infallible Commit）：**
+   - 当且仅当 `new_branch` 与（若需的）`pending_buckets` 全部校验且分配成功后：在无任何可能失败操作的前提下，若存在 `pending_buckets` 则替换旧桶表并释放旧表，将 `new_branch` 根节点写入预留桶槽，`attach_parent->child_count++`、`index->total_entries += k`。
+   - 整个过程无回滚遗漏窗口，显式堆栈迭代销毁 `arcx_collision_index_destroy()` 保底无栈溢出。
 
 ---
 
-## 8. `utf8proc 2.12.0` 双平台依赖策略（`TASK-05`）
+## 7. 统一内部错误子码注册表（`TASK-07`）
 
-| 维度 | 规范要求 |
+保持 `P1-02A` [`include/arcx/types.h`](include/arcx/types.h) 的 `arcx_error_category` 数值与语义**完全不动**；以下内部稳定子码供 `arcx_error_create()` / `arcx_error_get_code()` 与结构化诊断消费（严禁依靠 `message`/`detail` 字符串匹配判断错误类型）：
+
+| 数值 (`int32_t`) | 内部枚举常量 (`arcx_path_error_code`) | 对应 `arcx_error_category` | 适用阶段 (`stage`) | 用户可见诊断 |
+|---:|---|---|---|---|
+| `1101` | `ARCX_PERR_EMPTY_PATH` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | `path_precheck` | `YES` |
+| `1102` | `ARCX_PERR_EMPTY_COMPONENTS` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | `path_syntax` | `YES` |
+| `1103` | `ARCX_PERR_INVALID_ARG` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | `path_precheck` | `YES` |
+| `1104` | `ARCX_PERR_FILE_TRAILING_SLASH` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | `path_syntax` | `YES` |
+| `1201` | `ARCX_PERR_EMBEDDED_NUL` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_precheck` | `YES` |
+| `1202` | `ARCX_PERR_BACKSLASH_SEP` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
+| `1203` | `ARCX_PERR_WIN_DRIVE_PREFIX` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
+| `1204` | `ARCX_PERR_ABSOLUTE_PATH` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
+| `1205` | `ARCX_PERR_TRAVERSAL_DOT` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
+| `1206` | `ARCX_PERR_INVALID_UTF8` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_utf8` | `YES` |
+| `1207` | `ARCX_PERR_WIN_ILLEGAL_CHAR` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
+| `1208` | `ARCX_PERR_WIN_RESERVED` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
+| `1209` | `ARCX_PERR_TRAILING_SPACE_DOT` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
+| `1301` | `ARCX_PERR_PATH_TOO_LONG` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `path_precheck` | `YES` |
+| `1302` | `ARCX_PERR_DEPTH_EXCEEDED` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `path_syntax` | `YES` |
+| `1303` | `ARCX_PERR_ENTRIES_EXCEEDED` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `collision_index` | `YES` |
+| `1304` | `ARCX_PERR_DIR_CHILDREN_LIMIT` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `collision_index` | `YES` |
+| `1305` | `ARCX_PERR_HASH_PROBE_BUDGET` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `collision_hash` | `YES` |
+| `1401` | `ARCX_PERR_COLLISION_EXACT` | `ARCX_ERR_CONFLICT` (`10`) | `collision_index` | `YES` |
+| `1402` | `ARCX_PERR_COLLISION_CASE` | `ARCX_ERR_CONFLICT` (`10`) | `collision_index` | `YES` |
+| `1403` | `ARCX_PERR_COLLISION_UNICODE_NORM` | `ARCX_ERR_CONFLICT` (`10`) | `collision_index` | `YES` |
+| `1404` | `ARCX_PERR_COLLISION_FILE_DIR` | `ARCX_ERR_CONFLICT` (`10`) | `collision_index` | `YES` |
+| `1501` | `ARCX_PERR_OOM` | `ARCX_ERR_INTERNAL` (`70`) | `path_alloc` / `collision_index` | `INTERNAL_DIAG` *(仅输出脱敏固定提示，不泄漏指针)* |
+| `1502` | `ARCX_PERR_RNG_FAILED` | `ARCX_ERR_INTERNAL` (`70`) | `collision_hash` | `INTERNAL_DIAG` |
+
+---
+
+## 8. `utf8proc 2.12.0` 可信来源、校验与双平台接入策略（`TASK-08`）
+
+| 规范维度 | R1 实证核验结论与强制要求 |
 |---|---|
-| **固定版本与许可** | 上游组件：`utf8proc` **`2.12.0`**（Unicode **`18.0.0`**），许可证：**`MIT / Expat`** |
-| **Linux `SYSTEM` 模式** | `ARCX_DEPENDENCY_MODE=SYSTEM` 下仅离线检索系统开发包（`find_package(utf8proc CONFIG QUIET)` -> `pkg_check_modules(libutf8proc)` -> `find_path`/`find_library`），找不到直接 `FATAL_ERROR`；私有链接并依赖 `--exclude-libs,ALL` + `libarcx.map` 防止符号渗漏 |
-| **Windows 与 `PORTABLE` 模式（离线自包含）** | 通过独立准备脚本（`scripts/prepare_utf8proc.{sh,ps1}`，不在 CMake configure 期执行）从官方发布包 `https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz` 下载，强制比对硬编码官方 **`SHA-256`** 后解压至离线厂商目录 `third_party/utf8proc/`（或经 `-DARCX_UTF8PROC_SOURCE_DIR=` 传入离线源路径）；CMake 全程强制 `FETCHCONTENT_FULLY_DISCONNECTED=ON` 禁止静默联网 |
-| **Windows DLL 符号零泄漏红线** | 静态编译内嵌 `utf8proc.c` + `utf8proc_data.c` 时**必须定义 `-DUTF8PROC_STATIC` 且保持 `C_VISIBILITY_PRESET hidden`**，阻止 `utf8proc.h` 默认添加 `__declspec(dllexport)`，确保 Windows `arcx.dll` 仍保持严格精确的公共符号白名单 |
-| **许可证归档与 SBOM** | 随库归档上游 `LICENSE.md` 至 `third_party/licenses/utf8proc-2.12.0-LICENSE.md`，并在 `PORTABLE`/发布清单及 SPDX/CycloneDX SBOM 中记录组件名、版本 `2.12.0`、Unicode `18.0.0`、校验和与 `MIT` SPDX 标识 |
-| **升级与漏洞响应流程** | 任何版本升级或安全补丁必须：1) 重新核对官方源码哈希；2) 全量重跑 `P1-02B` 20×4 矩阵 + 13 项边界集 + Windows NTFS 实卷测试 + ASan/UBSan + LibFuzzer/OSS-Fuzz 回归集；3) 更新 SBOM 与文档记录 |
+| **精确版本与上游提交** | 上游仓库：`https://github.com/JuliaStrings/utf8proc`；版本 **`2.12.0`**（Unicode **`18.0.0`**）；发布标签 `refs/tags/v2.12.0` 为轻量标签，指向 commit **`79cdd5ab40c79afa559f689ffc13b76812dee1ac`**（GitHub web-flow GPG 签名密钥 `B5690EEEBB952194`，PR `#358`，Git tree OID `c690084ec566926a10000e00ee49d90fe48cc441`） |
+| **实际源码包 URL 与 SHA-256** | **唯一官方 Release 发布压缩包：** `https://github.com/JuliaStrings/utf8proc/releases/download/v2.12.0/utf8proc-2.12.0.tar.gz`（大小 `204,791` B），直接实测 **`SHA-256` = `a393fbef160835fb315bc3e91ba8d86f7a73a7cec9e6198b6c60b848b498bfeb`** *(注意区分 GitHub 自动 tag 快照 `archive/refs/tags/v2.12.0.tar.gz`（`207,976` B，哈希 `f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111`）；实测解压源码树与 commit `79cdd5a` git tree **逐字节一致**)* |
+| **上游校验发布与可信策略** | 上游 GitHub Release 页面未提供官方 `.sha256` 或 `.asc` 签名资产；**严禁直接把第三方镜像站点提供的哈希当成官方签名**。ARCX 可信链采用：**硬编码官方 Release 下载 URL + 脚本/构建双重校验上述实测 `SHA-256` + 保留上游 GPG 签名 commit `79cdd5a`（tree `c690084e...`）核验记录** |
+| **Linux `SYSTEM` 模式** | 支持：仅离线查找系统开发包（`find_package` -> `pkg_check_modules` -> `find_path`/`find_library`），私有链接配合 `--exclude-libs,ALL` + `libarcx.map` |
+| **Linux `PORTABLE` 模式** | 支持：通过前置离线脚本 `scripts/prepare_utf8proc.sh` 校对上述 SHA-256 后解压至 `third_party/utf8proc/`（或传 `-DARCX_UTF8PROC_SOURCE_DIR=`），配合 `UTF8PROC_STATIC` + `-fvisibility=hidden` 静态编译内嵌 |
+| **Windows `SYSTEM` 模式** | **明确标记为 `UNSUPPORTED`**（如在 Windows 强行指定 `ARCX_DEPENDENCY_MODE=SYSTEM` + `ARCX_ENABLE_UTF8PROC=ON`，CMake `FATAL_ERROR` 直接拒绝并提示改用 `PORTABLE` 离线模式） |
+| **Windows `PORTABLE` 与导出防泄漏** | 通过 `scripts/prepare_utf8proc.ps1` 下载/校对离线解压 `utf8proc.c` + `utf8proc_data.c`，编译目标**强制定义 `UTF8PROC_STATIC` 且保持 `C_VISIBILITY_PRESET hidden`**（阻止 `utf8proc.h` 添加 `__declspec(dllexport)`），严保 `arcx.dll` / `libarcx.so` 零 `utf8proc_*` 导出符号 |
+| **准备脚本 vs CMake 边界** | 下载与 SHA-256 校验**只允许**在独立前置准备脚本 `scripts/prepare_utf8proc.{sh,ps1}` 执行；CMake configure/build 期恒定锁定 `FETCHCONTENT_FULLY_DISCONNECTED=ON` 绝不静默联网 |
+| **许可与 SBOM 归档** | 上游 `LICENSE.md` 同时包含 **`MIT / Expat`**（代码许可）与 **`Unicode Data License`**（`utf8proc_data.c`，Unicode `18.0.0`），须完整归档至 `third_party/licenses/utf8proc-2.12.0-LICENSE.md` 并双项登记入 SBOM |
 
 ---
 
-## 9. 完整测试矩阵映射（`TASK-06`：保留 `P0-10` 20 组用例 + 13 项增补边界）
+## 9. 修订后的完整测试矩阵映射（`TASK-01`/`03`/`06`/`09`）
 
-### 9.1 映射原则（公共模型误差码对应）
-- `OK` -> `ARCX_STATUS_OK`
-- `ERR_BACKSLASH_SEP` / `ERR_INVALID_UTF8` / `ERR_WIN_RESERVED` / `ERR_WIN_ILLEGAL_CHAR` / `ERR_TRAILING_SPACE_DOT` / `ERR_TRAVERSAL` / `ERR_PATH_NUL` -> `ARCX_STATUS_ERROR` (`ARCX_ERR_SECURITY_REJECTED` + 细粒度 `code`)
-- `ERR_EMPTY_PATH` / `ERR_INVALID_ARG` -> `ARCX_STATUS_ERROR` (`ARCX_ERR_INVALID_ARGUMENT`)
-- `ERR_PATH_TOO_LONG` / `ERR_DEPTH_EXCEEDED` -> `ARCX_STATUS_ERROR` (`ARCX_ERR_RESOURCE_LIMIT`)
-- `ERR_COLLISION_*` -> `ARCX_STATUS_ERROR` (`ARCX_ERR_CONFLICT` + 细粒度 `code`)
+### 9.1 原 `P0-10` 20 组路径案例 × 4 策略映射表（全量需在 `P1-02B` 生产套件新增单测：`NEED_NEW=YES`）
 
-### 9.2 原 `P0-10` 20 组路径案例 × 4 策略完整映射表
+| 原案例编号 | 输入路径（`e1` / `e2`） | 验证目标 | `POSIX_BYTES` | `NTFS_WIN32` | `MACOS_APFS` | `CROSS_STRICT` | 映射 Category / Subcode | `P1-02B` 新单测函数/用例名 | 新增 |
+|---|---|---|---|---|---|---|---|---|---|
+| `01_nfc_vs_nfd_cafe` | `dir/café.txt` vs `dir/cafe\u0301.txt` | NFC vs NFD 等价碰撞 | `OK / OK` | `OK / OK` *(保守模型不折叠 NFC/NFD)* | `COLLISION_UNICODE_NORM` | `COLLISION_UNICODE_NORM` | `CONFLICT` / `1403` | `test_path_collision::nfc_vs_nfd` | `YES` |
+| `02_ascii_case` | `Readme.md` vs `README.MD` | ASCII 大小写碰撞 | `OK / OK` | `COLLISION_CASE` | `COLLISION_CASE` | `COLLISION_CASE` | `CONFLICT` / `1402` | `test_path_collision::ascii_case` | `YES` |
+| `03_unicode_case_eacute` | `cafÉ.txt` vs `café.txt` | Unicode 拉丁重音大小写 | `OK / OK` | `COLLISION_CASE` | `COLLISION_CASE` | `COLLISION_CASE` | `CONFLICT` / `1402` | `test_path_collision::unicode_case_eacute` | `YES` |
+| `04_unicode_case_greek` | `Ω.txt` vs `ω.txt` | Unicode 希腊字母大小写 | `OK / OK` | `COLLISION_CASE` | `COLLISION_CASE` | `COLLISION_CASE` | `CONFLICT` / `1402` | `test_path_collision::unicode_case_greek` | `YES` |
+| `05_german_sharp_s` | `straße.txt` vs `STRASSE.txt` | 1:1 tolower vs Casefold 差异 | `OK / OK` | `OK / OK` | `COLLISION_CASE` | `COLLISION_CASE` | `CONFLICT` / `1402` | `test_path_collision::german_sharp_s` | `YES` |
+| `06_nfc_plus_case` | `CAFÉ.txt` vs `cafe\u0301.txt` | NFC+大写 vs NFD+小写 | `OK / OK` | `OK / OK` | `COLLISION_CASE` | `COLLISION_CASE` | `CONFLICT` / `1402` | `test_path_collision::nfc_plus_case` | `YES` |
+| `07_duplicate_exact` | `sub/file.bin` ×2 | 精确重复 | `COLLISION_EXACT` | `COLLISION_EXACT` | `COLLISION_EXACT` | `COLLISION_EXACT` | `CONFLICT` / `1401` | `test_path_collision::duplicate_exact` | `YES` |
+| `08_file_then_subfile` | `pkg/item` vs `pkg/item/sub.txt` | 先文件后同名子目录 | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `CONFLICT` / `1404` | `test_path_collision::file_then_subfile` | `YES` |
+| `09_dir_then_samefile` | `pkg/obj` (dir) vs `pkg/OBJ` (file) | 先目录后大小写文件 | `OK / OK` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `CONFLICT` / `1404` | `test_path_collision::dir_then_samefile` | `YES` |
+| `10_backslash_sep` | `sub\evil.txt` | 反斜杠统一拒收 | `REJECT` (`1202`) | `REJECT` (`1202`) | `REJECT` (`1202`) | `REJECT` (`1202`) | `SECURITY_REJECTED` / `1202` | `test_path_parser::backslash_sep` | `YES` |
+| `11_win_reserved_con` | `CON` | Windows 保留设备名 | `OK` | `REJECT` (`1208`) | `OK` | `REJECT` (`1208`) | `SECURITY_REJECTED` / `1208` | `test_path_parser::win_reserved_con` | `YES` |
+| `12_win_reserved_nul_ext` | `sub/nul.tar.gz` | 保留主干多扩展名 | `OK` | `REJECT` (`1208`) | `OK` | `REJECT` (`1208`) | `SECURITY_REJECTED` / `1208` | `test_path_parser::win_reserved_nul_ext` | `YES` |
+| `13_win_illegal_colon` | `sub/a:b.txt` | Windows 非法字符 `:` | `OK` | `REJECT` (`1207`) | `OK` | `REJECT` (`1207`) | `SECURITY_REJECTED` / `1207` | `test_path_parser::win_illegal_colon` | `YES` |
+| `14_trailing_space` | `sub/name ` | 组件尾随空格 | `OK` | `REJECT` (`1209`) | `OK` | `REJECT` (`1209`) | `SECURITY_REJECTED` / `1209` | `test_path_parser::trailing_space` | `YES` |
+| `15_trailing_dot` | `sub/name.` | 组件尾随句点 | `OK` | `REJECT` (`1209`) | `OK` | `REJECT` (`1209`) | `SECURITY_REJECTED` / `1209` | `test_path_parser::trailing_dot` | `YES` |
+| `16_raw_non_utf8_posix` | `bin/\xFF\xFE.dat` ×2 | 非 UTF-8 保真 vs 拒收 | `OK / COLLISION_EXACT` | `REJECT` (`1206`) | `REJECT` (`1206`) | `REJECT` (`1206`) | `CONFLICT` (`1401`) / `SECURITY_REJECTED` (`1206`) | `test_path_collision::raw_non_utf8` | `YES` |
+| `17_valid_emoji_zh` | `dir/中文_🚀.txt` | 多字节 UTF-8 保真 | `OK` | `OK` | `OK` | `OK` | `ARCX_STATUS_OK` | `test_path_parser::valid_emoji_zh` | `YES` |
+| `18_dup_slash_collapse` | `sub//file.bin` vs `sub/file.bin` | 重复 `/` 折叠碰撞 | `COLLISION_EXACT` | `COLLISION_EXACT` | `COLLISION_EXACT` | `COLLISION_EXACT` | `CONFLICT` / `1401` | `test_path_collision::dup_slash_collapse` | `YES` |
+| `19_trailing_space_dot_mix` | `sub/evil . ` | 尾随空格+句点混合 | `OK` | `REJECT` (`1209`) | `OK` | `REJECT` (`1209`) | `SECURITY_REJECTED` / `1209` | `test_path_parser::trailing_space_dot_mix` | `YES` |
+| `20_case_file_vs_subdir` | `pkg/sub` vs `PKG/SUB/leaf.txt` | 大小写父文件 vs 子目录 | `OK / OK` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `CONFLICT` / `1404` | `test_path_collision::case_file_vs_subdir` | `YES` |
 
-| 原案例编号 | 输入路径（`e1` / `e2`） | 验证目标 | `POSIX_BYTES` | `NTFS_WIN32` | `MACOS_APFS` | `CROSS_STRICT` | 映射 `arcx_error_category` | `P1-02B` 新单测函数/用例名 |
-|---|---|---|---|---|---|---|---|---|
-| `01_nfc_vs_nfd_cafe` | `dir/café.txt` vs `dir/cafe\u0301.txt` | NFC vs NFD 等价碰撞 | `OK / OK` | `OK / OK` | `COLLISION_UNICODE_NORM` | `COLLISION_UNICODE_NORM` | `CONFLICT` | `test_path_collision::nfc_vs_nfd` |
-| `02_ascii_case` | `Readme.md` vs `README.MD` | ASCII 大小写碰撞 | `OK / OK` | `COLLISION_CASE` | `COLLISION_CASE` | `COLLISION_CASE` | `CONFLICT` | `test_path_collision::ascii_case` |
-| `03_unicode_case_eacute` | `cafÉ.txt` vs `café.txt` | Unicode 拉丁重音大小写 | `OK / OK` | `COLLISION_CASE` | `COLLISION_CASE` | `COLLISION_CASE` | `CONFLICT` | `test_path_collision::unicode_case_eacute` |
-| `04_unicode_case_greek` | `Ω.txt` vs `ω.txt` | Unicode 希腊字母大小写 | `OK / OK` | `COLLISION_CASE` | `COLLISION_CASE` | `COLLISION_CASE` | `CONFLICT` | `test_path_collision::unicode_case_greek` |
-| `05_german_sharp_s` | `straße.txt` vs `STRASSE.txt` | `1:1 tolower` vs 全 `CASEFOLD` 差异 | `OK / OK` | `OK / OK` | `COLLISION_CASE` | `COLLISION_CASE` | `CONFLICT` | `test_path_collision::german_sharp_s` |
-| `06_nfc_plus_case` | `CAFÉ.txt` vs `cafe\u0301.txt` | NFC+大写 vs NFD+小写 | `OK / OK` | `OK / OK` | `COLLISION_CASE` *(或 NFD+Case 组合冲突)* | `COLLISION_CASE` | `CONFLICT` | `test_path_collision::nfc_plus_case` |
-| `07_duplicate_exact` | `sub/file.bin` ×2 | 精确路径重复 | `COLLISION_EXACT` | `COLLISION_EXACT` | `COLLISION_EXACT` | `COLLISION_EXACT` | `CONFLICT` | `test_path_collision::duplicate_exact` |
-| `08_file_then_subfile` | `pkg/item` vs `pkg/item/sub.txt` | 先文件后同名目录子文件 | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `CONFLICT` | `test_path_collision::file_then_subfile` |
-| `09_dir_then_samefile` | `pkg/obj` (dir) vs `pkg/OBJ` (file) | 先目录后大小写碰撞文件 | `OK / OK` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `CONFLICT` | `test_path_collision::dir_then_samefile` |
-| `10_backslash_sep` | `sub\evil.txt` | 反斜杠分隔符统一拒收 | `ERR_BACKSLASH_SEP` | `ERR_BACKSLASH_SEP` | `ERR_BACKSLASH_SEP` | `ERR_BACKSLASH_SEP` | `SECURITY_REJECTED` | `test_path_parser::backslash_sep` |
-| `11_win_reserved_con` | `CON` | Windows 保留设备名 | `OK` | `ERR_WIN_RESERVED` | `OK` | `ERR_WIN_RESERVED` | `SECURITY_REJECTED` | `test_path_parser::win_reserved_con` |
-| `12_win_reserved_nul_ext` | `sub/nul.tar.gz` | 保留主干带多扩展名 | `OK` | `ERR_WIN_RESERVED` | `OK` | `ERR_WIN_RESERVED` | `SECURITY_REJECTED` | `test_path_parser::win_reserved_nul_ext` |
-| `13_win_illegal_colon` | `sub/a:b.txt` | Windows 非法字符（ADS/冒号） | `OK` | `ERR_WIN_ILLEGAL_CHAR` | `OK` | `ERR_WIN_ILLEGAL_CHAR` | `SECURITY_REJECTED` | `test_path_parser::win_illegal_colon` |
-| `14_trailing_space` | `sub/name ` | 组件尾随空格 | `OK` | `ERR_TRAILING_SPACE_DOT` | `OK` | `ERR_TRAILING_SPACE_DOT` | `SECURITY_REJECTED` | `test_path_parser::trailing_space` |
-| `15_trailing_dot` | `sub/name.` | 组件尾随句点 | `OK` | `ERR_TRAILING_SPACE_DOT` | `OK` | `ERR_TRAILING_SPACE_DOT` | `SECURITY_REJECTED` | `test_path_parser::trailing_dot` |
-| `16_raw_non_utf8_posix` | `bin/\xFF\xFE.dat` ×2 | 非 UTF-8 原始字节保真 vs 拒绝 | `OK / COLLISION_EXACT` | `ERR_INVALID_UTF8` | `ERR_INVALID_UTF8` | `ERR_INVALID_UTF8` | `CONFLICT` / `SECURITY_REJECTED` | `test_path_collision::raw_non_utf8` |
-| `17_valid_emoji_zh` | `dir/中文_🚀.txt` | 多字节 UTF-8 与 4 字节 Emoji 保真 | `OK` | `OK` | `OK` | `OK` | `ARCX_STATUS_OK` | `test_path_parser::valid_emoji_zh` |
-| `18_dup_slash_collapse` | `sub//file.bin` vs `sub/file.bin` | 重复 `/` 折叠后精确碰撞 | `COLLISION_EXACT` | `COLLISION_EXACT` | `COLLISION_EXACT` | `COLLISION_EXACT` | `CONFLICT` | `test_path_collision::dup_slash_collapse` |
-| `19_trailing_space_dot_mix` | `sub/evil . ` | 混合尾随空格+句点 | `OK` | `ERR_TRAILING_SPACE_DOT` | `OK` | `ERR_TRAILING_SPACE_DOT` | `SECURITY_REJECTED` | `test_path_parser::trailing_space_dot_mix` |
-| `20_case_file_vs_subdir` | `pkg/sub` vs `PKG/SUB/leaf.txt` | 大小写碰撞父文件与子目录 | `OK / OK` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `COLLISION_FILE_DIR` | `CONFLICT` | `test_path_collision::case_file_vs_subdir` |
+### 9.2 扩充补充单元测试矩阵（原 13 项 + R1 新增安全/事务/边界测试，均 `NEED_NEW=YES`）
 
-> *(注：第 06 组 `CAFÉ.txt` vs `cafe\u0301.txt` 在 `P0-10` 原型 `classify_diff_cause` 中先经纯 `DECOMPOSE` 检测未相等，故归入 `ERR_COLLISION_CASE`；无论是按规范碰撞还是大小写碰撞，均返回 `ARCX_ERR_CONFLICT`，且单测可保留此精确子码或细分组合子码。)*
-
-### 9.3 新增 13 项必须覆盖的补充单元测试映射（均为新增测试 `NEED_NEW=YES`）
-
-| 补充编号 | 场景 | 全策略预期结果与分类 | 新增测试名 |
+| 编号 | 测试场景 | 预期结果、错误分类与子码 | `P1-02B` 新单测函数/用例名 |
 |---|---|---|---|
-| `S-01` | 空路径 `""` | 拒绝：`ARCX_ERR_INVALID_ARGUMENT` | `test_path_parser::empty_path` |
-| `S-02` | 内嵌 NUL (`"dir/a\0b.txt"`) | 拒绝：`ARCX_ERR_SECURITY_REJECTED` | `test_path_parser::embedded_nul` |
-| `S-03` | 全斜杠/空组件（`"///"`） | 拒绝：`ARCX_ERR_INVALID_ARGUMENT`（区别于 `sub//file.bin` 折叠后仍具非空组件） | `test_path_parser::slash_only_empty_comps` |
-| `S-04` | 多重连续分隔符（`"a///b//c.txt"` vs `"a/b/c.txt"`） | 折叠为 `["a","b","c.txt"]` 并检出 `COLLISION_EXACT`（`ARCX_ERR_CONFLICT`）；`"dir///"` 折叠为目录 `["dir"]` | `test_path_collision::multi_slash_collapse` |
-| `S-05` | 绝对路径（`"/etc/passwd"`、`"//root"`） | 拒绝：`ARCX_ERR_SECURITY_REJECTED` | `test_path_parser::absolute_leading_slash` |
-| `S-06` | UNC 与 Win32 设备/盘符路径（`\\server\s`、`\\?\C:\x`、`\\.\NUL`、`C:rel`、`C:\abs`） | 全 4 策略一律拒绝：`ARCX_ERR_SECURITY_REJECTED` | `test_path_parser::win_prefixes_unc_device` |
-| `S-07` | 深层组件（129 层超默认 `max_directory_depth=128`；及放宽限制下 1,000 层迭代清理） | 超限报 `ARCX_ERR_RESOURCE_LIMIT`；1,000 层清理零栈溢出（ASan 验证） | `test_path_collision::deep_tree_and_limit` |
-| `S-08` | 超长路径（4097B 超默认 `max_path_length=4096`） | 超限报 `ARCX_ERR_RESOURCE_LIMIT` | `test_path_parser::oversized_path_limit` |
-| `S-09` | UTF-8 边界与畸形序列（`U+0080`/`U+07FF`/`U+0800`/`U+D7FF`/`U+E000`/`U+10FFFF`；过长 `\xC0\xAF`/`\xE0\x80\xAF`/`\xF0\x80\x80\xAF`；代理对 `\xED\xA0\x80`；超上限 `\xF4\x90\x80\x80`；截断与孤立续字节） | 合法极值均接受；非法字节在 `POSIX_BYTES` 标 `RAW_POSIX` 且可无损构造 `display_utf8` `\xHH`，其余 3 策略全拒绝 `ARCX_ERR_SECURITY_REJECTED` | `test_path_utf8::rfc3629_boundaries_and_malformed` |
-| `S-10` | Unicode 大小写映射差异（`İ`/`i\u0307`、`Σ`/`σ`/`ς`、`CON .txt` 空间主干） | 按对应策略正确折叠且不修改 `raw_bytes`；`"CON .txt"` 等全覆盖 Win32 保留名拦截 | `test_path_collision::unicode_case_edge_and_win_stem` |
-| `S-11` | 文件/目录双向前缀冲突（同目录 `a` dir 后 `a/b` 合法合并、`a` file 后 `a/b` 拒收、`a/b` 后 `a` file 拒收、大小写折叠父目录碰撞） | 冲突均报 `ARCX_ERR_CONFLICT` (`COLLISION_FILE_DIR`) | `test_path_collision::file_dir_bidirectional` |
-| `S-12` | `raw_bytes` 全路径不可变验证（含 accepted 路径与被拒路径的诊断视图） | 断言 `memcmp(raw, view.raw_bytes, raw_len) == 0` 恒成立，且 `display_utf8` 为合法 UTF-8 | `test_path_parser::raw_bytes_immutable_invariant` |
-| `S-13` | OOM 注入分配失败回滚与 ASan 清理路径 | 模拟第 $k$ 次堆分配失败后，零部分内存泄漏、Trie 保持一致状态、`detect_leaks=1` `PASS` | `test_path_oom::oom_rollback_and_leak_free` |
+| `S-01` | 空路径 `""` 与 `raw_bytes == NULL` | `ARCX_ERR_INVALID_ARGUMENT` (`1101` / `1103`) | `test_path_parser::empty_path` |
+| `S-02` | 内嵌 NUL (`"dir/a\0b.txt"`) | `ARCX_ERR_SECURITY_REJECTED` (`1201`) + `\x00` 安全展示 | `test_path_parser::embedded_nul` |
+| `S-03` | 全分隔符（`"/"`、`"///"`）与普通文件尾随 `/`（`"f/"`, `is_dir=0`） | Step 5/8 先行拒绝为 `ARCX_ERR_INVALID_ARGUMENT` (`1102` / `1104`) | `test_path_parser::slash_only_empty_comps` |
+| `S-04` | 多重 `///` 折叠与目录尾随 `/`（`"a///b//c.txt"`、`"dir///"` `is_dir=1`） | `"dir///"` 合法合并；重复目标检出 `ARCX_ERR_CONFLICT` (`1401`) | `test_path_collision::multi_slash_collapse` |
+| `S-05` | 带非空组件的绝对前导 `/`（`"/etc/passwd"`、`"//root"`） | Step 6 拒为 `ARCX_ERR_SECURITY_REJECTED` (`1204`) | `test_path_parser::absolute_leading_slash` |
+| `S-06` | UNC、`\\?\`、`\\.\` 与盘符（`\\s\x`、`\\?\C:\a`、`\\.\NUL`、`C:rel`） | Step 4 全 4 策略拒为 `ARCX_ERR_SECURITY_REJECTED` (`1202`/`1203`) | `test_path_parser::win_prefixes_unc_device` |
+| `S-07` | 深层组件（129 层超限与 1,000 层迭代清理） | 129 层 `ARCX_ERR_RESOURCE_LIMIT` (`1302`)；1,000 层零栈溢出 | `test_path_collision::deep_tree_and_limit` |
+| `S-08` | 超长路径（4097B 超 `max_path_length=4096`） | `ARCX_ERR_RESOURCE_LIMIT` (`1301`) | `test_path_parser::oversized_path_limit` |
+| `S-09` | RFC-3629 UTF-8 极限与畸形字节（overlong/代理对/超 `U+10FFFF`/截断/续字节） | 仅 `POSIX_BYTES` 标 `RAW_POSIX`；其余拒收 `1206` | `test_path_utf8::rfc3629_boundaries_and_malformed` |
+| `S-10` | Unicode 大小写特例 & 主干空格（`İ`/`i\u0307`、`Σ`/`σ`/`ς`、`"CON .txt"`） | 按轴规则折叠；`"CON .txt"` 稳定拦为 `1208` | `test_path_collision::unicode_case_edge_and_win_stem` |
+| `S-11` | 文件/目录双向前缀冲突（目录合并 vs 文件/目录双向互拦） | 同名双目录允许合并；跨类型均 `1404` (`ARCX_ERR_CONFLICT`) | `test_path_collision::file_dir_bidirectional` |
+| `S-12` | `raw_bytes` 全路径不可变不变量断言 | `memcmp(raw, view.raw_bytes, raw_len) == 0` 恒成立 | `test_path_parser::raw_bytes_immutable_invariant` |
+| `S-13` | `arcx_prepared_path` OOM 注入与 ASan 零泄漏回滚 | `detect_leaks=1` `PASS`；返回 `1501` (`ARCX_ERR_INTERNAL`) | `test_path_oom::oom_rollback_and_leak_free` |
+| `S-14` | **R1 新增：** `COM¹`/`COM²`/`COM³` 上标设备名（大小写/扩展名/目录/`COM¹ .txt`） | `NTFS_WIN32` / `CROSS_STRICT` 拒为 `1208`（`P1-02B-02`） | `test_path_parser::win_reserved_superscript_com` |
+| `S-15` | **R1 新增：** `LPT¹`/`LPT²`/`LPT³` 上标设备名（大小写/扩展名/目录/`lpt² .log`） | `NTFS_WIN32` / `CROSS_STRICT` 拒为 `1208`（`P1-02B-02`） | `test_path_parser::win_reserved_superscript_lpt` |
+| `S-16` | **R1 新增：** 全保留设备名单/多扩展名与主干空格全排列校验 | 全部 ASCII + 上标变体稳定拒为 `1208`（`P1-02B-02`） | `test_path_parser::win_reserved_all_extensions` |
+| `S-17` | **R1 新增：** 哈希碰撞压力、硬探测上限 `64` 与大量同目录子节点预算 | 大量同层键稳健扩容；超 `max_children` 或探针超限报 `1304`/`1305` | `test_path_collision::hash_flooding_budget` |
+| `S-18` | **R1 新增：** `insert` 节点/`rehash` 扩容逐点 OOM 原子性 | 失败不修改旧树、旧键查询不受损、`children` 旧桶表完好，ASan 0 泄漏 | `test_path_collision::insert_atomicity_on_oom` |
+| `S-19` | **R1 新增：** 深路径末层或中间层冲突后隐式祖先目录回滚 | 失败后 `a/b/c` 等未提交隐式目录全部撤销，后续正常查询/建树零污染 | `test_path_collision::rollback_after_conflict` |
+| `S-20` | **R1 新增：** Path View 输入/输出借用生命周期与不可信 `display_utf8` | `arcx_path_input` 忽略任何伪造视图；`destroy()` 后契约验证；`UTF16_ORIG` 验证 | `test_path_parser::view_borrowing_lifecycle_and_untrusted_display` |
+| `S-21` | **R1 新增：** 错误子码稳定性 & NTFS 保守策略对照（含目录级大小写敏感说明边界） | `arcx_error_get_code()` 精确返 `1101`–`1502`；`NTFS_WIN32` 不对大小写碰撞松口 | `test_path_error::subcode_stability_and_ntfs_policy` |
 
-> **macOS 实卷重申：** 本表 `MACOS_APFS` 单元测试验证内存规范计算与碰撞键逻辑，**macOS APFS 真实内核卷验证继续保持 `DEFERRED`**，严禁冒充实机验证通过。
+> **macOS 实卷重申：** `MACOS_APFS` 单元测试仅覆盖内存规范键逻辑，**macOS APFS 真实内核卷验证继续标记 `DEFERRED`**。
 
 ---
 
 ## 10. 安全威胁与失败处理设计
 
-1. **ZipSlip / 混合分隔符穿越：** 由前置 `.`/`..`/前导 `/` / `\` 全局拒收与盘符/UNC/设备检查阻断，不经过字符串拼接回退。
-2. **Win32 保留名/ADS/尾点绕过：** 逐组件校验 `< > : " | ? *`（含 NTFS Alternate Data Stream 冒号）、保留名 + `.扩展名` + 主干尾部空格，以及组件末尾 `' '` / `'.'`。
-3. **非 UTF-8 替换碰撞与终端注入：** 绝不将非法字节替换成 `?`/`_`；`display_utf8` 对全部控制字符 `0x00`–`0x1F`、`0x7F` 及非 UTF-8 字节进行 `\xHH` 转义。
-4. **OOM 与算法复杂度 DoS 防御：** 目录树 Trie 按条目哈希均摊 $O(1)$ 查找每层子项；受 `max_entries`、`max_path_length`、`max_directory_depth` 预算约束；失败返回明确 `ARCX_ERR_CONFLICT` / `ARCX_ERR_SECURITY_REJECTED` / `ARCX_ERR_RESOURCE_LIMIT` / `ARCX_ERR_INVALID_ARGUMENT` / `ARCX_ERR_INTERNAL` 并完整清理局部堆分配。
+1. **ZipSlip / 混用分隔符 / Win32 设备陷阱：** 前置 NUL、`\`（含 UNC/`\\?\`/`\\.\`）、`X:`、前导 `/`、`.`/`..` 与保留名（ASCII + `¹²³` 上标 + 主干空格 + 全扩展名）均在组件级完成拒收。
+2. **非 UTF-8 替换碰撞 & 展示注入：** 绝不以 `?`/`_` 替换写入；`display_utf8` 仅由库内自主构造并对控制字符与非 UTF-8 字节统一转义 `\xHH`。
+3. **算法 DoS 与 OOM 状态破坏防御：** 128-bit CSPRNG 每实例随机密钥 SipHash-2-4、探针硬上限 `64`、单目录子节点预算及“两阶段预分配-单点提交”事务性插入，根除哈希洪水与半残余隐式目录污染。
 
 ---
 
-## 11. `P1-02B-01` ～ `P1-02B-05` 后续实施任务拆分
+## 11. `P1-02B-01` ～ `P1-02B-05` 后续实施拆分
 
-| 子任务 | 职责范围与交付物 | 前置依赖 | 验收标准 |
+| 子任务 | 职责与交付物 | 前置 | 验收门槛 |
 |---|---|---|---|
-| **`P1-02B-01`** | **CMake `utf8proc 2.12.0` 双模式接入与许可证/SBOM 归档**：新增离线校验脚本 `scripts/prepare_utf8proc.{sh,ps1}`（官方 SHA-256 校验）、更新 `ArcxDependencies.cmake` 支持 Linux `SYSTEM` 与离线 `PORTABLE`/Windows `UTF8PROC_STATIC` 静态内嵌、归档 MIT `LICENSE.md`；验证 `libarcx.so` & `arcx.dll` **零 `utf8proc_*` 导出符号** | 本设计审查冻结批准 | Linux GCC/Clang & Windows MSVC/Clang 离线构建 `RC=0`；ELF/PE 精确导出审计零泄漏 |
-| **`P1-02B-02`** | **数据结构、RFC-3629 UTF-8 校验、`display_utf8` 与组件解析器**：交付 `include/arcx/` 路径草案视图（如需公开）与内部 `arcx_prepared_path`、13 步解析与合法性检查、不可变 `raw_bytes` 断言 | `P1-02B-01` | 全部语法/UTF-8/Windows/安全单测（`10–15`, `17`, `19`, `S-01..S-12` 合法性部分）PASS |
-| **`P1-02B-03`** | **Collision Engine（目录树 Trie + `utf8proc` 键生成 + 文件/目录前缀检查）**：实现 `arcx_collision_index`、`POSIX_BYTES` / `NTFS_WIN32` / `MACOS_APFS` / `CROSS_STRICT` 键生成与原因细分、显式迭代销毁 | `P1-02B-02` | 完整 20×4 矩阵 + `S-04`/`S-07`/`S-10`/`S-11` 全量 PASS，ASan/UBSan 零泄漏 |
-| **`P1-02B-04`** | **OOM 回滚验证、Fuzz Target / 压测、ABI 导出与文档更新**：实现 `S-13` 分配失败回滚测试、更新精确符号白名单与 C11/C++17 消费者测试 | `P1-02B-03` | Linux GCC/Clang + ASan+UBSan + TSan + C11/C++17 + `pkg-config --static` 全 PASS |
-| **`P1-02B-05`** | **Windows 独立验证包、GitHub Actions 四平台验收与最终归档**：导出独立 Windows `P1-02B` 测试包实测（`MSVC` + `Clang`）、核验四平台 CI PASS、更新 `MANIFEST.md`/`SHA256SUMS.txt` | `P1-02B-04` | 四平台实机 + 云端 CI 全绿，提交外部独立复审 |
+| **`P1-02B-01`** | `utf8proc 2.12.0` 离线接入：`scripts/prepare_utf8proc.{sh,ps1}`（官方 Release 包 `SHA-256 = a393fbef...` 校验）、`ArcxDependencies.cmake`（Linux `SYSTEM` / `PORTABLE`；Windows **`SYSTEM=UNSUPPORTED`** + `PORTABLE` `-DUTF8PROC_STATIC` 隐藏符号）、MIT + Unicode 双许可与 SBOM 归档 | 本 R1 批准冻结 | 双平台离线配置构建 `RC=0`；ELF/PE 导出审计零 `utf8proc_*` 泄漏 |
+| **`P1-02B-02`** | `arcx_path_input`、`arcx_path_view`、`arcx_prepared_path`、双正交枚举、13 步解析、RFC-3629、Win32 全保留名（含 `COM¹²³`/`LPT¹²³`）、`S-01..S-03`/`S-05..S-06`/`S-08..S-09`/`S-12`/`S-14..S-16`/`S-20` 与解析用例 `10–15`/`17`/`19` | `P1-02B-01` | 解析合法性与生命周期测试 100% `PASS`，`raw_bytes` 不变式成立 |
+| **`P1-02B-03`** | CSPRNG + SipHash-2-4 目录树 Trie、`arcx_collision_index`、两阶段事务插入、显式迭代销毁、错误子码注册表；覆盖 `20×4` 全矩阵 + `S-04`/`S-07`/`S-10`/`S-11`/`S-17..S-19`/`S-21` | `P1-02B-02` | 全量碰撞/并发预算/冲突回滚/深树/子码单测 `PASS` |
+| **`P1-02B-04`** | `S-13` OOM 注入回滚、Fuzz 回归集、精确导出白名单审计、C11/C++17/`pkg-config --static`/ASan+UBSan/零 suppression TSan | `P1-02B-03` | Linux GCC/Clang + Sanitizers + 消费者全绿 |
+| **`P1-02B-05`** | 独立 Windows `P1-02B` 测试包实测（MSVC + LLVM Clang）、GitHub Actions 四平台 CI 全绿与 `MANIFEST.md`/`SHA256SUMS.txt` 最终归档 | `P1-02B-04` | 四平台真机 + 云端 CI 全 `PASS` |
 
 ---
 
-## 12. 尚未解决的风险及其验收门槛
+## 12. 尚未解决的问题及其准入/后续门槛
 
-| 风险项 | 当前状态 | 进入下一阶段或后续阶段的验收门槛 |
+| 风险项 | 当前状态 | 解决 / 准入门槛 |
 |---|---|---|
-| **macOS APFS 实卷验证 (`OPEN-03`)** | **`DEFERRED`** | 本阶段继续只运行 `utf8proc` 规则模拟；必须在独立 macOS 实机阶段实测 APFS 大小写 + NFC/NFD 碰撞与 `.dylib` 导出后才允许去除 `PARTIAL`/`DEFERRED` 标记 |
-| **Unicode 表版本偏移（NTFS `$UpCase` vs `utf8proc 2.12.0` Unicode `18.0.0`）** | `KNOWN_LIMITATION` | 在 `COMPATIBILITY_MATRIX` 与 `CROSS_STRICT` 文档中明确提示旧版格式化 NTFS 卷 `$UpCase` 对极生僻新字符的潜在差异，推荐默认严格基线选用 `CROSS_STRICT` |
-| **Linux `ext4-casefold` / FUSE 策略扩展** | `PLANNED` (Deferred beyond `P1-02B`) | 不在 `P1-02B` 强行把 `CASE_INSENSITIVE` 塞入 `NTFS_WIN32`；留待未来按正交轴补充独立语法/折叠策略 |
-| **Windows CI `utf8proc 2.12.0` 离线厂商包 SHA-256 落盘 (`OPEN-CI-01` 关联)** | `TO_IMPLEMENT (P1-02B-01)` | 在 `P1-02B-01` 接入前必须取得官方 `v2.12.0.tar.gz` 真实 SHA-256 并强制脚本校验；同时保留现有 LLVM CI 下载缺失 SHA-256 风险 `OPEN-CI-01` |
-| **公共 C API 边界 (`arcx_path_view` 是否在 `P1-02B` 纳入 `include/arcx/types.h` 及 `check_checkpoint` `TO_REVIEW`)** | `UNFROZEN / TO_REVIEW` | 若 `P1-02B-02` 在 `include/arcx/types.h` 定义 `arcx_path_view`，须保持 `ARCX_API_FROZEN == 0` 且同步更新精确符号白名单与 C11/C++17 消费者；`P1-03`/`0.2` 前统一复核 `check_checkpoint` 去留 |
+| **macOS APFS 实卷与 `.dylib` 验证 (`OPEN-03`)** | **`DEFERRED`** | 本阶段不冒充实测；须在独立 macOS 实机阶段完成 NFC/NFD + 大小写 + `.dylib` 实测后关闭 |
+| **NTFS `$UpCase` 跨版本差异** | `KNOWN_LIMITATION` (保守近似模型) | `NTFS_WIN32` 保守策略下允许边缘生僻字误拒；Phase 2 写盘须结合 OS 存在检查与重解析点防御 |
+| **Linux `ext4-casefold` / exFAT 策略组合** | `PLANNED` (Deferred beyond `P1-02B`) | 基于双正交轴扩展，严禁复用到 `NTFS_WIN32` |
+| **Windows CI 外部 LLVM 安装包缺失 SHA-256 (`OPEN-CI-01`)** | `OPEN` | 留存为独立 CI 供应链风险（注意不误标为已关闭） |
+| **公共 C API 冻结边界 (`ARCX_API_FROZEN == 0`)** | `UNFROZEN / TO_REVIEW` | `arcx_context_check_checkpoint()` / `monotonic_now_ns()` 与新增公共 `arcx_path_view` / `arcx_path_input` 接口须协同白名单一并复审 |
+
+---
+
+## 13. 设计冻结就绪结论
+
+**“P1-02B-00-R1 是否已达到设计冻结条件？”**
+
+**答：是。R1 已完整闭环 `TASK-01`～`TASK-10` 提出的全部安全、算法、生命周期、命名、策略正交化、错误子码、官方源码校验与流程顺序问题，未留设计与测试契约盲区，已达到 `P1-02B` 编码设计冻结条件（待您书面批准冻结后即可启动 `P1-02B-01`）。**

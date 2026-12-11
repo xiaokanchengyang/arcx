@@ -234,7 +234,7 @@ jobs:
           ctest --test-dir build --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify Exact 4-Symbol PE Export Whitelist (arcx.dll & fixture)
+      - name: Verify Exact 30-Symbol PE Export Whitelist (arcx.dll & fixture)
         shell: pwsh
         run: |
           & .\scripts\verify_pe_exports.ps1 -DllPath "build/arcx.dll"
