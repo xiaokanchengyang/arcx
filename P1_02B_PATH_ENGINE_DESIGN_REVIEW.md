@@ -1,9 +1,12 @@
-# ARCX `P1-02B-00-R1` Path Engine 设计审查修订报告与实现契约规范
+# ARCX `P1-02B-00-R2` Path Engine 最终实现契约与设计冻结报告
 
-- **文档状态：** `PROPOSED_FOR_REVIEW`（R1 修订完成，待外部批准冻结后方可进入 `P1-02B-01` 编码）
-- **仓库与基线：** [`xiaokanchengyang/arcx`](https://github.com/xiaokanchengyang/arcx) 分支 `phase1-p1-02a-context-error-cancel` (`2c7ffe7a197d503c6da91de7dd7d2987cab7bd32`)
-- **前置验证：** 上一轮 GitHub Actions [`48742016258`](https://github.com/xiaokanchengyang/arcx-/actions/runs/48742016258)（Linux GCC / Clang、Windows MSVC / Clang 四平台全部 `PASS`）；`P1-02A` (`ARCX_API_FROZEN == 0`) 维持 `7/7` CTest、30/30 ELF/PE 导出白名单、ASan+UBSan 与零 suppression TSan 全绿。
-- **本轮约束：** 仅执行设计审查、矛盾消解、安全/算法补强、依赖与测试契约修订，**未**创建 `src/libarcx/path/`、**未**改动 `include/arcx/` 或 `P1-02A` 核心源码、**未**启用 `utf8proc` / `libarchive`、**未**冻结公共 C API。
+- **文档状态：** **`ACCEPTED / DESIGN_FROZEN`**（已完成 R2 编码前细节冻结，批准进入 `P1-02B-01` 实施）
+- **开发分支与历史基线：**
+  - `P1-02A` 收口提交：`24d9cc7cedd94e78527c96cc09d7a49804b6c40d`（代码基线 `5acca86`，Run [`47509815775`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47509815775) 四平台 `PASS`）
+  - `P1-02B-00` 审查初稿：`2c7ffe7a197d503c6da91de7dd7d2987cab7bd32`（Run [`48742016258`](https://github.com/xiaokanchengyang/arcx-/actions/runs/48742016258) 四平台 `PASS`）
+  - `P1-02B-00-R1` 修订基线：`042dc08ea62a1d0ee45982dac90c52cac9febf17`（分支 `phase1-p1-02a-context-error-cancel`）
+  - 当前编码分支：`phase1-p1-02b-path-engine`（自 `042dc08ea62a1d0ee45982dac90c52cac9febf17` 拉出）
+- **R2 冻结批准记录：** 2026-12-11 `TASK-00-R2` 针对快照时序、三类资源计数器独立性、唯一 Robin Hood SipHash 方案、目录合并语义、编码字段去歧义、公开/内部子码边界与 SipHash 官方向量测试全部闭环后正式冻结。
 
 ---
 
@@ -83,143 +86,156 @@ typedef enum arcx_path_collision_policy {
 
 ---
 
-## 4. Path View 输入与输出生命周期契约（`TASK-04`）
+## 4. Path View 输入/输出生命周期与编码元数据去歧义契约（`TASK-04` & `TASK-00-R2 §2.5`）
 
-采用**纯输入结构与库生成只读输出视图严格分离**的三层模型（保证原始字节 `raw=INTACT` 且零信任外部展示串）：
+采用**纯输入结构与库生成只读输出视图严格分离**的三层模型（保证原始字节 `raw=INTACT`、零信任外部展示串、消除 `UTF8`/`UTF16` 字段歧义）：
 
 ### 4.1 结构体边界定义
 
 ```c
+/* raw_bytes 缓冲自身的当前实际编码（绝不标为 UTF16 以免误导下游！） */
+typedef enum arcx_path_encoding {
+    ARCX_PATH_ENC_UNKNOWN   = 0, /* 未知/未校验 */
+    ARCX_PATH_ENC_UTF8      = 1, /* raw_bytes 已通过严格 RFC-3629 UTF-8 校验 */
+    ARCX_PATH_ENC_RAW_POSIX = 2  /* raw_bytes 含非 UTF-8 合法原始 POSIX 字节 */
+} arcx_path_encoding;
+
+/* 可选：输入来源溯源编码（与 raw_bytes 实际存储编码严格分离） */
+typedef enum arcx_path_source_encoding {
+    ARCX_PATH_SRC_BYTES       = 0, /* 归档/字节流原生输入 */
+    ARCX_PATH_SRC_WIN32_UTF16 = 1  /* 宿主机 Win32 UTF-16LE 经严格无损转入的 UTF-8 */
+} arcx_path_source_encoding;
+
 /* 1. 纯输入描述符（调用方填充；完全不含 display_utf8 与 encoding） */
 typedef struct arcx_path_input {
-    uint32_t       struct_size;
-    uint32_t       version;
-    const uint8_t *raw_bytes; /* 借用输入字节缓冲，长度严格由 raw_len 指定 */
-    size_t         raw_len;
-    uint8_t        is_dir;    /* 1 = 目录条目（含明确目录类型），0 = 非目录普通条目 */
-    uint8_t        reserved[7];
+    uint32_t                  struct_size;
+    uint32_t                  version;
+    const uint8_t            *raw_bytes;       /* 借用缓冲：调用期须有效且不可并发修改 */
+    size_t                    raw_len;
+    uint8_t                   is_dir;          /* 1 = 目录条目，0 = 普通条目 */
+    uint8_t                   source_encoding; /* arcx_path_source_encoding 值 */
+    uint8_t                   reserved[6];     /* 必须全 0 */
 } arcx_path_input;
 
 /* 2. 公共只读输出/回调借用视图（仅由 libarcx 内部构造输出，不含 collision_key） */
 typedef struct arcx_path_view {
-    const uint8_t     *raw_bytes;    /* 指向 owned 不可变深拷贝缓冲（不依赖 NUL 截断） */
+    const uint8_t     *raw_bytes;    /* 指向 owned 私有快照缓冲（当前实际编码见 encoding） */
     size_t             raw_len;
-    arcx_path_encoding encoding;     /* 由库内严格验证后标注；UTF16_ORIG 仅记源编码 */
+    arcx_path_encoding encoding;     /* 仅描述 raw_bytes 实际字节编码（UTF8 / RAW_POSIX） */
     const char        *display_utf8; /* 严格由 libarcx 生成的安全 UTF-8 展示串，严禁用于 open() */
 } arcx_path_view;
 ```
 
-*(附注：`arcx_prepared_path` 内部对象同步保存 `arcx_path_policy profile`、`arcx_path_syntax_policy syntax_policy`、`arcx_path_collision_policy collision_policy`、堆拥有的 `raw_bytes`、`display_utf8` 及逐组件 `comps[i].raw_comp` / `comps[i].coll_key`，仅经 `arcx_prepared_path_create()` / `arcx_prepared_path_destroy()` 管理。)*
+*(附注：`arcx_prepared_path` 内部对象同步保存 `arcx_path_policy profile`、`arcx_path_syntax_policy syntax_policy`、`arcx_path_collision_policy collision_policy`、`arcx_path_source_encoding source_encoding`、私有快照 `raw_bytes`、`display_utf8` 及逐组件 `comps[i].raw_comp` / `comps[i].coll_key`，仅经 `arcx_prepared_path_create()` / `arcx_prepared_path_destroy()` 管理。)*
 
-### 4.2 7 条生命周期与可信性强制规则
+### 4.2 生命周期、快照与 Windows 宿主隔离强制规则
 
-1. **禁止外部伪造展示串：** 调用方经 `arcx_path_input` 传入路径时不存在 `display_utf8` 字段；即使未来有诊断便利接口按 `arcx_path_view` 接收值，调用方**必须将 `display_utf8` 设为 `NULL` 且库实现 100% 忽略传入的 `display_utf8` 与 `encoding`**，仅从 `(raw_bytes, raw_len)` 重新验证生成。
-2. **展示串唯一责任主体：** 所有 `display_utf8` 必须由 `libarcx` 路径模块内部生成（`0x00`–`0x1F`、`0x7F` 及非 UTF-8 字节一律转义为 `\xHH`），防止终端控制序列注入或误导性外观欺骗。
-3. **展示字段与安全校验彻底隔离：** 任何语法校验、保留名拦截与碰撞键计算只读取不可变 `raw_bytes`/`raw_len`，`display_utf8` 绝不逆向参与解析或 OS `openat()`/`CreateFileW()`。
-4. **`arcx_prepared_path_as_view()` 有效期：** 返回值拷贝的 `arcx_path_view` 内的 `raw_bytes` 和 `display_utf8` 指针直接指向对应 `arcx_prepared_path` 内部堆块，有效期严格等同于该 `arcx_prepared_path`（或诊断回调单次返回前）。
-5. **销毁即失效规则：** 调用 `arcx_prepared_path_destroy(p)`（或 `arcx_error_free()` 释放附带诊断路径的错误对象）后，所有先前取得的 `arcx_path_view` 指针**立即悬垂失效**；调用方绝不可保存跨销毁指针，亦绝不可对视图成员执行 `free()`。
-6. **`ARCX_PATH_ENC_UTF16_ORIG` 真实语义：** 当宿主机 Win32 `platform_win32.c` 接收宽字符 UTF-16LE `host_input_path` 时，须先行执行严格无损 UTF-16 -> UTF-8 转换（遇孤立代理对直接报错拒绝），将**合法的 UTF-8 字节序列**写入 `raw_bytes` / `raw_len`，并将 `encoding` 标为 `ARCX_PATH_ENC_UTF16_ORIG` 以留存来源审计。`raw_bytes` 本身**绝不直接存放未转换的 UTF-16LE 双字节**（否则每 ASCII 字符含 `\0` 高字节将误触发内嵌 NUL 拦截），并在语法和碰撞阶段享受与 `UTF8` 完全一致的合法性处理。
+1. **禁止外部伪造展示串：** `arcx_path_input` 不含 `display_utf8`；即便未来某便捷接口按 `arcx_path_view` 接收值，调用方须设 `display_utf8 = NULL` 且库实现 100% 忽略输入 `display_utf8` 与 `encoding`。
+2. **展示串唯一责任主体：** 所有 `display_utf8` 均由 `libarcx` 路径模块按私有快照生成（`0x00`–`0x1F`、`0x7F` 与非 UTF-8 字节统一 `\xHH` 转义），绝不反过来参与解析与碰撞。
+3. **`arcx_prepared_path_as_view()` 失效规则：** 视图内指针生命周期严格绑定所属 `arcx_prepared_path`；一旦调用 `arcx_prepared_path_destroy(p)`，所有已取得视图立即失效，调用方绝不可 `free()` 或保留悬垂指针。
+4. **编码元数据去歧义 & Windows 宿主隔离（`TASK-00-R2 §2.5`）：**
+   - 当 Win32 宿主机路径经严格无损 UTF-16LE -> UTF-8 转换后，其 `raw_bytes` 中存放的已经是合法 **UTF-8** 字节，因此 `view.encoding` **必须标记为 `ARCX_PATH_ENC_UTF8`**，源特征仅留存于可选 `source_encoding = ARCX_PATH_SRC_WIN32_UTF16`，**绝不**把表示 UTF-8 的缓冲区标记为 `UTF16`，彻底避免下游误用 UTF-16 解析函数读取 UTF-8；
+   - Windows 宿主机宽字符路径转换属于独立宿主 I/O 边界，与归档条目原始字节路径引擎保持隔离。
 
 ---
 
-## 5. 修订后的 13 步路径解析与 Win32 完整规则（`TASK-01` & `TASK-06`）
+## 5. 冻结的 13 步“早快照后解析”流程与 Win32 完整规则（`TASK-01`/`TASK-06`/`TASK-00-R2 §2.1`）
 
-按固定优先序执行以下 **13 步**（已消除全分隔符 vs 绝对路径顺序冲突，并与测试矩阵 100% 一致）：
+**快照与时序原则：** 入口校验结构体、指针、长度与上限后，**立即深拷贝 `raw_bytes` 至内部私有快照（Step 2）**；后续 Step 3–Step 13 全程只读取内部私有快照，**不再反复读取外部 `input->raw_bytes` 缓冲**（消除 TOCTOU 风险；所有失败分支确定性释放该快照且外部数据不变）：
 
-1. **输入对象与上限预检：**
-   - `input == NULL` 或 `raw_bytes == NULL` -> `ARCX_ERR_INVALID_ARGUMENT` (`ARCX_PERR_INVALID_ARG`, `1103`)；
-   - `raw_len == 0`（空路径 `""`）-> `ARCX_ERR_INVALID_ARGUMENT` (`ARCX_PERR_EMPTY_PATH`, `1101`)；
-   - `raw_len > limits->max_path_length` -> `ARCX_ERR_RESOURCE_LIMIT` (`ARCX_PERR_PATH_TOO_LONG`, `1301`)。
-2. **内嵌 NUL 检查：** `memchr(raw, '\0', raw_len) != NULL` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_EMBEDDED_NUL`, `1201`)（由诊断辅助按 `raw_len` 生成含 `\x00` 转义的 `display_utf8`）。
-3. **严格 RFC-3629 UTF-8 扫描 & `display_utf8` 生成：**
-   - 覆盖过长编码（`0xC0`/`0xC1`、`<0xE0 0xA0`、`<0xF0 0x90`）、代理对（`0xED 0xA0..BF`）、超范围（`> U+10FFFF`）、截断与孤立续字节；合法标 `UTF8`（或保留 `UTF16_ORIG` 溯源），任一非法字节标 `RAW_POSIX`（绝不替换为 `?`/`_`）并同步生成安全 `display_utf8`。
-4. **反斜杠 `\` 与 Win32 盘符检查（全策略生效）：**
-   - `memchr(raw, '\\', raw_len) != NULL` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_BACKSLASH_SEP`, `1202`)；归档内部相对路径以 `/` 为唯一分隔符，统一封堵 `sub\evil.txt`、UNC（`\\host\share`）、Win32 设备前缀（`\\?\`、`\\.\`）与混用穿越；
-   - `raw_len >= 2 && is_ascii_alpha(raw[0]) && raw[1] == ':'` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_WIN_DRIVE_PREFIX`, `1203`)。
-5. **全分隔符 / 零有效组件检测（先于前导 `/` 绝对路径检查）：**
-   - 全串扫描检查是否全部字节均为 `'/'`（如 `"/"`、`"///"`）：若不存在任何非 `'/'` 字节，说明折叠后组件数为 `0`、无有效条目名，统一拒为 **`ARCX_ERR_INVALID_ARGUMENT`** (`ARCX_PERR_EMPTY_COMPONENTS`, `1102`)。
-6. **前导 `/` 绝对路径拦截：**
-   - 至此字符串必含至少 1 个非 `'/'` 组件；若 `raw[0] == '/'`（如 `"/etc/passwd"`、`"//root"`、`"/a/b"`），立即拒收为 **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_ABSOLUTE_PATH`, `1204`)。
-7. **策略 UTF-8 门禁：**
-   - 若 `syntax_policy != ARCX_SYNTAX_POSIX_BYTES` 且 `encoding == ARCX_PATH_ENC_RAW_POSIX` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_INVALID_UTF8`, `1206`)。
-8. **重复 `/` 折叠、尾随 `/` 与目录深度检查：**
-   - 折叠连续 `/` 切分所有非空组件（如 `a///b//c.txt` -> `["a", "b", "c.txt"]`，保证任何切出组件 `clen >= 1`，消除中间空组件）；
-   - 记录 `has_trailing_slash = (raw[raw_len - 1] == '/')`；若 **`has_trailing_slash && input->is_dir == 0`**（后端明确声明普通文件却带尾随 `/`），报 **`ARCX_ERR_INVALID_ARGUMENT`** (`ARCX_PERR_FILE_TRAILING_SLASH`, `1104`)，禁止把普通文件误建为目录；若 `input->is_dir == 1`（合法目录，如 `"dir/"`、`"dir///"`），`is_dir` 为真并移除尾随 `/` 进行组件建树；
-   - `comp_count > limits->max_directory_depth` -> **`ARCX_ERR_RESOURCE_LIMIT`** (`ARCX_PERR_DEPTH_EXCEEDED`, `1302`)。
-9. **`.` 与 `..` 穿越检查：** 逐组件匹配 `"."` / `".."` -> **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_TRAVERSAL_DOT`, `1205`)。
-10. **Win32 组件安全检查（当 `syntax_policy == ARCX_SYNTAX_WIN32_STRICT`，对目录和文件所有组件同等执行）：**
-    - **尾随空格 / 句点：** `comp[clen - 1] == ' ' || comp[clen - 1] == '.'` -> `ARCX_ERR_SECURITY_REJECTED` (`ARCX_PERR_TRAILING_SPACE_DOT`, `1209`)；
-    - **非法字符：** `< > : " / \ | ? *` 及 `0x00`–`0x1F` -> `ARCX_ERR_SECURITY_REJECTED` (`ARCX_PERR_WIN_ILLEGAL_CHAR`, `1207`)；
-    - **完整保留设备名：** 取首个 `.` 之前的主干 `stem` 并**剥离 `stem` 尾随 `' '`**（防御 `"CON .txt"`、`"com¹ .tar.gz"`），执行 ASCII 大小写无关比对：
-      - **`CON`, `PRN`, `AUX`, `NUL`**
-      - **`COM1`–`COM9`、`LPT1`–`LPT9`**
-      - **`COM¹`, `COM²`, `COM³`, `LPT¹`, `LPT²`, `LPT³`**（UTF-8 上标 `0xC2 0xB9`/`0xB2`/`0xB3`，U+00B9/U+00B2/U+00B3）
-      - 覆盖无扩展名、单扩展名、多扩展名以及中间目录组件（如 `dir/COM²/a.txt`），命中即拒 **`ARCX_ERR_SECURITY_REJECTED`** (`ARCX_PERR_WIN_RESERVED`, `1208`)。
-11. **固化不可变 `raw_bytes`：** 拷贝原输入字节并定位各组件 `raw_comp` 只读切片。
+1. **入口与参数/长度上限预检（读取调用方元数据，尚未读取长内容）：**
+   - `input == NULL` 或 `input->struct_size != sizeof(*input)` 或 `input->version != ARCX_API_DRAFT_VERSION` 或 `input->reserved[0..5]` 非全零或非法 `source_encoding` -> `ARCX_ERR_INVALID_ARGUMENT` (`1103`)；
+   - `input->raw_bytes == NULL` -> `ARCX_ERR_INVALID_ARGUMENT` (`1103`)；
+   - `input->raw_len == 0`（空路径 `""`）-> `ARCX_ERR_INVALID_ARGUMENT` (`1101`)；
+   - `input->raw_len > limits->max_path_length` -> `ARCX_ERR_RESOURCE_LIMIT` (`1301`)。
+2. **输入缓冲区立即私有快照（Early Deep-Copy Snapshot）：**
+   - 在合法长度范围内一次性将 `input->raw_bytes[0 .. raw_len - 1]` 深拷贝到私有堆缓冲 `pp->raw_bytes`（末尾附加保护 NUL 字节，失败报 `ARCX_ERR_INTERNAL` / `1501`）；此后 Step 3–13 **仅读取 `pp->raw_bytes`**。
+3. **内嵌 NUL 检查（读快照）：** `memchr(pp->raw_bytes, '\0', raw_len) != NULL` -> 构造含 `\x00` 转义的诊断后释放快照并报 **`ARCX_ERR_SECURITY_REJECTED`** (`1201`)。
+4. **严格 RFC-3629 UTF-8 扫描 & `display_utf8` 生成（读快照）：**
+   - 校验过长编码、代理对、`> U+10FFFF`、截断与非法续字节；合法标 `ARCX_PATH_ENC_UTF8`，任一非法字节标 `ARCX_PATH_ENC_RAW_POSIX`（绝不替换为 `?`/`_`）并生成可信 `\xHH` `display_utf8`。
+5. **反斜杠 `\` 与 Win32 盘符检查（读快照，全策略生效）：**
+   - `memchr(pp->raw_bytes, '\\', raw_len) != NULL` -> **`ARCX_ERR_SECURITY_REJECTED`** (`1202`)；
+   - `raw_len >= 2 && is_ascii_alpha(pp->raw_bytes[0]) && pp->raw_bytes[1] == ':'` -> **`ARCX_ERR_SECURITY_REJECTED`** (`1203`)。
+6. **全分隔符 / 零有效组件检测（读快照，先于前导 `/` 绝对路径拦截）：**
+   - 全串均 `'/'`（`"/"`、`"///"`）无有效组件 -> **`ARCX_ERR_INVALID_ARGUMENT`** (`1102`)。
+7. **前导 `/` 绝对路径拦截（读快照）：**
+   - 含非 `'/'` 组件且 `pp->raw_bytes[0] == '/'`（`"/etc/passwd"`、`"//root"`）-> **`ARCX_ERR_SECURITY_REJECTED`** (`1204`)。
+8. **策略 UTF-8 门禁：** `syntax_policy != ARCX_SYNTAX_POSIX_BYTES && encoding == ARCX_PATH_ENC_RAW_POSIX` -> **`ARCX_ERR_SECURITY_REJECTED`** (`1206`)。
+9. **重复 `/` 折叠、尾随 `/` 与深度检查：** 连续 `/` 折叠使所有组件 `clen >= 1`；若 `has_trailing_slash && input->is_dir == 0` -> **`ARCX_ERR_INVALID_ARGUMENT`** (`1104`)；`comp_count > limits->max_directory_depth` -> **`ARCX_ERR_RESOURCE_LIMIT`** (`1302`)。
+10. **`.` / `..` 与 Win32 组件安全检查（`syntax_policy == ARCX_SYNTAX_WIN32_STRICT`，目录/文件同等执行）：**
+    - `.` / `..` -> `1205`；尾随 `' '` / `'.'` -> `1209`；非法字符 `< > : " / \ | ? *` / `0x00..0x1F` -> `1207`；
+    - 完整保留设备名：截首个 `.` 前主干并剥离主干尾空格，匹配 `CON`/`PRN`/`AUX`/`NUL`/`COM1`–`COM9`/`LPT1`–`LPT9`/**`COM¹`–`COM³`/`LPT¹`–`LPT³`** -> **`ARCX_ERR_SECURITY_REJECTED`** (`1208`)。
+11. **绑定组件只读切片：** 各 `comps[i].raw_comp` 直接指向内部快照 `pp->raw_bytes`（零二次外读）。
 12. **按 Axis B 逐组件计算 `coll_key`：** `RAW_BYTES` / `WIN32_1TO1_LOWER`（保守近似）/ `UNICODE_NFD_CASEFOLD`。
-13. **Trie 事务性插入与前缀冲突判定（见第 6 节）。**
+13. **Trie 事务性插入与目录/文件语义裁决（见第 6 节）。**
 
 ---
 
-## 6. Trie 哈希抗攻击与完整事务性插入设计（`TASK-03`）
+## 6. Trie 唯一哈希方案、独立资源计数与事务性目录语义（`TASK-03` & `TASK-00-R2 §2.2–§2.4`）
 
-### 6.1 抗哈希洪水（Hash Flooding）安全参数
+### 6.1 唯一哈希实现方案与安全参数（R2 ADR 裁决）
 
-| 防护机制 | R1 强制设计契约 | 失败/超限处理 |
+- **唯一选定方案：** **Robin Hood Open Addressing 哈希表 + SipHash-2-4 + 每实例 128-bit OS CSPRNG 随机密钥**（移除所有备选链式/普通线性实现表述，代码中只保留单一实现）。
+- **固定参数：** 负载因子上限 **`0.70`**（超阈值倍增扩容）；硬探测步数上限 **`ARCX_TRIE_MAX_PROBE_STEPS = 64`**；OS CSPRNG 获取失败严格 **Fail-Closed**（`ARCX_ERR_INTERNAL` / `1502`），**禁止退回无密钥哈希**；测试密钥注入仅允许编译期/内部白盒夹具（生产强依赖 `arcx_plat_random_bytes` 处理 POSIX `EINTR`/短读/`close` 校验及 Win32 `BCryptGenRandom`）。
+
+### 6.2 三类严格分离的资源计数模型（`TASK-00-R2 §2.2`）
+
+| 计数器 | 含义与边界 | 对应上限配置 |
 |---|---|---|
-| **带密钥哈希算法** | **禁用确定性无密钥 FNV-1a/Wyhash**；全面采用 **SipHash-2-4**（对 `(key, key_len)` 散列为 64-bit 摘要） | 编译期/单测禁止回退无密钥哈希 |
-| **每实例 128-bit 随机种子** | `arcx_collision_index_create()` 通过内部平台原语 `arcx_plat_random_bytes(seed, 16)` 从 OS CSPRNG 取熵（POSIX `getrandom(2)` -> `/dev/urandom`；Win32 `BCryptGenRandom`） | **随机源失败策略：** 默认严格 **Fail-Closed** 返回 `ARCX_ERR_INTERNAL` (`ARCX_PERR_RNG_FAILED`, `1502`)；严禁静默使用全零固定种子 |
-| **探测步数硬预算** | 开放寻址线性/Robin Hood 探测（或拉链桶）设定硬预算 **`ARCX_TRIE_MAX_PROBE_STEPS = 64`**；负载因子达 `0.70` 触发提前倍增扩容，扩容后若仍触及 `64` 步极限立即熔断 | 拒绝条目并报 `ARCX_ERR_RESOURCE_LIMIT` (`ARCX_PERR_HASH_PROBE_BUDGET`, `1305`) |
-| **单目录子节点预算** | 单目录 `max_children_per_dir = min(limits->max_entries, 262144u)`（与全局 `max_entries` 联动） | 拒绝条目并报 `ARCX_ERR_RESOURCE_LIMIT` (`ARCX_PERR_DIR_CHILDREN_LIMIT`, `1304`) |
+| **`archive_entry_count`** | 实际提交并接纳的归档条目数（如插入 `a/b/c.txt` **只加 `1`**，不把 2 个隐式祖先算为条目！） | `limits->max_entries`（超限报 `1303`） |
+| **`trie_node_count`** | Trie 当前总节点数（含隐式祖先目录 + 显式目录 + 文件，如插入 `a/b/c.txt` **加 `3`**） | 独立 `max_trie_nodes`（默认 `4,000,000` 或内部配置；超限报 `1306` `ARCX_PERR_TRIE_NODES_EXCEEDED`） |
+| **`child_count`** | 单个父目录节点下的直接子节点数 | `max_children_per_dir`（默认 `min(max_entries, 262144)`；超限报 `1304`） |
 
-### 6.2 两阶段事务性插入协议（Zero-Mutation on Conflict / OOM）
+### 6.3 同一碰撞键下的目录/文件语义裁决（`TASK-00-R2 §2.4`）
 
-**强制不变量：** 任何失败的 `arcx_collision_index_insert()`（包括冲突、资源/探针超限或任一点 `malloc`/`rehash` OOM）**绝不改动调用前的既有索引内容，也绝不遗留半途创建的隐式祖先目录节点**。
+| 已有节点 vs 新来条目 | 策略处理结果 | 计数器变化 |
+|---|---|---|
+| **隐式 `DIR` + 显式 `DIR`（同原始名或仅折叠斜杠）** | **`ARCX_STATUS_OK`（幂等合并并升级为 `explicit_dir = 1`）** | `archive_entry_count += 1`，`trie_node_count += 0` |
+| **已有 `DIR` + 重复显式 `DIR`（同原始名）** | **`ARCX_STATUS_OK`（幂等合并）** | `archive_entry_count += 1`，`trie_node_count += 0` |
+| **已有 `DIR` + 不同原始大小写/NFD 但同 `coll_key` 的 `DIR`（如 `pkg/` + `PKG/` 或 `pkg/a.txt` + `PKG/b.txt`）** | **`ARCX_STATUS_OK`（允许目录级合并到同一物理目录节点；不覆写任何文件，保留首次胜出组件名并各自保持 `raw_bytes` 不变）** | 新建目录子条目正常计数，合并层 `trie_node_count += 0` |
+| **已有 `DIR`（隐式或显式）+ 同键 `FILE`** | **`ARCX_ERR_CONFLICT` (`1404`, `COLLISION_FILE_DIR`)** | 全 0 变化（事务中止） |
+| **已有 `FILE` + 同键子路径（`FILE -> sub`）或同名 `DIR`** | **`ARCX_ERR_CONFLICT` (`1404`, `COLLISION_FILE_DIR`)** | 全 0 变化（事务中止） |
+| **已有 `FILE` + 同键 `FILE`** | **`ARCX_ERR_CONFLICT`**（细分 `1401` `EXACT` / `1403` `UNICODE_NORM` / `1402` `CASE`） | 全 0 变化（事务中止） |
 
-1. **Phase 1 — 只读探路 + 预校验 + 独立暂存构建（0 修改既有树）：**
-   - 自 `root` 逐层查找 `comps[0 .. comp_count - 1]`：
-     - 若某既有祖先节点类型已是 `FILE` -> 立即返回 `ARCX_ERR_CONFLICT` (`1404`, `COLLISION_FILE_DIR`)（0 变更）；
-     - 若全程均命中且走到末级节点：按 `DIR` vs `DIR` 允许合并（幂等 `OK`，0 变更）；`DIR` vs `FILE` 报 `COLLISION_FILE_DIR`；`FILE` vs `FILE` 进一步对比组件原始字节分类报 `1401`/`1402`/`1403`（全程 0 变更）。
-   - 若在第 `split_idx` 层未找到匹配子节点（需新增 `k = comp_count - split_idx >= 1` 个新节点，含新建隐式祖先目录与末级节点）：
-     - 先核验全局条目预算 `total_entries + k <= limits->max_entries` 与挂接父节点 `attach_parent->child_count + 1 <= max_children_per_dir`；
-     - **原子预留父槽位（`rehash` 隔离）：** 若 `attach_parent->children` 负载因子将超 `0.70`（或需初始化首桶表），**提前分配全新双倍容量桶表**并将既有子节点按 SipHash 迁入新表（若中途探针超 `64` 或 `malloc` 失败，直接 `free` 未完成的新表并报错返回，旧 `attach_parent->children` 100% 保持原样！）；新表就绪后才切换 `attach_parent->children` 指针并释放旧表（注意：**切换前暂不插入新子节点，所以即使先扩容完成，索引语义集合与外部查询结果仍保持 100% 等价不变**；若追求连哈希表容量都不提前变，甚至可以先挂起待提交新表并在 Phase 2 一并替换 `attach_parent->children = prepared_buckets`！**规范直接采用“暂存新桶表 `pending_buckets`，Phase 2 一次性替换”**，实现扩容过程中的 100% 物理零状态变化）；
-     - **独立构建待挂接单链分支 `new_branch`：** 在内存中独立分配并串联 `comps[split_idx .. comp_count - 1]` 这 `k` 个节点与各自最小 1 槽位儿童表；预计算每层挂载所需的桶位置与 `MAX_PROBE_STEPS` 核验；此步任意分配/预算失败时，**迭代释放局部变量 `new_branch` 与 `pending_buckets`** 后直接退出，既有 Trie 保持字面零字节修改。
-2. **Phase 2 — 单点不可失败指针提交（Infallible Commit）：**
-   - 当且仅当 `new_branch` 与（若需的）`pending_buckets` 全部校验且分配成功后：在无任何可能失败操作的前提下，若存在 `pending_buckets` 则替换旧桶表并释放旧表，将 `new_branch` 根节点写入预留桶槽，`attach_parent->child_count++`、`index->total_entries += k`。
-   - 整个过程无回滚遗漏窗口，显式堆栈迭代销毁 `arcx_collision_index_destroy()` 保底无栈溢出。
+### 6.4 两阶段“预分配-单点提交”事务性插入（Zero-Mutation on Conflict / OOM）
+
+1. **Phase 1（只读探路 + 预校验 + 暂存新分支）：** 只读沿树查找到待挂接 `attach_parent` 与新节点数量 `k`；提前校验 `archive_entry_count + 1 <= max_entries`、`trie_node_count + k <= max_trie_nodes` 与 `attach_parent->child_count + 1 <= max_children_per_dir`；若需 `rehash` 提前构建 `pending_buckets` 并在内存中构建单链 `new_branch`（校验 `Robin Hood` 探测步数 `<= 64`）。此阶段任何冲突、超限或 OOM 均只释放局部变量 `new_branch`/`pending_buckets` 后返回，**既有索引语义、节点计数、旧桶表一字节未改**。
+2. **Phase 2（单点不可失败提交）：** 在零新增堆分配前提下替换 `pending_buckets`（若有）、放入 `new_branch` 根节点，更新 `archive_entry_count` 与 `trie_node_count`；显式非递归堆栈释放 `arcx_collision_index_destroy()` 清零回收全部计数。
 
 ---
 
-## 7. 统一内部错误子码注册表（`TASK-07`）
+## 7. 统一错误子码契约与公开/内部边界（`TASK-07` & `TASK-00-R2 §2.6`）
 
-保持 `P1-02A` [`include/arcx/types.h`](include/arcx/types.h) 的 `arcx_error_category` 数值与语义**完全不动**；以下内部稳定子码供 `arcx_error_create()` / `arcx_error_get_code()` 与结构化诊断消费（严禁依靠 `message`/`detail` 字符串匹配判断错误类型）：
+- **公开边界：** `1101`–`1404` 为稳定可机读路径/碰撞错误子码（常量定义于公共类型头 [types.h](include/arcx/types.h)，无新增导出函数，`ARCX_API_FROZEN == 0`），调用方经公共 [`arcx_error_get_code()`](include/arcx/error.h#L62) 与 [`arcx_error_get_category()`](include/arcx/error.h#L61) 一一对应识别，严禁依赖 `message` 字符串解析；
+- **内部边界：** `1501`–`1502`（及 `>= 1500`）属于内部运行时故障码（映射 `ARCX_ERR_INTERNAL = 70`）；若分配 `arcx_error` 对象自身发生 OOM，`*out_err` 依法保持 `NULL`，绝不泄漏内存或伪造静态虚假 `arcx_error` 对象！
 
-| 数值 (`int32_t`) | 内部枚举常量 (`arcx_path_error_code`) | 对应 `arcx_error_category` | 适用阶段 (`stage`) | 用户可见诊断 |
+| 数值 (`int32_t`) | 常量名 (`arcx_path_error_code`) | 对应 `arcx_error_category` | 边界归属 | 适用阶段 |
 |---:|---|---|---|---|
-| `1101` | `ARCX_PERR_EMPTY_PATH` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | `path_precheck` | `YES` |
-| `1102` | `ARCX_PERR_EMPTY_COMPONENTS` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | `path_syntax` | `YES` |
-| `1103` | `ARCX_PERR_INVALID_ARG` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | `path_precheck` | `YES` |
-| `1104` | `ARCX_PERR_FILE_TRAILING_SLASH` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | `path_syntax` | `YES` |
-| `1201` | `ARCX_PERR_EMBEDDED_NUL` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_precheck` | `YES` |
-| `1202` | `ARCX_PERR_BACKSLASH_SEP` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
-| `1203` | `ARCX_PERR_WIN_DRIVE_PREFIX` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
-| `1204` | `ARCX_PERR_ABSOLUTE_PATH` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
-| `1205` | `ARCX_PERR_TRAVERSAL_DOT` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
-| `1206` | `ARCX_PERR_INVALID_UTF8` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_utf8` | `YES` |
-| `1207` | `ARCX_PERR_WIN_ILLEGAL_CHAR` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
-| `1208` | `ARCX_PERR_WIN_RESERVED` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
-| `1209` | `ARCX_PERR_TRAILING_SPACE_DOT` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | `path_syntax` | `YES` |
-| `1301` | `ARCX_PERR_PATH_TOO_LONG` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `path_precheck` | `YES` |
-| `1302` | `ARCX_PERR_DEPTH_EXCEEDED` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `path_syntax` | `YES` |
-| `1303` | `ARCX_PERR_ENTRIES_EXCEEDED` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `collision_index` | `YES` |
-| `1304` | `ARCX_PERR_DIR_CHILDREN_LIMIT` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `collision_index` | `YES` |
-| `1305` | `ARCX_PERR_HASH_PROBE_BUDGET` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | `collision_hash` | `YES` |
-| `1401` | `ARCX_PERR_COLLISION_EXACT` | `ARCX_ERR_CONFLICT` (`10`) | `collision_index` | `YES` |
-| `1402` | `ARCX_PERR_COLLISION_CASE` | `ARCX_ERR_CONFLICT` (`10`) | `collision_index` | `YES` |
-| `1403` | `ARCX_PERR_COLLISION_UNICODE_NORM` | `ARCX_ERR_CONFLICT` (`10`) | `collision_index` | `YES` |
-| `1404` | `ARCX_PERR_COLLISION_FILE_DIR` | `ARCX_ERR_CONFLICT` (`10`) | `collision_index` | `YES` |
-| `1501` | `ARCX_PERR_OOM` | `ARCX_ERR_INTERNAL` (`70`) | `path_alloc` / `collision_index` | `INTERNAL_DIAG` *(仅输出脱敏固定提示，不泄漏指针)* |
-| `1502` | `ARCX_PERR_RNG_FAILED` | `ARCX_ERR_INTERNAL` (`70`) | `collision_hash` | `INTERNAL_DIAG` |
+| `1101` | `ARCX_PERR_EMPTY_PATH` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | Public Subcode | `path_precheck` |
+| `1102` | `ARCX_PERR_EMPTY_COMPONENTS` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | Public Subcode | `path_syntax` |
+| `1103` | `ARCX_PERR_INVALID_ARG` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | Public Subcode | `path_precheck` |
+| `1104` | `ARCX_PERR_FILE_TRAILING_SLASH` | `ARCX_ERR_INVALID_ARGUMENT` (`2`) | Public Subcode | `path_syntax` |
+| `1201` | `ARCX_PERR_EMBEDDED_NUL` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | Public Subcode | `path_precheck` |
+| `1202` | `ARCX_PERR_BACKSLASH_SEP` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | Public Subcode | `path_syntax` |
+| `1203` | `ARCX_PERR_WIN_DRIVE_PREFIX` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | Public Subcode | `path_syntax` |
+| `1204` | `ARCX_PERR_ABSOLUTE_PATH` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | Public Subcode | `path_syntax` |
+| `1205` | `ARCX_PERR_TRAVERSAL_DOT` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | Public Subcode | `path_syntax` |
+| `1206` | `ARCX_PERR_INVALID_UTF8` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | Public Subcode | `path_utf8` |
+| `1207` | `ARCX_PERR_WIN_ILLEGAL_CHAR` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | Public Subcode | `path_syntax` |
+| `1208` | `ARCX_PERR_WIN_RESERVED` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | Public Subcode | `path_syntax` |
+| `1209` | `ARCX_PERR_TRAILING_SPACE_DOT` | `ARCX_ERR_SECURITY_REJECTED` (`6`) | Public Subcode | `path_syntax` |
+| `1301` | `ARCX_PERR_PATH_TOO_LONG` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | Public Subcode | `path_precheck` |
+| `1302` | `ARCX_PERR_DEPTH_EXCEEDED` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | Public Subcode | `path_syntax` |
+| `1303` | `ARCX_PERR_ENTRIES_EXCEEDED` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | Public Subcode | `collision_index` |
+| `1304` | `ARCX_PERR_DIR_CHILDREN_LIMIT` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | Public Subcode | `collision_index` |
+| `1305` | `ARCX_PERR_HASH_PROBE_BUDGET` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | Public Subcode | `collision_hash` |
+| `1306` | `ARCX_PERR_TRIE_NODES_EXCEEDED` | `ARCX_ERR_RESOURCE_LIMIT` (`7`) | Public Subcode | `collision_index` |
+| `1401` | `ARCX_PERR_COLLISION_EXACT` | `ARCX_ERR_CONFLICT` (`10`) | Public Subcode | `collision_index` |
+| `1402` | `ARCX_PERR_COLLISION_CASE` | `ARCX_ERR_CONFLICT` (`10`) | Public Subcode | `collision_index` |
+| `1403` | `ARCX_PERR_COLLISION_UNICODE_NORM` | `ARCX_ERR_CONFLICT` (`10`) | Public Subcode | `collision_index` |
+| `1404` | `ARCX_PERR_COLLISION_FILE_DIR` | `ARCX_ERR_CONFLICT` (`10`) | Public Subcode | `collision_index` |
+| `1501` | `ARCX_PERR_OOM` | `ARCX_ERR_INTERNAL` (`70`) | Internal Diagnostic | `path_alloc` / `collision_index` |
+| `1502` | `ARCX_PERR_RNG_FAILED` | `ARCX_ERR_INTERNAL` (`70`) | Internal Diagnostic | `collision_hash` |
 
 ---
 
@@ -289,8 +305,10 @@ typedef struct arcx_path_view {
 | `S-17` | **R1 新增：** 哈希碰撞压力、硬探测上限 `64` 与大量同目录子节点预算 | 大量同层键稳健扩容；超 `max_children` 或探针超限报 `1304`/`1305` | `test_path_collision::hash_flooding_budget` |
 | `S-18` | **R1 新增：** `insert` 节点/`rehash` 扩容逐点 OOM 原子性 | 失败不修改旧树、旧键查询不受损、`children` 旧桶表完好，ASan 0 泄漏 | `test_path_collision::insert_atomicity_on_oom` |
 | `S-19` | **R1 新增：** 深路径末层或中间层冲突后隐式祖先目录回滚 | 失败后 `a/b/c` 等未提交隐式目录全部撤销，后续正常查询/建树零污染 | `test_path_collision::rollback_after_conflict` |
-| `S-20` | **R1 新增：** Path View 输入/输出借用生命周期与不可信 `display_utf8` | `arcx_path_input` 忽略任何伪造视图；`destroy()` 后契约验证；`UTF16_ORIG` 验证 | `test_path_parser::view_borrowing_lifecycle_and_untrusted_display` |
+| `S-20` | **R1/R2 新增：** Path View 输入/输出与编码去歧义验证 | `arcx_path_input` 忽略任何伪造视图；`destroy()` 后契约；`source_encoding = WIN32_UTF16` 且 `view.encoding == UTF8`；快照与外缓冲隔离 | `test_path_parser::view_borrowing_lifecycle_and_untrusted_display` |
 | `S-21` | **R1 新增：** 错误子码稳定性 & NTFS 保守策略对照（含目录级大小写敏感说明边界） | `arcx_error_get_code()` 精确返 `1101`–`1502`；`NTFS_WIN32` 不对大小写碰撞松口 | `test_path_error::subcode_stability_and_ntfs_policy` |
+| `S-22` | **R2 新增：** SipHash-2-4 官方参考向量 + 哈希碰撞同摘要不同键检验 + CSPRNG 失败注入 | 对齐官方 64B 参考测试向量；校验 `k0/k1` 大小端与测试钩子失效闭环 | `test_path_collision::siphash24_vectors_and_rng_failure` |
+| `S-23` | **R2 新增：** 独立资源计数器分离（`archive_entry_count` / `trie_node_count` / `child_count`）与 `DIR+DIR` 合并 | `a/b/c.txt` 只计 `1` entry 与 `3` trie nodes；同/异大小写 `DIR+DIR`、隐式->显式升级全覆盖 | `test_path_collision::resource_counters_and_dir_merge` |
 
 > **macOS 实卷重申：** `MACOS_APFS` 单元测试仅覆盖内存规范键逻辑，**macOS APFS 真实内核卷验证继续标记 `DEFERRED`**。
 
@@ -328,8 +346,8 @@ typedef struct arcx_path_view {
 
 ---
 
-## 13. 设计冻结就绪结论
+## 13. 设计冻结批准结论（R2）
 
-**“P1-02B-00-R1 是否已达到设计冻结条件？”**
+**“P1-02B-00-R2 是否已达到设计冻结条件？”**
 
-**答：是。R1 已完整闭环 `TASK-01`～`TASK-10` 提出的全部安全、算法、生命周期、命名、策略正交化、错误子码、官方源码校验与流程顺序问题，未留设计与测试契约盲区，已达到 `P1-02B` 编码设计冻结条件（待您书面批准冻结后即可启动 `P1-02B-01`）。**
+**答：`ACCEPTED / DESIGN_FROZEN`。** 经 `P1-02B-00` (`2c7ffe7`) -> `P1-02B-00-R1` (`042dc08`) -> `P1-02B-00-R2`（`TASK-00-R2` 2.1–2.8 修订），早快照防 TOCTOU、三类资源计数独立性、唯一 Robin Hood + SipHash-2-4 哈希表选型、目录合并语义、`raw_bytes` 编码字段去歧义、公开/内部子码边界与 SipHash 官方向量测试全部冻结定型，正式启动 `phase1-p1-02b-path-engine` 编码。

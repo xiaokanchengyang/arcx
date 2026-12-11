@@ -20,25 +20,30 @@
 
 ```c
 typedef enum arcx_path_encoding {
-    ARCX_PATH_ENC_UNKNOWN = 0,   /* 未知编码原始字节 */
-    ARCX_PATH_ENC_UTF8 = 1,      /* 经验证合法 UTF-8 */
-    ARCX_PATH_ENC_RAW_POSIX = 2, /* 含非 UTF-8 字节的 POSIX 路径 */
-    ARCX_PATH_ENC_UTF16_ORIG = 3 /* 源于 Win32 UTF-16LE 严格转入的 UTF-8 字节 */
+    ARCX_PATH_ENC_UNKNOWN = 0,   /* 未知/未校验 */
+    ARCX_PATH_ENC_UTF8 = 1,      /* raw_bytes 为严格 RFC-3629 合法 UTF-8 */
+    ARCX_PATH_ENC_RAW_POSIX = 2  /* raw_bytes 含合法非 UTF-8 字节的 POSIX 路径 */
 } arcx_path_encoding;
+
+typedef enum arcx_path_source_encoding {
+    ARCX_PATH_SRC_BYTES = 0,       /* 归档字节流原生输入 */
+    ARCX_PATH_SRC_WIN32_UTF16 = 1  /* 宿主机 Win32 UTF-16LE 严格转入的 UTF-8 */
+} arcx_path_source_encoding;
 
 /* 纯输入描述符（调用方传入；不含 display_utf8 与 encoding，消除外部展示串信任面） */
 typedef struct arcx_path_input {
     uint32_t struct_size;
     uint32_t version;
-    const uint8_t *raw_bytes;    /* 原始路径字节，长度严格由 raw_len 指定 */
+    const uint8_t *raw_bytes;    /* 调用期有效且不可并发修改；引擎入口尽早深拷贝私有快照 */
     size_t raw_len;
     uint8_t is_dir;
-    uint8_t reserved[7];
+    uint8_t source_encoding;     /* arcx_path_source_encoding */
+    uint8_t reserved[6];
 } arcx_path_input;
 
 /* 只读输出/回调借用视图（仅由 libarcx 内部构造输出，严禁作为外部可信输入源） */
 typedef struct arcx_path_view {
-    const uint8_t *raw_bytes;    /* 原始路径字节（不可含内嵌 NUL），长度由 raw_len 指定 */
+    const uint8_t *raw_bytes;    /* 内部快照原始路径字节，实际编码严格由 encoding 指定 */
     size_t raw_len;
     arcx_path_encoding encoding;
     const char *display_utf8;    /* 仅由 libarcx 生成的 NUL 结尾合法 UTF-8 安全展示串（\xHH 转义） */
@@ -46,9 +51,9 @@ typedef struct arcx_path_view {
 ```
 
 **关键约束：**
-- **输入与输出严格分离：** 外部传入路径使用纯输入 `arcx_path_input`；若未来便利接口以 `arcx_path_view` 接收值，调用方应设 `display_utf8 = NULL`，且库内 **100% 忽略传入的 `display_utf8` 与 `encoding`**，仅从 `(raw_bytes, raw_len)` 验证后重新生成。
+- **输入与输出及早快照隔离：** 外部传入路径使用纯输入 `arcx_path_input`，入口检毕头部与 `max_path_length` 即深拷贝至内部私有快照（此后全程仅读私有快照）；若未来便利接口以 `arcx_path_view` 接收值，调用方应设 `display_utf8 = NULL`，且库内 **100% 忽略传入的 `display_utf8` 与 `encoding`**。
 - `arcx_path_view` 为**只读借用视图（non-owning borrowed view）**，严格**不包含 `collision_key`**；由 `arcx_prepared_path_as_view()` 取得的视图指针仅在所属内部 `arcx_prepared_path` / 错误诊断对象 / 回调期间有效，`destroy()` / `free()` 后立即失效，调用方绝不可对其执行 `free()`。按组件与策略计算的 `collision_key` 仅归属内部 `arcx_prepared_path` 与目录树 Trie 碰撞索引。
-- `ARCX_PATH_ENC_UTF16_ORIG` 中的 `raw_bytes` 存储的是经平台层严格无损转换后的 **UTF-8 字节**（非未转换的 UTF-16LE 双字节），仅借该枚举保留 Win32 源编码审计语义。
+- **编码去歧义与 Win32 宿主隔离：** `view.encoding` 只描述 `raw_bytes` 当前实际字节编码（当 Win32 UTF-16LE 严格转为 UTF-8 后，`view.encoding` 必须为 `ARCX_PATH_ENC_UTF8`，源编码单独记录在 `source_encoding`），绝不将 UTF-8 缓冲标为 UTF-16。
 - 不依赖 `NUL` 结尾截断来判断长度，明确记录 `raw_len`，在组件解析器前部拒绝内嵌 `\0` 字节，并在检查前导 `/` 绝对路径之前优先将全 `'/'` 零组件路径（如 `"/"`、`"///"`）及非目录声明尾随 `/` 拒绝为 `ARCX_ERR_INVALID_ARGUMENT`。
 - `display_utf8` **仅用于日志、错误信息、进度显示和人类列表**（按 `\xHH` 转义控制字符 `0x00`–`0x1F`、`0x7F` 及非 UTF-8 原始字节），严禁拿 `display_utf8` 直接作为文件系统 `open()` 参数，也不得影响任何安全校验！
 - 序列化到 JSON 时，若 `encoding == ARCX_PATH_ENC_UTF8` 直接输出标准字段；若含非 UTF-8 字节，见 [`JSON_OUTPUT_SPEC.md`](../06-interface/JSON_OUTPUT_SPEC.md) 的原始字节编码补充字段（如 base64/hex + 安全展示串）。

@@ -50,6 +50,15 @@ v1.0.0 虽然提及防大小写碰撞、Unicode 规范化与 POSIX 非 UTF-8 文
 1. **NTFS 大小写策略定位修正：** 明确撤回“精确对齐 NTFS `$UpCase`”表述；鉴于卷格式化期 `$UpCase` 表代际差异、单码点大写 vs `utf8proc_tolower()` 反向小写差异及目录级 `FILE_CS_FLAG_CASE_SENSITIVE_DIR` 模式存在，将 `NTFS_WIN32` 正式定义为**保守近似兼容模型**（宁可保守误拒边缘字符，绝不放行常规覆盖碰撞；跨平台默认推荐 `CROSS_STRICT`，Phase 2 落盘依赖 OS 原生检查兜底）。
 2. **Win32 保留设备名补全：** 补齐 `COM¹`/`COM²`/`COM³` 与 `LPT¹`/`LPT²`/`LPT³`（UTF-8 上标数字），并要求截取首 `.` 前主干后剥离主干尾空格（拦截 `"CON .txt"`、`"com¹ .tar.gz"`），在目录与文件所有组件同等生效。
 3. **双正交策略轴落地：** 内部正式拆分为 `arcx_path_syntax_policy`（`POSIX_BYTES`/`POSIX_UTF8`/`WIN32_STRICT`）与 `arcx_path_collision_policy`（`RAW_BYTES`/`WIN32_1TO1_LOWER`/`UNICODE_NFD_CFOLD`）两个枚举，由 4 个公开 Profile 查表映射，保障后续扩展 `ext4-casefold` 无需复制解析器或索引器。
-4. **Path View 输入/输出分离与 `UTF16_ORIG` 语义：** 新增纯输入结构 `arcx_path_input`（不含 `display_utf8`）；`arcx_path_view` 严格为只读输出/回调借用视图，即便外部传入亦强制忽略其 `display_utf8`；`ARCX_PATH_ENC_UTF16_ORIG` 表示由 Win32 UTF-16LE 严格转换写入的 UTF-8 `raw_bytes` 来源追溯标记。
+4. **Path View 输入/输出分离与生命周期隔离：** 新增纯输入结构 `arcx_path_input`（不含 `display_utf8`）；`arcx_path_view` 严格为只读输出/回调借用视图，即便外部传入亦强制忽略其 `display_utf8` 与 `encoding`。
 5. **Trie 抗哈希洪水与事务原子性：** 禁用无密钥 FNV-1a/Wyhash，采用 **128-bit OS CSPRNG 随机密钥 SipHash-2-4**（随机源失败 Fail-Closed 报 `ARCX_ERR_INTERNAL`）+ 硬探针上限 `64` + 单目录节点预算 + **两阶段“预分配-单点提交”事务性插入**（失败时对旧索引与既有隐式目录零修改）。
 6. **`utf8proc 2.12.0` 上游确权：** 固定 commit `79cdd5ab40c79afa559f689ffc13b76812dee1ac`（tree `c690084e...`，GitHub GPG key `B5690EEEBB952194`），绑定官方 Release 压缩包 `utf8proc-2.12.0.tar.gz` 实测 `SHA-256 = a393fbef160835fb315bc3e91ba8d86f7a73a7cec9e6198b6c60b848b498bfeb`，并标记 Windows `SYSTEM` 模式为 `UNSUPPORTED`。
+
+## Revision 3：`P1-02B-00-R2` 编码前最终契约冻结（2026-12-11，`ACCEPTED / DESIGN_FROZEN`）
+
+1. **早快照解析原则：** 在验证 `arcx_path_input` 头部与 `max_path_length` 后立刻将 `raw_bytes` 深拷贝至私有快照；后续 NUL/UTF-8/分隔符/保留名/碰撞检查全流程只读取私有快照，绝不二次读取外部调用方内存。
+2. **三类计数完全独立：** 严禁混用 `archive_entry_count`（受 `max_entries` 约束，仅计实际提交归档条目）、`trie_node_count`（受独立 `max_trie_nodes` 约束，含隐式祖先目录）与单目录 `child_count`。
+3. **唯一 Trie 哈希表选型：** 正式选定 **Robin Hood Open Addressing + Per-instance 128-bit CSPRNG Key + SipHash-2-4 + 负载因子 `0.70` + `MAX_PROBE_STEPS = 64`**，严禁保留冗余备用实现或退回无密钥哈希，并强制通过官方 SipHash-2-4 参考测试向量。
+4. **目录合并与冲突语义：** `DIR + DIR`（含隐式转显式、同/异大小写同碰撞键目录）允许幂等合并且维持各条目 `raw_bytes` 不变；`DIR` vs `FILE`（双向）一律报 `ARCX_ERR_CONFLICT` (`1404`)。
+5. **编码元数据去歧义：** `view.encoding` 仅表示 `raw_bytes` 当前实际字节编码（`UNKNOWN` / `UTF8` / `RAW_POSIX`），绝不将 UTF-8 缓冲标为 UTF-16；Win32 宿主 UTF-16LE 转 UTF-8 来源由独立 `arcx_path_source_encoding` 字段记录并隔离于宿主机边界。
+6. **子码与公共边界：** `1101`–`1404` 为公开稳定机读子码（零新增导出函数，维持精确 30 导出白名单），`1501`–`1502` 归属内部运行时诊断，`*out_err` 在 OOM 下保持 `NULL`。
