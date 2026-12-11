@@ -4,6 +4,7 @@ build_*/
 cmake-build-*/
 out/
 win_build/
+win_build_*/
 win_logs/
 tests/phase0/*/build/
 tests/phase0/*/build_*/
