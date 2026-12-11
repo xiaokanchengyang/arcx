@@ -312,6 +312,8 @@ if(ARCX_BUILD_TESTS)
 
     arcx_add_p1_02b_internal_test(test_path_parser P1_02B_PathParser "tests/unit/test_path_parser.c")
     arcx_add_p1_02b_internal_test(test_path_collision P1_02B_CollisionEngine "tests/unit/test_path_collision.c")
+    arcx_add_p1_02b_internal_test(test_path_matrix_20x4 P1_02B_PathMatrix20x4 "tests/unit/test_path_matrix_20x4.c")
+    arcx_add_p1_02b_internal_test(test_path_security_fuzz P1_02B_PathSecurityFuzz "tests/unit/test_path_security_fuzz.c")
 endif()
 
 # Install rules & package config
