@@ -1,0 +1,288 @@
+=== P1-02B Linux Verification (clang / mode=PORTABLE) ===
+clang version 23.1.5
+cmake version 4.5.1
+ninja: 1.13.2
+-- The C compiler identification is Clang 23.1.5
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- ARCX deps [utf8proc]: PORTABLE offline verified (2.12.0, Unicode 18.0.0, UTF8PROC_STATIC, dir=/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/third_party/utf8proc)
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (0.4s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/build_clang_PORTABLE
+[1/76] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o
+[2/76] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o
+[3/76] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o
+[4/76] Building C object CMakeFiles/arcx_cli.dir/src/cli/main.c.o
+[5/76] Building C object CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o
+[6/76] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o
+[7/76] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o
+[8/76] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o
+[9/76] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o
+[10/76] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o
+[11/76] Building C object CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o
+[12/76] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o
+[13/76] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o
+[14/76] Building C object CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o
+[15/76] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/version.c.o
+[16/76] Building C object CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o
+[17/76] Building C object CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o
+[18/76] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o
+[19/76] Building C object CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o
+[20/76] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o
+[21/76] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/core/version.c.o
+[22/76] Building C object CMakeFiles/test_clock_fault.dir/tests/unit/test_clock_fault.c.o
+[23/76] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/platform/platform_posix.c.o
+[24/76] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/core/version.c.o
+[25/76] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/context.c.o
+[26/76] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/core/error.c.o
+[27/76] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/core/context.c.o
+[28/76] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/path/collision_key.c.o
+[29/76] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/path/collision_key.c.o
+[30/76] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/error.c.o
+[31/76] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/path/arcx_path.c.o
+[32/76] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/path/arcx_path.c.o
+[33/76] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/path/arcx_path.c.o
+[34/76] Building C object CMakeFiles/test_path_parser.dir/tests/unit/test_path_parser.c.o
+[35/76] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/core/context.c.o
+[36/76] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/platform/platform_posix.c.o
+[37/76] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/core/error.c.o
+[38/76] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/path/collision_key.c.o
+[39/76] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/core/error.c.o
+[40/76] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/core/version.c.o
+[41/76] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/core/version.c.o
+[42/76] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/platform/platform_posix.c.o
+[43/76] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/path/collision_key.c.o
+[44/76] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/core/context.c.o
+[45/76] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/path/arcx_path.c.o
+[46/76] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/platform/platform_posix.c.o
+[47/76] Building C object CMakeFiles/test_path_matrix_20x4.dir/tests/unit/test_path_matrix_20x4.c.o
+[48/76] Building C object CMakeFiles/test_path_collision.dir/tests/unit/test_path_collision.c.o
+[49/76] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/core/error.c.o
+[50/76] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/path/collision_key.c.o
+[51/76] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/core/context.c.o
+[52/76] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/path/arcx_path.c.o
+[53/76] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/platform/platform_posix.c.o
+[54/76] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/path/arcx_path.c.o
+[55/76] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/path/collision_key.c.o
+[56/76] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/path/arcx_path.c.o
+[57/76] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/path/collision_key.c.o
+[58/76] Building C object CMakeFiles/test_path_security_fuzz.dir/tests/unit/test_path_security_fuzz.c.o
+[59/76] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/path/arcx_path.c.o
+[60/76] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/path/collision_key.c.o
+[61/76] Building C object CMakeFiles/arcx_utf8proc_obj.dir/third_party/utf8proc/utf8proc.c.o
+[62/76] Linking C static library libarcx.a
+[63/76] Linking C executable test_path_security_fuzz
+[64/76] Linking C executable test_path_parser
+[65/76] Linking C executable test_path_matrix_20x4
+[66/76] Linking C shared library libarcx.so.0.1.0
+[67/76] Linking C shared library libtest_export_visibility.so
+[68/76] Linking C executable test_clock_fault
+[69/76] Linking C executable test_path_collision
+[70/76] Creating library symlink libarcx.so.0.1 libarcx.so
+[71/76] Linking C executable test_version_static
+[72/76] Linking C executable test_error_model
+[73/76] Linking C executable arcx
+[74/76] Linking C executable test_tsan_cancel
+[75/76] Linking C executable test_context_cancel
+[76/76] Linking C executable test_version_shared
+Test project /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/build_clang_PORTABLE
+      Start  1: P1_01A_VersionBuildShared
+ 1/11 Test  #1: P1_01A_VersionBuildShared ........   Passed    0.00 sec
+      Start  2: P1_01A_VersionBuildStatic
+ 2/11 Test  #2: P1_01A_VersionBuildStatic ........   Passed    0.00 sec
+      Start  3: P1_01A_CliVersionSkeleton
+ 3/11 Test  #3: P1_01A_CliVersionSkeleton ........   Passed    0.00 sec
+      Start  4: P1_02A_ErrorModel
+ 4/11 Test  #4: P1_02A_ErrorModel ................   Passed    0.00 sec
+      Start  5: P1_02A_ContextCancel
+ 5/11 Test  #5: P1_02A_ContextCancel .............   Passed    0.00 sec
+      Start  6: P1_02A_CrossThreadCancel
+ 6/11 Test  #6: P1_02A_CrossThreadCancel .........   Passed    0.00 sec
+      Start  7: P1_02A_ClockFault
+ 7/11 Test  #7: P1_02A_ClockFault ................   Passed    0.00 sec
+      Start  8: P1_02B_PathParser
+ 8/11 Test  #8: P1_02B_PathParser ................   Passed    0.00 sec
+      Start  9: P1_02B_CollisionEngine
+ 9/11 Test  #9: P1_02B_CollisionEngine ...........   Passed    0.00 sec
+      Start 10: P1_02B_PathMatrix20x4
+10/11 Test #10: P1_02B_PathMatrix20x4 ............   Passed    0.00 sec
+      Start 11: P1_02B_PathSecurityFuzz
+11/11 Test #11: P1_02B_PathSecurityFuzz ..........   Passed    0.01 sec
+
+100% tests passed out of 11
+
+Total Test time (real) =   0.02 sec
+=== ELF Audit: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/build_clang_PORTABLE/libarcx.so ===
+0000000000000000 A ARCX_0.1_UNFROZEN
+0000000000004144 T arcx_abi_is_frozen@@ARCX_0.1_UNFROZEN
+0000000000004ff0 T arcx_context_check_checkpoint@@ARCX_0.1_UNFROZEN
+00000000000048d0 T arcx_context_create@@ARCX_0.1_UNFROZEN
+0000000000004e50 T arcx_context_destroy@@ARCX_0.1_UNFROZEN
+0000000000004e60 T arcx_context_get_limits@@ARCX_0.1_UNFROZEN
+0000000000004f70 T arcx_context_is_cancelled@@ARCX_0.1_UNFROZEN
+00000000000051e0 T arcx_context_monotonic_now_ns@@ARCX_0.1_UNFROZEN
+00000000000047a0 T arcx_context_options_init@@ARCX_0.1_UNFROZEN
+0000000000004f60 T arcx_context_request_cancel@@ARCX_0.1_UNFROZEN
+0000000000004f80 T arcx_context_reset_cancel@@ARCX_0.1_UNFROZEN
+00000000000043f0 T arcx_error_attach_cause@@ARCX_0.1_UNFROZEN
+0000000000004570 T arcx_error_category_name@@ARCX_0.1_UNFROZEN
+00000000000041a0 T arcx_error_create@@ARCX_0.1_UNFROZEN
+00000000000043a0 T arcx_error_free@@ARCX_0.1_UNFROZEN
+0000000000004480 T arcx_error_get_category@@ARCX_0.1_UNFROZEN
+0000000000004540 T arcx_error_get_cause@@ARCX_0.1_UNFROZEN
+0000000000004490 T arcx_error_get_code@@ARCX_0.1_UNFROZEN
+0000000000004520 T arcx_error_get_detail@@ARCX_0.1_UNFROZEN
+0000000000004500 T arcx_error_get_message@@ARCX_0.1_UNFROZEN
+00000000000044b0 T arcx_error_get_os_code@@ARCX_0.1_UNFROZEN
+00000000000044a0 T arcx_error_get_os_domain@@ARCX_0.1_UNFROZEN
+00000000000044e0 T arcx_error_get_source@@ARCX_0.1_UNFROZEN
+00000000000044c0 T arcx_error_get_stage@@ARCX_0.1_UNFROZEN
+0000000000004150 T arcx_get_version_info@@ARCX_0.1_UNFROZEN
+00000000000045b0 T arcx_global_init@@ARCX_0.1_UNFROZEN
+0000000000004590 T arcx_os_error_domain_name@@ARCX_0.1_UNFROZEN
+00000000000046a0 T arcx_resource_limits_init@@ARCX_0.1_UNFROZEN
+0000000000004550 T arcx_result_status_name@@ARCX_0.1_UNFROZEN
+0000000000004120 T arcx_version_numbers@@ARCX_0.1_UNFROZEN
+0000000000004110 T arcx_version_string@@ARCX_0.1_UNFROZEN
+=== ELF Audit: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/build_clang_PORTABLE/libtest_export_visibility.so ===
+0000000000000000 A ARCX_0.1_UNFROZEN
+0000000000004144 T arcx_abi_is_frozen@@ARCX_0.1_UNFROZEN
+0000000000004ff0 T arcx_context_check_checkpoint@@ARCX_0.1_UNFROZEN
+00000000000048d0 T arcx_context_create@@ARCX_0.1_UNFROZEN
+0000000000004e50 T arcx_context_destroy@@ARCX_0.1_UNFROZEN
+0000000000004e60 T arcx_context_get_limits@@ARCX_0.1_UNFROZEN
+0000000000004f70 T arcx_context_is_cancelled@@ARCX_0.1_UNFROZEN
+00000000000051e0 T arcx_context_monotonic_now_ns@@ARCX_0.1_UNFROZEN
+00000000000047a0 T arcx_context_options_init@@ARCX_0.1_UNFROZEN
+0000000000004f60 T arcx_context_request_cancel@@ARCX_0.1_UNFROZEN
+0000000000004f80 T arcx_context_reset_cancel@@ARCX_0.1_UNFROZEN
+00000000000043f0 T arcx_error_attach_cause@@ARCX_0.1_UNFROZEN
+0000000000004570 T arcx_error_category_name@@ARCX_0.1_UNFROZEN
+00000000000041a0 T arcx_error_create@@ARCX_0.1_UNFROZEN
+00000000000043a0 T arcx_error_free@@ARCX_0.1_UNFROZEN
+0000000000004480 T arcx_error_get_category@@ARCX_0.1_UNFROZEN
+0000000000004540 T arcx_error_get_cause@@ARCX_0.1_UNFROZEN
+0000000000004490 T arcx_error_get_code@@ARCX_0.1_UNFROZEN
+0000000000004520 T arcx_error_get_detail@@ARCX_0.1_UNFROZEN
+0000000000004500 T arcx_error_get_message@@ARCX_0.1_UNFROZEN
+00000000000044b0 T arcx_error_get_os_code@@ARCX_0.1_UNFROZEN
+00000000000044a0 T arcx_error_get_os_domain@@ARCX_0.1_UNFROZEN
+00000000000044e0 T arcx_error_get_source@@ARCX_0.1_UNFROZEN
+00000000000044c0 T arcx_error_get_stage@@ARCX_0.1_UNFROZEN
+0000000000004150 T arcx_get_version_info@@ARCX_0.1_UNFROZEN
+00000000000045b0 T arcx_global_init@@ARCX_0.1_UNFROZEN
+0000000000004590 T arcx_os_error_domain_name@@ARCX_0.1_UNFROZEN
+00000000000046a0 T arcx_resource_limits_init@@ARCX_0.1_UNFROZEN
+0000000000004550 T arcx_result_status_name@@ARCX_0.1_UNFROZEN
+0000000000004120 T arcx_version_numbers@@ARCX_0.1_UNFROZEN
+0000000000004110 T arcx_version_string@@ARCX_0.1_UNFROZEN
+ELF_EXPORT_AUDIT=PASS (30/30 exact symbols, 0 utf8proc leaks)
+-- Install configuration: "Release"
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/libarcx.so.0.1.0
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/libarcx.so.0.1
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/libarcx.so
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/libarcx.a
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/bin/arcx
+-- Set non-toolchain portion of runtime path of "/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/bin/arcx" to ""
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/include/arcx
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/include/arcx/context.h
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/include/arcx/arcx.h
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/include/arcx/error.h
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/include/arcx/export.h
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/include/arcx/version.h
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/include/arcx/types.h
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/cmake/arcx/arcxTargets.cmake
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/cmake/arcx/arcxTargets-release.cmake
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/cmake/arcx/arcxConfig.cmake
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/cmake/arcx/arcxConfigVersion.cmake
+-- Installing: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/pkgconfig/arcx.pc
+-- The C compiler identification is Clang 23.1.5
+-- The CXX compiler identification is Clang 23.1.5
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (1.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/smoke_clang_PORTABLE_default
+[1/12] Building C object CMakeFiles/smoke_c11_default.dir/consumer_c11.c.o
+[2/12] Building C object CMakeFiles/smoke_c11_shared.dir/consumer_c11.c.o
+[3/12] Building C object CMakeFiles/smoke_c11_static.dir/consumer_c11.c.o
+[4/12] Linking C executable smoke_c11_default
+[5/12] Linking C executable smoke_c11_shared
+[6/12] Linking C executable smoke_c11_static
+[7/12] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
+[8/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
+[9/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
+[10/12] Linking CXX executable smoke_cpp17_default
+[11/12] Linking CXX executable smoke_cpp17_shared
+[12/12] Linking CXX executable smoke_cpp17_static
+[Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+[Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+[Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+[Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+[Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+[Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+-- The C compiler identification is Clang 23.1.5
+-- The CXX compiler identification is Clang 23.1.5
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/clang - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/clang++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (1.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/smoke_clang_PORTABLE_static
+[1/12] Building C object CMakeFiles/smoke_c11_default.dir/consumer_c11.c.o
+[2/12] Building C object CMakeFiles/smoke_c11_static.dir/consumer_c11.c.o
+[3/12] Building C object CMakeFiles/smoke_c11_shared.dir/consumer_c11.c.o
+[4/12] Linking C executable smoke_c11_static
+[5/12] Linking C executable smoke_c11_default
+[6/12] Linking C executable smoke_c11_shared
+[7/12] Building CXX object CMakeFiles/smoke_cpp17_shared.dir/consumer_cpp17.cpp.o
+[8/12] Building CXX object CMakeFiles/smoke_cpp17_default.dir/consumer_cpp17.cpp.o
+[9/12] Building CXX object CMakeFiles/smoke_cpp17_static.dir/consumer_cpp17.cpp.o
+[10/12] Linking CXX executable smoke_cpp17_shared
+[11/12] Linking CXX executable smoke_cpp17_default
+[12/12] Linking CXX executable smoke_cpp17_static
+[Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+[Consumer C++17] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+prefix=${pcfiledir}/../../
+exec_prefix=${prefix}
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: arcx
+Description: ARCX Universal Archive Engine (P1-01A Build Skeleton - UNFROZEN API)
+Version: 0.1.0-dev
+Libs: -L${libdir} -larcx
+Libs.private: -lpthread
+Cflags: -I${includedir} 
+pkg-config --libs arcx => -L/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/pkgconfig/../..//lib -larcx
+pkg-config --static --libs arcx => -L/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_02b_verify/install_clang_PORTABLE/lib/pkgconfig/../..//lib -larcx -lpthread
+[Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+[Consumer C11] version=0.1.0-dev status=UNFROZEN frozen=0 PASS
+LANE_CLANG_PORTABLE=PASS

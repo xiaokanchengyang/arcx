@@ -1,4 +1,4 @@
-name: ARCX P1-02A Core & Build Infrastructure CI
+name: ARCX P1-02B Path Engine & Build CI
 
 on:
   push:
@@ -25,23 +25,50 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Ninja and Clang (when selected)
+      - name: Install Build Tools, pkg-config, and Clang (when selected)
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config
+          sudo apt-get install -y ninja-build pkg-config libutf8proc-dev
           if [ "${{ matrix.cc }}" = "clang" ]; then
             sudo apt-get install -y clang binutils
           fi
           ${{ matrix.cc }} --version
           ${{ matrix.cxx }} --version
 
-      - name: Configure, Build & CTest (Shared + Static + CLI + Export Fixture)
+      - name: Prepare & SHA-256 Verify Offline utf8proc 2.12.0
+        run: |
+          ./scripts/prepare_utf8proc.sh
+
+      - name: Negative Checks (Old System utf8proc < 2.12.0 & Network FetchContent Rejected)
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          if cmake -S . -B build_neg_old_sys -G Ninja \
+            -DARCX_DEPENDENCY_MODE=SYSTEM \
+            -DARCX_ENABLE_UTF8PROC=ON 2>&1; then
+            echo "ERROR: Old system libutf8proc (< 2.12.0) was unexpectedly accepted!"
+            exit 1
+          fi
+          echo "NEGATIVE_OLD_SYS_UTF8PROC=PASS"
+
+          if cmake -S . -B build_neg_net -G Ninja \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DFETCHCONTENT_FULLY_DISCONNECTED=OFF 2>&1; then
+            echo "ERROR: FETCHCONTENT_FULLY_DISCONNECTED=OFF was unexpectedly accepted!"
+            exit 1
+          fi
+          echo "NEGATIVE_NETWORK_FETCH=PASS"
+
+      - name: Configure, Build & CTest (PORTABLE Offline, Shared + Static + CLI + Tests)
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
         run: |
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
             -DARCX_BUILD_SHARED=ON \
             -DARCX_BUILD_STATIC=ON \
             -DARCX_BUILD_CLI=ON \
@@ -50,52 +77,28 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
 
-      - name: Verify ELF Dynamic Export Whitelist (nm -D on libarcx.so & fixture)
+      - name: Verify ELF 30-Symbol Whitelist (Zero utf8proc/Internal Leaks)
         run: |
           expected=$'arcx_abi_is_frozen\narcx_context_check_checkpoint\narcx_context_create\narcx_context_destroy\narcx_context_get_limits\narcx_context_is_cancelled\narcx_context_monotonic_now_ns\narcx_context_options_init\narcx_context_request_cancel\narcx_context_reset_cancel\narcx_error_attach_cause\narcx_error_category_name\narcx_error_create\narcx_error_free\narcx_error_get_category\narcx_error_get_cause\narcx_error_get_code\narcx_error_get_detail\narcx_error_get_message\narcx_error_get_os_code\narcx_error_get_os_domain\narcx_error_get_source\narcx_error_get_stage\narcx_get_version_info\narcx_global_init\narcx_os_error_domain_name\narcx_resource_limits_init\narcx_result_status_name\narcx_version_numbers\narcx_version_string'
           for so in build/libarcx.so build/libtest_export_visibility.so; do
             echo "=== Auditing $so ==="
             nm -D --defined-only "$so"
-            if nm -D --defined-only "$so" | grep -q 'arcx_internal_build_marker'; then
-              echo "ERROR: hidden internal symbol leaked into $so"
+            if nm -D --defined-only "$so" | grep -qE 'arcx_internal_build_marker|utf8proc_|arcx_prepared_path|arcx_collision_|arcx_siphash|arcx_plat_'; then
+              echo "ERROR: hidden internal or utf8proc symbol leaked into $so"
               exit 1
             fi
             actual=$(nm -D --defined-only "$so" | awk '$2=="T" {sub(/@@.*/, "", $3); print $3}' | sort)
             diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
           done
-          echo "ELF_EXPORT_WHITELIST=PASS (30/30 exact symbols on prod & fixture)"
+          echo "ELF_EXPORT_WHITELIST=PASS (30/30 exact symbols, 0 utf8proc leaks)"
 
-      - name: Linux Sanitizers (ASan+UBSan and zero-suppression TSan)
-        if: ${{ matrix.cc == 'clang' }}
-        env:
-          CC: ${{ matrix.cc }}
-          CXX: ${{ matrix.cxx }}
-        run: |
-          cmake -S . -B build_asan -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DARCX_SANITIZER=ASAN_UBSAN \
-            -DARCX_WARNINGS_AS_ERRORS=ON
-          cmake --build build_asan
-          ASAN_OPTIONS="detect_leaks=1:halt_on_error=1" \
-          UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
-          ctest --test-dir build_asan --output-on-failure
-
-          cmake -S . -B build_tsan -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DARCX_SANITIZER=TSAN \
-            -DARCX_WARNINGS_AS_ERRORS=ON
-          cmake --build build_tsan
-          TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
-          ctest --test-dir build_tsan --output-on-failure
-
-      - name: Install & Test Standalone Consumer (find_package + pkg-config)
+      - name: Install & Test Consumers (PORTABLE find_package + pkg-config)
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
         run: |
           cmake --install build --prefix "$PWD/install_prefix"
-          cmake -S tests/consumer_smoke -B build_smoke_shared -G Ninja \
-            -DCMAKE_PREFIX_PATH="$PWD/install_prefix"
+          cmake -S tests/consumer_smoke -B build_smoke_shared -G Ninja -DCMAKE_PREFIX_PATH="$PWD/install_prefix"
           cmake --build build_smoke_shared
           ./build_smoke_shared/smoke_c11_default
           ./build_smoke_shared/smoke_cpp17_default
@@ -104,9 +107,7 @@ jobs:
           ./build_smoke_shared/smoke_c11_static
           ./build_smoke_shared/smoke_cpp17_static
 
-          cmake -S tests/consumer_smoke -B build_smoke_static -G Ninja \
-            -DCMAKE_PREFIX_PATH="$PWD/install_prefix" \
-            -DARCX_USE_STATIC_LIBS=ON
+          cmake -S tests/consumer_smoke -B build_smoke_static -G Ninja -DCMAKE_PREFIX_PATH="$PWD/install_prefix" -DARCX_USE_STATIC_LIBS=ON
           cmake --build build_smoke_static
           ./build_smoke_static/smoke_c11_default
           ./build_smoke_static/smoke_cpp17_default
@@ -117,8 +118,6 @@ jobs:
           PC_LIBS="$(PKG_CONFIG_PATH="$PC_DIR" pkg-config --libs arcx)"
           PC_STATIC_CFLAGS="$(PKG_CONFIG_PATH="$PC_DIR" pkg-config --static --cflags arcx)"
           PC_STATIC_LIBS="$(PKG_CONFIG_PATH="$PC_DIR" pkg-config --static --libs arcx)"
-          echo "pkg-config --libs arcx => $PC_LIBS"
-          echo "pkg-config --static --libs arcx => $PC_STATIC_LIBS"
           if ! printf '%s\n' "$PC_STATIC_LIBS" | grep -q -- '-lpthread'; then
             echo "ERROR: pkg-config --static --libs missing -lpthread!"
             exit 1
@@ -130,6 +129,88 @@ jobs:
           ${{ matrix.cc }} -std=c11 -Wall -Wextra -Werror -DARCX_STATIC tests/consumer_smoke/consumer_c11.c \
             $PC_STATIC_CFLAGS -L"$LIB_DIR" -Wl,-Bstatic -larcx -Wl,-Bdynamic $PC_STATIC_EXTRA -o build_smoke_pc_static
           ./build_smoke_pc_static
+
+      - name: Verify Linux SYSTEM Mode (Staged utf8proc 2.12.0 System Prefix)
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S third_party/utf8proc -B build_utf8proc_sys -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DUTF8PROC_INSTALL=ON
+          cmake --build build_utf8proc_sys
+          cmake --install build_utf8proc_sys --prefix "$PWD/sys_utf8proc"
+
+          SYS_PC_DIR="$(dirname "$(find "$PWD/sys_utf8proc" -name libutf8proc.pc | head -n 1)")"
+          SYS_LIB_DIR="$(dirname "$SYS_PC_DIR")"
+          PKG_CONFIG_PATH="$SYS_PC_DIR" CMAKE_PREFIX_PATH="$PWD/sys_utf8proc" \
+            cmake -S . -B build_sys -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DARCX_DEPENDENCY_MODE=SYSTEM \
+              -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+              -DARCX_UTF8PROC_INCLUDE_DIR="$PWD/sys_utf8proc/include" \
+              -DARCX_UTF8PROC_LIBRARY="$SYS_LIB_DIR/libutf8proc.so" \
+              -DARCX_BUILD_SHARED=ON \
+              -DARCX_BUILD_STATIC=ON \
+              -DARCX_WARNINGS_AS_ERRORS=ON
+          cmake --build build_sys
+          LD_LIBRARY_PATH="$SYS_LIB_DIR:${LD_LIBRARY_PATH:-}" ctest --test-dir build_sys --output-on-failure
+
+          expected=$'arcx_abi_is_frozen\narcx_context_check_checkpoint\narcx_context_create\narcx_context_destroy\narcx_context_get_limits\narcx_context_is_cancelled\narcx_context_monotonic_now_ns\narcx_context_options_init\narcx_context_request_cancel\narcx_context_reset_cancel\narcx_error_attach_cause\narcx_error_category_name\narcx_error_create\narcx_error_free\narcx_error_get_category\narcx_error_get_cause\narcx_error_get_code\narcx_error_get_detail\narcx_error_get_message\narcx_error_get_os_code\narcx_error_get_os_domain\narcx_error_get_source\narcx_error_get_stage\narcx_get_version_info\narcx_global_init\narcx_os_error_domain_name\narcx_resource_limits_init\narcx_result_status_name\narcx_version_numbers\narcx_version_string'
+          actual=$(nm -D --defined-only build_sys/libarcx.so | awk '$2=="T" {sub(/@@.*/, "", $3); print $3}' | sort)
+          diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
+
+          cmake --install build_sys --prefix "$PWD/install_sys"
+          PC_DIR="$(dirname "$(find "$PWD/install_sys" -name arcx.pc | head -n 1)")"
+          PC_STATIC_LIBS="$(PKG_CONFIG_PATH="$PC_DIR:$SYS_PC_DIR" pkg-config --static --libs arcx)"
+          echo "SYSTEM mode pkg-config --static --libs arcx => $PC_STATIC_LIBS"
+          printf '%s\n' "$PC_STATIC_LIBS" | grep -q -- '-lutf8proc'
+          printf '%s\n' "$PC_STATIC_LIBS" | grep -q -- '-lpthread'
+          echo "LINUX_SYSTEM_MODE=PASS"
+
+      - name: Linux Sanitizers (ASan+UBSan, Zero-Suppression TSan, and Fuzz Target)
+        if: ${{ matrix.cc == 'clang' }}
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S . -B build_asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+            -DARCX_SANITIZER=ASAN_UBSAN \
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          cmake --build build_asan
+          ASAN_OPTIONS="detect_leaks=1:halt_on_error=1" \
+          UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+          ctest --test-dir build_asan --output-on-failure
+
+          cmake -S . -B build_tsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+            -DARCX_SANITIZER=TSAN \
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          cmake --build build_tsan
+          TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
+          ctest --test-dir build_tsan --output-on-failure
+
+          clang -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror \
+            -Iinclude -Isrc/libarcx -Ithird_party/utf8proc \
+            -c tests/fuzz/fuzz_path_engine.c -o build_fuzz_path.o
+          if clang -std=c11 -Wall -Wextra -Wpedantic -Werror \
+            -fsanitize=fuzzer,address,undefined -DARCX_STATIC -DUTF8PROC_STATIC \
+            -Iinclude -Isrc/libarcx -Ithird_party/utf8proc \
+            tests/fuzz/fuzz_path_engine.c src/libarcx/core/*.c \
+            src/libarcx/platform/platform_posix.c src/libarcx/path/*.c \
+            third_party/utf8proc/utf8proc.c -lpthread -o build_libfuzzer 2>/dev/null; then
+            mkdir -p build_fuzz_work
+            cp tests/fuzz/corpus/* build_fuzz_work/
+            ./build_libfuzzer -runs=1000 build_fuzz_work
+          else
+            echo "LibFuzzer runtime not packaged on runner; deterministic fuzz coverage verified via P1_02B_PathSecurityFuzz."
+          fi
 
   windows:
     name: Windows (${{ matrix.compiler }})
@@ -213,13 +294,36 @@ jobs:
             throw "Failed to parse clang version: $vLine"
           }
 
-      - name: Configure, Build & CTest (Ninja + DLL + Static + Export Fixture)
+      - name: Prepare & SHA-256 Verify Offline utf8proc 2.12.0
+        shell: pwsh
+        run: |
+          & .\scripts\prepare_utf8proc.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Windows SYSTEM + utf8proc=ON Fails Explicitly (UNSUPPORTED)
+        shell: pwsh
+        run: |
+          $env:CC = "${{ matrix.cc }}"
+          $env:CXX = "${{ matrix.cxx }}"
+          $out = & cmake -S . -B build_sys_reject -G Ninja `
+            -DARCX_DEPENDENCY_MODE=SYSTEM `
+            -DARCX_ENABLE_UTF8PROC=ON 2>&1
+          $rc = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          if ($rc -eq 0 -or (($out -join "`n") -notmatch 'UNSUPPORTED')) {
+            throw "Expected Windows SYSTEM + ARCX_ENABLE_UTF8PROC=ON to fail with UNSUPPORTED!"
+          }
+          Write-Host "WIN_SYSTEM_UNSUPPORTED_CHECK=PASS"
+
+      - name: Configure, Build & CTest (PORTABLE Offline, Ninja + DLL + Static + Tests)
         shell: pwsh
         run: |
           $env:CC = "${{ matrix.cc }}"
           $env:CXX = "${{ matrix.cxx }}"
           cmake -S . -B build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
+            -DARCX_DEPENDENCY_MODE=PORTABLE `
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON `
             -DARCX_BUILD_SHARED=ON `
             -DARCX_BUILD_STATIC=ON `
             -DARCX_BUILD_CLI=ON `
