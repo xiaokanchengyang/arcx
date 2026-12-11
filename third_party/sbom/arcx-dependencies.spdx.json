@@ -1,0 +1,54 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "arcx-0.1.0-dev-p1-02b-dependencies",
+  "documentNamespace": "https://github.com/xiaokanchengyang/arcx/spdx/arcx-0.1.0-dev-p1-02b",
+  "creationInfo": {
+    "created": "2026-12-11T18:15:00Z",
+    "creators": [
+      "Organization: ARCX Project"
+    ]
+  },
+  "packages": [
+    {
+      "name": "arcx",
+      "SPDXID": "SPDXRef-Package-arcx",
+      "versionInfo": "0.1.0-dev",
+      "downloadLocation": "https://github.com/xiaokanchengyang/arcx",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION"
+    },
+    {
+      "name": "utf8proc",
+      "SPDXID": "SPDXRef-Package-utf8proc",
+      "versionInfo": "2.12.0",
+      "downloadLocation": "https://github.com/JuliaStrings/utf8proc/releases/download/v2.12.0/utf8proc-2.12.0.tar.gz",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a393fbef160835fb315bc3e91ba8d86f7a73a7cec9e6198b6c60b848b498bfeb"
+        }
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/JuliaStrings/utf8proc@79cdd5ab40c79afa559f689ffc13b76812dee1ac"
+        }
+      ],
+      "licenseConcluded": "MIT AND Unicode-DFS-2016",
+      "licenseDeclared": "MIT AND Unicode-DFS-2016",
+      "comment": "Unicode 18.0.0 data (utf8proc_data.c); static embedded builds use -DUTF8PROC_STATIC and archived license third_party/licenses/utf8proc-2.12.0-LICENSE.md."
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-Package-arcx",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-utf8proc"
+    }
+  ]
+}
