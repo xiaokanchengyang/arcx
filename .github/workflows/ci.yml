@@ -311,8 +311,10 @@ jobs:
             )
             $cmakeExe = (Get-Command cmake -ErrorAction Stop).Source
             New-Item -ItemType Directory -Force -Path $WorkTempDir | Out-Null
+            $stdinFile = Join-Path $WorkTempDir "cmake_neg_stdin.txt"
             $stdoutFile = Join-Path $WorkTempDir "cmake_neg_stdout.txt"
             $stderrFile = Join-Path $WorkTempDir "cmake_neg_stderr.txt"
+            Set-Content -Path $stdinFile -Value "" -NoNewline -Encoding ASCII
             Remove-Item -Path $stdoutFile, $stderrFile -Force -ErrorAction SilentlyContinue
 
             $quotedArgs = ($CMakeArgs | ForEach-Object {
@@ -321,6 +323,7 @@ jobs:
 
             $proc = Start-Process -FilePath $cmakeExe -ArgumentList $quotedArgs `
               -NoNewWindow -Wait -PassThru `
+              -RedirectStandardInput $stdinFile `
               -RedirectStandardOutput $stdoutFile `
               -RedirectStandardError $stderrFile
 

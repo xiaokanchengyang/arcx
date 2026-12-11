@@ -39,6 +39,59 @@ if ($LASTEXITCODE -ne 0) {
     throw "prepare_utf8proc.ps1 failed with exit code $LASTEXITCODE"
 }
 
+function Write-LogLine {
+    param(
+        [string]$Message,
+        [string]$LogFile
+    )
+    Write-Host $Message
+    if (-not [string]::IsNullOrWhiteSpace($LogFile)) {
+        Add-Content -Path $LogFile -Value $Message -Encoding UTF8
+    }
+}
+
+function Invoke-NativeLogged {
+    param(
+        [string]$FilePath,
+        [string[]]$ArgumentList,
+        [string]$LogFile
+    )
+    $exe = (Get-Command $FilePath -ErrorAction Stop).Source
+    $tmpDir = Join-Path $WorkDir "_proc_tmp"
+    New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+    $id = [System.Guid]::NewGuid().ToString("N")
+    $stdinEmpty = Join-Path $tmpDir "stdin_${id}.txt"
+    $stdoutFile = Join-Path $tmpDir "stdout_${id}.txt"
+    $stderrFile = Join-Path $tmpDir "stderr_${id}.txt"
+    Set-Content -Path $stdinEmpty -Value "" -NoNewline -Encoding ASCII
+
+    $quotedArgs = ($ArgumentList | ForEach-Object {
+        if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+    }) -join ' '
+
+    $proc = Start-Process -FilePath $exe -ArgumentList $quotedArgs `
+        -NoNewWindow -Wait -PassThru `
+        -RedirectStandardInput $stdinEmpty `
+        -RedirectStandardOutput $stdoutFile `
+        -RedirectStandardError $stderrFile
+
+    $stdoutText = if (Test-Path $stdoutFile) { Get-Content -Path $stdoutFile -Raw } else { "" }
+    $stderrText = if (Test-Path $stderrFile) { Get-Content -Path $stderrFile -Raw } else { "" }
+    if ($stdoutText) {
+        Write-Host $stdoutText.TrimEnd("`r", "`n")
+        Add-Content -Path $LogFile -Value $stdoutText.TrimEnd("`r", "`n") -Encoding UTF8
+    }
+    if ($stderrText) {
+        Write-Host $stderrText.TrimEnd("`r", "`n")
+        Add-Content -Path $LogFile -Value $stderrText.TrimEnd("`r", "`n") -Encoding UTF8
+    }
+    $global:LASTEXITCODE = 0
+    return [pscustomobject]@{
+        ExitCode = $proc.ExitCode
+        Combined = ($stdoutText + "`n" + $stderrText)
+    }
+}
+
 function Invoke-ExpectedCMakeFailure {
     param(
         [string[]]$CMakeArgs,
@@ -46,31 +99,11 @@ function Invoke-ExpectedCMakeFailure {
         [string]$WorkTempDir,
         [string]$LogFile
     )
-    $cmakeExe = (Get-Command cmake -ErrorAction Stop).Source
     New-Item -ItemType Directory -Force -Path $WorkTempDir | Out-Null
-    $stdoutFile = Join-Path $WorkTempDir "cmake_neg_stdout.txt"
-    $stderrFile = Join-Path $WorkTempDir "cmake_neg_stderr.txt"
-    Remove-Item -Path $stdoutFile, $stderrFile -Force -ErrorAction SilentlyContinue
-
-    $quotedArgs = ($CMakeArgs | ForEach-Object {
-        if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
-    }) -join ' '
-
-    $proc = Start-Process -FilePath $cmakeExe -ArgumentList $quotedArgs `
-        -NoNewWindow -Wait -PassThru `
-        -RedirectStandardOutput $stdoutFile `
-        -RedirectStandardError $stderrFile
-
-    $stdoutText = if (Test-Path $stdoutFile) { Get-Content -Path $stdoutFile -Raw } else { "" }
-    $stderrText = if (Test-Path $stderrFile) { Get-Content -Path $stderrFile -Raw } else { "" }
-    if ($stdoutText) { $stdoutText | Tee-Object -FilePath $LogFile -Append | Out-Null }
-    if ($stderrText) { $stderrText | Tee-Object -FilePath $LogFile -Append | Out-Null }
-
-    $combined = ($stdoutText + "`n" + $stderrText)
-    $global:LASTEXITCODE = 0
+    $res = Invoke-NativeLogged -FilePath "cmake" -ArgumentList $CMakeArgs -LogFile $LogFile
     return [pscustomobject]@{
-        Matched  = ($proc.ExitCode -ne 0) -and ($combined -match $ExpectedPattern)
-        ExitCode = $proc.ExitCode
+        Matched  = ($res.ExitCode -ne 0) -and ($res.Combined -match $ExpectedPattern)
+        ExitCode = $res.ExitCode
     }
 }
 
@@ -82,6 +115,7 @@ function Invoke-WinP102BLane {
     )
 
     $LaneLog = Join-Path $LogDir "p1_02b_win_${LaneName}.log"
+    Set-Content -Path $LaneLog -Value "" -NoNewline -Encoding UTF8
     $NegSysDir = Join-Path $WorkDir "neg_sys_${LaneName}"
     $NegLogTmp = Join-Path $WorkDir "neg_sys_${LaneName}_logs"
     $BuildDir = Join-Path $WorkDir "build_${LaneName}"
@@ -92,13 +126,13 @@ function Invoke-WinP102BLane {
     $CompilerCPath = (Get-Command $CompilerC -ErrorAction Stop).Source
     $CompilerCxxPath = (Get-Command $CompilerCxx -ErrorAction Stop).Source
 
-    "=== P1-02B Windows Lane: $LaneName (CC=$CompilerCPath, CXX=$CompilerCxxPath) ===" | Tee-Object -FilePath $LaneLog
+    Write-LogLine "=== P1-02B Windows Lane: $LaneName (CC=$CompilerCPath, CXX=$CompilerCxxPath) ===" $LaneLog
     if ($LaneName -eq "clang") {
         if ((Split-Path -Parent $CompilerCPath) -ne (Split-Path -Parent $CompilerCxxPath)) {
             throw "clang and clang++ resolved to different directories: $CompilerCPath vs $CompilerCxxPath"
         }
         $cVerLine = (& $CompilerCPath --version | Select-Object -First 1)
-        "CLANG_LANE_VERSION=$cVerLine" | Tee-Object -FilePath $SummaryLog -Append
+        Write-LogLine "CLANG_LANE_VERSION=$cVerLine" $SummaryLog
         if ($cVerLine -match 'clang version (\d+)\.' -and [int]$Matches[1] -lt 22) {
             throw "Windows Clang version $($Matches[1]) < 22 (VS STL requires Clang >= 22)"
         }
@@ -109,9 +143,9 @@ function Invoke-WinP102BLane {
     $env:CC = $CompilerCPath
     $env:CXX = $CompilerCxxPath
 
-    $laneOk = $true
+    [bool]$laneOk = $true
     try {
-        "`n--- 1. Verify Windows SYSTEM + utf8proc=ON explicitly FATAL_ERRORs (UNSUPPORTED) ---" | Tee-Object -FilePath $LaneLog -Append
+        Write-LogLine "`n--- 1. Verify Windows SYSTEM + utf8proc=ON explicitly FATAL_ERRORs (UNSUPPORTED) ---" $LaneLog
         $negRes = Invoke-ExpectedCMakeFailure `
             -CMakeArgs @(
                 "-S", $Root, "-B", $NegSysDir, "-G", "Ninja",
@@ -123,91 +157,103 @@ function Invoke-WinP102BLane {
             -WorkTempDir $NegLogTmp `
             -LogFile $LaneLog
         if (-not $negRes.Matched) {
-            "${LaneName}_WIN_SYSTEM_REJECT=FAIL (rc=$($negRes.ExitCode))" | Tee-Object -FilePath $SummaryLog -Append
+            Write-LogLine "${LaneName}_WIN_SYSTEM_REJECT=FAIL (rc=$($negRes.ExitCode))" $SummaryLog
             $laneOk = $false
         } else {
-            "${LaneName}_WIN_SYSTEM_REJECT=PASS (rc=$($negRes.ExitCode))" | Tee-Object -FilePath $SummaryLog -Append
+            Write-LogLine "${LaneName}_WIN_SYSTEM_REJECT=PASS (rc=$($negRes.ExitCode))" $SummaryLog
         }
 
         if ($laneOk) {
-            "`n--- 2. CMake Configure & Build (PORTABLE Offline, DLL + Static + CLI + Tests) ---" | Tee-Object -FilePath $LaneLog -Append
-            & cmake -S $Root -B $BuildDir -G Ninja `
-                -DCMAKE_BUILD_TYPE=Release `
-                -DCMAKE_C_COMPILER="$CompilerCPath" `
-                -DARCX_DEPENDENCY_MODE=PORTABLE `
-                -DFETCHCONTENT_FULLY_DISCONNECTED=ON `
-                -DARCX_BUILD_SHARED=ON `
-                -DARCX_BUILD_STATIC=ON `
-                -DARCX_BUILD_CLI=ON `
-                -DARCX_BUILD_TESTS=ON `
-                -DARCX_WARNINGS_AS_ERRORS=ON 2>&1 | Tee-Object -FilePath $LaneLog -Append
-            "${LaneName}_CONFIGURE_RC=$LASTEXITCODE" | Tee-Object -FilePath $SummaryLog -Append
-            if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+            Write-LogLine "`n--- 2. CMake Configure & Build (PORTABLE Offline, DLL + Static + CLI + Tests) ---" $LaneLog
+            $cfgRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @(
+                "-S", $Root, "-B", $BuildDir, "-G", "Ninja",
+                "-DCMAKE_BUILD_TYPE=Release",
+                "-DCMAKE_C_COMPILER=$CompilerCPath",
+                "-DARCX_DEPENDENCY_MODE=PORTABLE",
+                "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+                "-DARCX_BUILD_SHARED=ON",
+                "-DARCX_BUILD_STATIC=ON",
+                "-DARCX_BUILD_CLI=ON",
+                "-DARCX_BUILD_TESTS=ON",
+                "-DARCX_WARNINGS_AS_ERRORS=ON"
+            ) -LogFile $LaneLog
+            Write-LogLine "${LaneName}_CONFIGURE_RC=$($cfgRes.ExitCode)" $SummaryLog
+            if ($cfgRes.ExitCode -ne 0) { $laneOk = $false }
         }
 
         if ($laneOk) {
             $cacheCcLine = Select-String -Path (Join-Path $BuildDir "CMakeCache.txt") -Pattern '^CMAKE_C_COMPILER:FILEPATH=(.+)$' | Select-Object -First 1
             if ($cacheCcLine) {
                 $actualCc = $cacheCcLine.Matches[0].Groups[1].Value.Replace('/', '\')
-                "${LaneName}_RESOLVED_CC=$actualCc" | Tee-Object -FilePath $SummaryLog -Append
+                Write-LogLine "${LaneName}_RESOLVED_CC=$actualCc" $SummaryLog
                 if ($actualCc.ToLowerInvariant() -ne $CompilerCPath.ToLowerInvariant()) {
                     throw "Toolchain mixup in ${LaneName}: expected $CompilerCPath, got $actualCc"
                 }
             }
-            & cmake --build $BuildDir 2>&1 | Tee-Object -FilePath $LaneLog -Append
-            "${LaneName}_BUILD_RC=$LASTEXITCODE" | Tee-Object -FilePath $SummaryLog -Append
-            if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+            $bldRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--build", $BuildDir) -LogFile $LaneLog
+            Write-LogLine "${LaneName}_BUILD_RC=$($bldRes.ExitCode)" $SummaryLog
+            if ($bldRes.ExitCode -ne 0) { $laneOk = $false }
         }
 
         if ($laneOk) {
-            "`n--- 3. CTest (All 11 P1-01A + P1-02A + P1-02B Tests) ---" | Tee-Object -FilePath $LaneLog -Append
-            & ctest --test-dir $BuildDir --output-on-failure -V 2>&1 | Tee-Object -FilePath $LaneLog -Append
-            "${LaneName}_CTEST_RC=$LASTEXITCODE" | Tee-Object -FilePath $SummaryLog -Append
-            if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+            Write-LogLine "`n--- 3. CTest (All 11 P1-01A + P1-02A + P1-02B Tests) ---" $LaneLog
+            $tstRes = Invoke-NativeLogged -FilePath "ctest" -ArgumentList @("--test-dir", $BuildDir, "--output-on-failure", "-V") -LogFile $LaneLog
+            Write-LogLine "${LaneName}_CTEST_RC=$($tstRes.ExitCode)" $SummaryLog
+            if ($tstRes.ExitCode -ne 0) { $laneOk = $false }
         }
 
         if ($laneOk) {
-            "`n--- 4. PE Export Table Strict 30-Symbol Whitelist (Zero utf8proc Leaks) ---" | Tee-Object -FilePath $LaneLog -Append
+            Write-LogLine "`n--- 4. PE Export Table Strict 30-Symbol Whitelist (Zero utf8proc Leaks) ---" $LaneLog
             $peAuditScript = Join-Path $Root "scripts\verify_pe_exports.ps1"
             foreach ($dllName in @("arcx.dll", "test_export_visibility.dll")) {
                 $dllPath = Join-Path $BuildDir $dllName
-                & powershell -NoProfile -ExecutionPolicy Bypass -File $peAuditScript -DllPath $dllPath 2>&1 | Tee-Object -FilePath $LaneLog -Append
-                if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+                $peRes = Invoke-NativeLogged -FilePath "powershell" -ArgumentList @(
+                    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $peAuditScript, "-DllPath", $dllPath
+                ) -LogFile $LaneLog
+                if ($peRes.ExitCode -ne 0) { $laneOk = $false }
             }
-            "${LaneName}_PE_EXPORT_RC=$(if ($laneOk) { 0 } else { 1 })" | Tee-Object -FilePath $SummaryLog -Append
+            Write-LogLine "${LaneName}_PE_EXPORT_RC=$(if ($laneOk) { 0 } else { 1 })" $SummaryLog
         }
 
         if ($laneOk) {
-            "`n--- 5. Standalone find_package C11/C++17 Consumer Verification ---" | Tee-Object -FilePath $LaneLog -Append
-            & cmake --install $BuildDir --prefix $InstallDir 2>&1 | Tee-Object -FilePath $LaneLog -Append
-            if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+            Write-LogLine "`n--- 5. Standalone find_package C11/C++17 Consumer Verification ---" $LaneLog
+            $instRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--install", $BuildDir, "--prefix", $InstallDir) -LogFile $LaneLog
+            if ($instRes.ExitCode -ne 0) { $laneOk = $false }
 
             if ($laneOk) {
-                & cmake -S (Join-Path $Root "tests\consumer_smoke") -B $SmokeDefDir -G Ninja -DCMAKE_C_COMPILER="$CompilerCPath" -DCMAKE_CXX_COMPILER="$CompilerCxxPath" -DCMAKE_PREFIX_PATH="$InstallDir" 2>&1 | Tee-Object -FilePath $LaneLog -Append
-                if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+                $scRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @(
+                    "-S", (Join-Path $Root "tests\consumer_smoke"), "-B", $SmokeDefDir, "-G", "Ninja",
+                    "-DCMAKE_C_COMPILER=$CompilerCPath", "-DCMAKE_CXX_COMPILER=$CompilerCxxPath",
+                    "-DCMAKE_PREFIX_PATH=$InstallDir"
+                ) -LogFile $LaneLog
+                if ($scRes.ExitCode -ne 0) { $laneOk = $false }
             }
             if ($laneOk) {
-                & cmake --build $SmokeDefDir 2>&1 | Tee-Object -FilePath $LaneLog -Append
-                if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+                $sbRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--build", $SmokeDefDir) -LogFile $LaneLog
+                if ($sbRes.ExitCode -ne 0) { $laneOk = $false }
             }
             if ($laneOk) {
                 foreach ($exe in @("smoke_c11_default.exe", "smoke_cpp17_default.exe", "smoke_c11_shared.exe", "smoke_cpp17_shared.exe", "smoke_c11_static.exe", "smoke_cpp17_static.exe")) {
-                    & (Join-Path $SmokeDefDir $exe) 2>&1 | Tee-Object -FilePath $LaneLog -Append
-                    if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+                    $exRes = Invoke-NativeLogged -FilePath (Join-Path $SmokeDefDir $exe) -ArgumentList @() -LogFile $LaneLog
+                    if ($exRes.ExitCode -ne 0) { $laneOk = $false }
                 }
             }
             if ($laneOk) {
-                & cmake -S (Join-Path $Root "tests\consumer_smoke") -B $SmokeStaticDir -G Ninja -DCMAKE_C_COMPILER="$CompilerCPath" -DCMAKE_CXX_COMPILER="$CompilerCxxPath" -DCMAKE_PREFIX_PATH="$InstallDir" -DARCX_USE_STATIC_LIBS=ON 2>&1 | Tee-Object -FilePath $LaneLog -Append
-                if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+                $sscRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @(
+                    "-S", (Join-Path $Root "tests\consumer_smoke"), "-B", $SmokeStaticDir, "-G", "Ninja",
+                    "-DCMAKE_C_COMPILER=$CompilerCPath", "-DCMAKE_CXX_COMPILER=$CompilerCxxPath",
+                    "-DCMAKE_PREFIX_PATH=$InstallDir", "-DARCX_USE_STATIC_LIBS=ON"
+                ) -LogFile $LaneLog
+                if ($sscRes.ExitCode -ne 0) { $laneOk = $false }
             }
             if ($laneOk) {
-                & cmake --build $SmokeStaticDir 2>&1 | Tee-Object -FilePath $LaneLog -Append
-                if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+                $ssbRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--build", $SmokeStaticDir) -LogFile $LaneLog
+                if ($ssbRes.ExitCode -ne 0) { $laneOk = $false }
             }
             if ($laneOk) {
                 foreach ($exe in @("smoke_c11_default.exe", "smoke_cpp17_default.exe")) {
-                    & (Join-Path $SmokeStaticDir $exe) 2>&1 | Tee-Object -FilePath $LaneLog -Append
-                    if ($LASTEXITCODE -ne 0) { $laneOk = $false }
+                    $exRes2 = Invoke-NativeLogged -FilePath (Join-Path $SmokeStaticDir $exe) -ArgumentList @() -LogFile $LaneLog
+                    if ($exRes2.ExitCode -ne 0) { $laneOk = $false }
                 }
             }
         }
@@ -217,9 +263,9 @@ function Invoke-WinP102BLane {
     }
 
     if ($laneOk) {
-        "${LaneName}_OVERALL=PASS" | Tee-Object -FilePath $SummaryLog -Append
+        Write-LogLine "${LaneName}_OVERALL=PASS" $SummaryLog
     } else {
-        "${LaneName}_OVERALL=FAIL" | Tee-Object -FilePath $SummaryLog -Append
+        Write-LogLine "${LaneName}_OVERALL=FAIL" $SummaryLog
     }
     return $laneOk
 }
