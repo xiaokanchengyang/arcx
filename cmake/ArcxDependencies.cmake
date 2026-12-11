@@ -112,6 +112,28 @@ function(arcx_configure_dependencies)
                 )
             endif()
 
+            # Do NOT trust .arcx_utf8proc.stamp alone: verify exact per-file SHA-256 of extracted source tree
+            set(_arcx_utf8proc_file_hashes
+                "utf8proc.h=08da85e820efaa3613500946c26b2dc427a07f76001ed7c16bc90f298b814c35"
+                "utf8proc.c=f38438eb986ba7eedad0f2e820a70fae1aaf05197364ba0381a5e84775099ef8"
+                "utf8proc_data.c=b4911d4162d216afa612317a9b981851e15d672f4d93b25f3a1eb986f8c0aedb"
+                "LICENSE.md=3b510150d34f248a221bb88e1d811238d6c6c18b51231822c42974c39bb07256"
+            )
+            foreach(_fh_pair IN LISTS _arcx_utf8proc_file_hashes)
+                string(REPLACE "=" ";" _fh_parts "${_fh_pair}")
+                list(GET _fh_parts 0 _fh_name)
+                list(GET _fh_parts 1 _fh_expected)
+                file(SHA256 "${_src}/${_fh_name}" _fh_actual)
+                string(TOLOWER "${_fh_actual}" _fh_actual)
+                if(NOT _fh_actual STREQUAL "${_fh_expected}")
+                    message(FATAL_ERROR
+                        "PORTABLE utf8proc source integrity SHA-256 mismatch for '${_src}/${_fh_name}'!\n"
+                        "Expected: ${_fh_expected}\nActual:   ${_fh_actual}\n"
+                        "Do not modify vendored utf8proc source files; re-run scripts/prepare_utf8proc.sh / prepare_utf8proc.ps1."
+                    )
+                endif()
+            endforeach()
+
             _arcx_parse_utf8proc_version("${_src}/utf8proc.h" _port_ver)
             if(NOT _port_ver STREQUAL "2.12.0")
                 message(FATAL_ERROR "Expected PORTABLE utf8proc 2.12.0 at '${_src}', got '${_port_ver}'.")

@@ -30,9 +30,23 @@ compute_sha256() {
 
 verify_extracted_dir() {
     local dir="$1"
-    for req in utf8proc.h utf8proc.c utf8proc_data.c LICENSE.md; do
+    local req_pairs=(
+        "utf8proc.h:08da85e820efaa3613500946c26b2dc427a07f76001ed7c16bc90f298b814c35"
+        "utf8proc.c:f38438eb986ba7eedad0f2e820a70fae1aaf05197364ba0381a5e84775099ef8"
+        "utf8proc_data.c:b4911d4162d216afa612317a9b981851e15d672f4d93b25f3a1eb986f8c0aedb"
+        "LICENSE.md:3b510150d34f248a221bb88e1d811238d6c6c18b51231822c42974c39bb07256"
+    )
+    for pair in "${req_pairs[@]}"; do
+        local req="${pair%%:*}"
+        local exp_hash="${pair##*:}"
         if [ ! -f "$dir/$req" ]; then
             echo "ERROR: Missing expected utf8proc file: $dir/$req" >&2
+            return 1
+        fi
+        local act_hash
+        act_hash="$(compute_sha256 "$dir/$req")"
+        if [ "$act_hash" != "$exp_hash" ]; then
+            echo "ERROR: Per-file SHA-256 mismatch for $dir/$req (got $act_hash, expected $exp_hash)" >&2
             return 1
         fi
     done

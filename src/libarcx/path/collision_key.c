@@ -234,6 +234,9 @@ static int arcx_rh_needs_grow(const arcx_rh_table *tbl) {
     if (tbl->cap == 0u || tbl->slots == NULL) {
         return 1;
     }
+    if (tbl->count > (SIZE_MAX / 10u) - 1u || tbl->cap > SIZE_MAX / 7u) {
+        return 1;
+    }
     /* Trigger rehash at load factor > 0.70 */
     return ((tbl->count + 1u) * 10u) > (tbl->cap * 7u);
 }
@@ -246,6 +249,9 @@ static arcx_trie_node *arcx_trie_node_create(
     arcx_collision_node_type node_type,
     uint8_t explicit_dir
 ) {
+    if (key_len > SIZE_MAX - 1u || raw_comp_len > SIZE_MAX - 1u) {
+        return NULL;
+    }
     arcx_trie_node *node = (arcx_trie_node *)arcx_path_calloc(1u, sizeof(*node));
     if (node == NULL) {
         return NULL;
@@ -350,6 +356,15 @@ arcx_result_status arcx_collision_index_create(
         arcx_set_path_error_internal(
             out_err, ARCX_PERR_INVALID_ARG, "collision_index",
             "opts", "Invalid arcx_collision_options structure", ""
+        );
+        return ARCX_STATUS_ERROR;
+    }
+    if (opts->limits != NULL &&
+        (opts->limits->struct_size != (uint32_t)sizeof(*opts->limits) ||
+         opts->limits->version != ARCX_API_DRAFT_VERSION)) {
+        arcx_set_path_error_internal(
+            out_err, ARCX_PERR_INVALID_ARG, "collision_index",
+            "opts.limits", "Invalid arcx_resource_limits structure", ""
         );
         return ARCX_STATUS_ERROR;
     }

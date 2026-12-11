@@ -599,6 +599,16 @@ arcx_result_status arcx_prepared_path_create(
         return ARCX_STATUS_ERROR;
     }
 
+    if (limits != NULL &&
+        (limits->struct_size != (uint32_t)sizeof(*limits) ||
+         limits->version != ARCX_API_DRAFT_VERSION)) {
+        arcx_set_path_error(
+            out_err, ARCX_PERR_INVALID_ARG, "path_precheck",
+            "limits", "Invalid or malformed arcx_resource_limits structure", ""
+        );
+        return ARCX_STATUS_ERROR;
+    }
+
     size_t raw_len = input->raw_len;
     if (raw_len == 0u) {
         arcx_set_path_error(
@@ -609,7 +619,7 @@ arcx_result_status arcx_prepared_path_create(
     }
 
     uint32_t max_path_len = arcx_effective_max_path_len(limits);
-    if (raw_len > (size_t)max_path_len) {
+    if (raw_len > (size_t)max_path_len || raw_len > SIZE_MAX - 1u) {
         arcx_set_path_error(
             out_err, ARCX_PERR_PATH_TOO_LONG, "path_precheck",
             "limits.max_path_length", "Archive entry path exceeds max_path_length budget", ""
