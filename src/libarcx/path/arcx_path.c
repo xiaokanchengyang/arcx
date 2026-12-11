@@ -302,7 +302,7 @@ char *arcx_path_build_display_utf8(
     return out;
 }
 
-static void arcx_set_path_error(
+void arcx_set_path_error_internal(
     arcx_error **out_err,
     int32_t subcode,
     const char *stage,
@@ -325,6 +325,17 @@ static void arcx_set_path_error(
         message,
         detail
     );
+}
+
+static void arcx_set_path_error(
+    arcx_error **out_err,
+    int32_t subcode,
+    const char *stage,
+    const char *source,
+    const char *message,
+    const char *detail
+) {
+    arcx_set_path_error_internal(out_err, subcode, stage, source, message, detail);
 }
 
 static int arcx_is_ascii_alpha(uint8_t c) {

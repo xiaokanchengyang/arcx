@@ -2,6 +2,7 @@
 #  define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <bcrypt.h>
 
 #include "platform/platform.h"
 
@@ -9,6 +10,8 @@ static SRWLOCK g_arcx_win_once_lock = SRWLOCK_INIT;
 static volatile long g_arcx_win_once_state = 0L; /* 0 = uninit, 1 = ready, -1 = failed */
 static SRWLOCK g_arcx_win_clock_hook_lock = SRWLOCK_INIT;
 static arcx_plat_monotonic_fn g_arcx_win_monotonic_hook = NULL;
+static SRWLOCK g_arcx_win_rng_hook_lock = SRWLOCK_INIT;
+static arcx_plat_random_fn g_arcx_win_random_hook = NULL;
 
 void arcx_plat_atomic_flag_init(arcx_plat_atomic_flag *flag, int32_t initial) {
     if (flag == NULL) {
@@ -114,4 +117,38 @@ void arcx_plat_capture_os_error(arcx_os_error_domain *out_domain, int64_t *out_c
     if (out_code != NULL) {
         *out_code = (int64_t)last;
     }
+}
+
+void arcx_plat_set_random_hook_for_test(arcx_plat_random_fn fn) {
+    AcquireSRWLockExclusive(&g_arcx_win_rng_hook_lock);
+    g_arcx_win_random_hook = fn;
+    ReleaseSRWLockExclusive(&g_arcx_win_rng_hook_lock);
+}
+
+int arcx_plat_random_bytes(void *buf, size_t len) {
+    if (buf == NULL && len > 0u) {
+        return -1;
+    }
+    if (len == 0u) {
+        return 0;
+    }
+
+    arcx_plat_random_fn hook = NULL;
+    AcquireSRWLockShared(&g_arcx_win_rng_hook_lock);
+    hook = g_arcx_win_random_hook;
+    ReleaseSRWLockShared(&g_arcx_win_rng_hook_lock);
+    if (hook != NULL) {
+        return hook(buf, len);
+    }
+
+    if (len > (size_t)ULONG_MAX) {
+        return -1;
+    }
+    NTSTATUS status = BCryptGenRandom(
+        NULL,
+        (PUCHAR)buf,
+        (ULONG)len,
+        BCRYPT_USE_SYSTEM_PREFERRED_RNG
+    );
+    return BCRYPT_SUCCESS(status) ? 0 : -1;
 }

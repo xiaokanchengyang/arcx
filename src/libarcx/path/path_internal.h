@@ -120,4 +120,95 @@ void arcx_prepared_path_destroy(arcx_prepared_path *path);
 /* Internal category lookup matching ARCX_PERR_* stable subcodes */
 arcx_error_category arcx_path_error_category_for_subcode(int32_t code);
 
+/* Exposed internally for collision engine & unit white-box tests */
+void arcx_set_path_error_internal(
+    arcx_error **out_err,
+    int32_t subcode,
+    const char *stage,
+    const char *source,
+    const char *message,
+    const char *detail
+);
+
+/* --- Collision Engine (SipHash-2-4 + Robin Hood Transactional Directory Trie) --- */
+
+#define ARCX_TRIE_MAX_PROBE_STEPS      64u
+#define ARCX_TRIE_DEFAULT_MAX_NODES    ((size_t)4000000u)
+#define ARCX_TRIE_DEFAULT_MAX_CHILDREN ((size_t)262144u)
+
+typedef struct arcx_collision_index arcx_collision_index;
+
+typedef enum arcx_collision_node_type {
+    ARCX_NODE_DIR = 1,
+    ARCX_NODE_FILE = 2
+} arcx_collision_node_type;
+
+typedef struct arcx_collision_options {
+    uint32_t struct_size;
+    uint32_t version;
+    arcx_path_policy profile;
+    const arcx_resource_limits *limits;
+    size_t max_trie_nodes;        /* 0 -> ARCX_TRIE_DEFAULT_MAX_NODES */
+    size_t max_children_per_dir;  /* 0 -> min(max_entries, ARCX_TRIE_DEFAULT_MAX_CHILDREN) */
+} arcx_collision_options;
+
+typedef struct arcx_collision_stats {
+    uint64_t archive_entry_count; /* Actual submitted archive entries (<= max_entries) */
+    size_t trie_node_count;       /* Actual allocated Trie nodes excl. root (<= max_trie_nodes) */
+    size_t root_child_count;      /* Direct children under root */
+} arcx_collision_stats;
+
+typedef uint64_t (*arcx_collision_hash_fn)(
+    const uint8_t key[16],
+    const void *data,
+    size_t len
+);
+
+/* Official SipHash-2-4 (exposed internally for NIST/official reference vector testing) */
+uint64_t arcx_siphash24(const uint8_t key[16], const void *data, size_t len);
+
+/* Internal test hook to deterministically simulate hash flooding / digest collisions */
+void arcx_collision_set_hash_hook_for_test(arcx_collision_hash_fn fn);
+
+void arcx_collision_options_init(
+    arcx_collision_options *opts,
+    arcx_path_policy profile,
+    const arcx_resource_limits *limits
+);
+
+/* Creates transactional collision index seeded by 128-bit OS CSPRNG (Fail-Closed on RNG failure). */
+arcx_result_status arcx_collision_index_create(
+    const arcx_collision_options *opts,
+    arcx_collision_index **out_index,
+    arcx_error **out_err
+);
+
+/* Transactional 2-phase insert: zero mutation of existing Trie or counters on ANY failure/OOM. */
+arcx_result_status arcx_collision_index_insert(
+    arcx_collision_index *index,
+    const arcx_prepared_path *path,
+    arcx_error **out_err
+);
+
+/* Convenience helper: prepare path (with early snapshot) and insert transactionally. */
+arcx_result_status arcx_collision_index_insert_input(
+    arcx_collision_index *index,
+    const arcx_path_input *input,
+    arcx_prepared_path **out_prepared,
+    arcx_error **out_err
+);
+
+/* Read-only lookup by prepared path components; returns 1 if all components exist, 0 otherwise. */
+int arcx_collision_index_lookup(
+    const arcx_collision_index *index,
+    const arcx_prepared_path *path,
+    arcx_collision_node_type *out_type,
+    uint8_t *out_explicit_dir
+);
+
+arcx_collision_stats arcx_collision_index_get_stats(const arcx_collision_index *index);
+
+/* Non-recursive iterative O(1)-auxiliary-memory teardown (safe for arbitrary tree depth & OOM). */
+void arcx_collision_index_destroy(arcx_collision_index *index);
+
 #endif /* ARCX_PATH_INTERNAL_H */

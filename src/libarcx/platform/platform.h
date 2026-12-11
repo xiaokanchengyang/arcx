@@ -45,4 +45,9 @@ uint64_t arcx_plat_monotonic_now_ns(void);
 void arcx_plat_set_monotonic_hook_for_test(arcx_plat_monotonic_fn fn);
 void arcx_plat_capture_os_error(arcx_os_error_domain *out_domain, int64_t *out_code);
 
+/* CSPRNG bytes for internal hash seed generation (returns 0 on full read, -1 on failure) */
+typedef int (*arcx_plat_random_fn)(void *buf, size_t len);
+int arcx_plat_random_bytes(void *buf, size_t len);
+void arcx_plat_set_random_hook_for_test(arcx_plat_random_fn fn);
+
 #endif /* ARCX_PLATFORM_INTERNAL_H */

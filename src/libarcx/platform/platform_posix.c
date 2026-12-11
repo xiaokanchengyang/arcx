@@ -3,12 +3,19 @@
 #include "platform/platform.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <time.h>
+#include <unistd.h>
+#if defined(__linux__)
+#  include <sys/random.h>
+#endif
 
 static pthread_mutex_t g_arcx_once_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_arcx_clock_hook_mutex = PTHREAD_MUTEX_INITIALIZER;
 static arcx_plat_monotonic_fn g_arcx_monotonic_hook = NULL;
+static pthread_mutex_t g_arcx_rng_hook_mutex = PTHREAD_MUTEX_INITIALIZER;
+static arcx_plat_random_fn g_arcx_random_hook = NULL;
 #if !defined(__STDC_NO_ATOMICS__)
 static atomic_int g_arcx_once_state = 0; /* 0 = uninit, 1 = ready, -1 = failed */
 #else
@@ -144,4 +151,85 @@ void arcx_plat_capture_os_error(arcx_os_error_domain *out_domain, int64_t *out_c
     if (out_code != NULL) {
         *out_code = (int64_t)saved;
     }
+}
+
+void arcx_plat_set_random_hook_for_test(arcx_plat_random_fn fn) {
+    if (pthread_mutex_lock(&g_arcx_rng_hook_mutex) == 0) {
+        g_arcx_random_hook = fn;
+        pthread_mutex_unlock(&g_arcx_rng_hook_mutex);
+    }
+}
+
+int arcx_plat_random_bytes(void *buf, size_t len) {
+    if (buf == NULL && len > 0u) {
+        return -1;
+    }
+    if (len == 0u) {
+        return 0;
+    }
+
+    arcx_plat_random_fn hook = NULL;
+    if (pthread_mutex_lock(&g_arcx_rng_hook_mutex) == 0) {
+        hook = g_arcx_random_hook;
+        pthread_mutex_unlock(&g_arcx_rng_hook_mutex);
+    }
+    if (hook != NULL) {
+        return hook(buf, len);
+    }
+
+    uint8_t *out = (uint8_t *)buf;
+    size_t off = 0u;
+
+#if defined(__linux__)
+    int use_dev_urandom = 0;
+    while (off < len) {
+        ssize_t n = getrandom(out + off, len - off, 0u);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            if (errno == ENOSYS) {
+                use_dev_urandom = 1;
+                break;
+            }
+            return -1;
+        }
+        if (n == 0) {
+            return -1;
+        }
+        off += (size_t)n;
+    }
+    if (!use_dev_urandom) {
+        return (off == len) ? 0 : -1;
+    }
+#endif
+
+    int fd = -1;
+    do {
+        fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    } while (fd < 0 && errno == EINTR);
+    if (fd < 0) {
+        return -1;
+    }
+
+    while (off < len) {
+        ssize_t n = read(fd, out + off, len - off);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            (void)close(fd);
+            return -1;
+        }
+        if (n == 0) {
+            (void)close(fd);
+            return -1;
+        }
+        off += (size_t)n;
+    }
+
+    if (close(fd) != 0) {
+        return -1;
+    }
+    return 0;
 }
