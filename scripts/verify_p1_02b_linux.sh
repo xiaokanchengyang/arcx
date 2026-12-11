@@ -165,6 +165,16 @@ run_sanitizers_and_negative() {
         fi
         echo "NEGATIVE_NETWORK_BLOCK=PASS"
 
+        echo "--- Negative Check 3: Tampered utf8proc.c with valid .arcx_utf8proc.stamp MUST fail ---"
+        local tamper_dir="$WORK_ROOT/tamper_utf8proc"
+        cp -a "$ROOT/third_party/utf8proc" "$tamper_dir"
+        printf '/* tampered */\n' >> "$tamper_dir/utf8proc.c"
+        if cmake -S "$ROOT" -B "$WORK_ROOT/neg_tamper" -G Ninja -DARCX_DEPENDENCY_MODE=PORTABLE -DARCX_UTF8PROC_SOURCE_DIR="$tamper_dir" 2>&1; then
+            echo "ERROR: Tampered utf8proc.c was unexpectedly accepted despite valid .arcx_utf8proc.stamp!"
+            exit 1
+        fi
+        echo "NEGATIVE_UTF8PROC_TAMPER=PASS"
+
         echo "--- Boundary Check: zero libarchive in src/ and ARCX_API_FROZEN == 0 ---"
         if grep -rnE 'archive\.h|archive_read_|archive_write_|backend_manager' "$ROOT/include/" "$ROOT/src/"; then
             echo "ERROR: Forbidden out-of-scope P1-03+ symbol found!"

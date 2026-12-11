@@ -198,8 +198,35 @@ static void test_counters_dir_merge_and_rollback(void) {
     ASSERT_TRUE(st.archive_entry_count == 1u);
     ASSERT_TRUE(st.trie_node_count == 3u);
 
+    /* Lookup verifies implicit ancestor dirs start with explicit_dir == 0 */
+    {
+        arcx_path_input lk_in;
+        arcx_prepared_path *lk_pp = NULL;
+        arcx_collision_node_type nt = ARCX_NODE_FILE;
+        uint8_t exp_dir = 99u;
+        arcx_path_input_init(&lk_in, (const uint8_t *)"a/b/", 4u, 1u);
+        ASSERT_TRUE(arcx_prepared_path_create(&lk_in, ARCX_PATH_POLICY_NTFS_WIN32, NULL, &lk_pp, &err) == ARCX_STATUS_OK);
+        ASSERT_TRUE(arcx_collision_index_lookup(idx, lk_pp, &nt, &exp_dir) == 1);
+        ASSERT_TRUE(nt == ARCX_NODE_DIR && exp_dir == 0u);
+        arcx_prepared_path_destroy(lk_pp);
+    }
+
     /* Implicit DIR followed by explicit DIR (and different case DIR+DIR): idempotent merge */
     ASSERT_TRUE(insert_raw(idx, "a/b/", 1u, &err) == ARCX_STATUS_OK);
+    {
+        arcx_path_input lk_in;
+        arcx_prepared_path *lk_pp = NULL;
+        uint8_t exp_dir = 0u;
+        arcx_path_input_init(&lk_in, (const uint8_t *)"a/b/", 4u, 1u);
+        ASSERT_TRUE(arcx_prepared_path_create(&lk_in, ARCX_PATH_POLICY_NTFS_WIN32, NULL, &lk_pp, &err) == ARCX_STATUS_OK);
+        ASSERT_TRUE(arcx_collision_index_lookup(idx, lk_pp, NULL, &exp_dir) == 1 && exp_dir == 1u);
+        arcx_prepared_path_destroy(lk_pp);
+
+        arcx_path_input_init(&lk_in, (const uint8_t *)"a/", 2u, 1u);
+        ASSERT_TRUE(arcx_prepared_path_create(&lk_in, ARCX_PATH_POLICY_NTFS_WIN32, NULL, &lk_pp, &err) == ARCX_STATUS_OK);
+        ASSERT_TRUE(arcx_collision_index_lookup(idx, lk_pp, NULL, &exp_dir) == 1 && exp_dir == 0u);
+        arcx_prepared_path_destroy(lk_pp);
+    }
     ASSERT_TRUE(insert_raw(idx, "A/B/", 1u, &err) == ARCX_STATUS_OK);
     st = arcx_collision_index_get_stats(idx);
     ASSERT_TRUE(st.archive_entry_count == 3u);
@@ -325,6 +352,52 @@ static void test_insert_atomicity_under_oom(void) {
 
     arcx_prepared_path_destroy(cand);
     arcx_collision_index_destroy(idx);
+
+    /* Invalid limits struct rejected on index creation, and deep (>128) matched_stack OOM rollback */
+    {
+        arcx_resource_limits bad_lim;
+        memset(&bad_lim, 0, sizeof(bad_lim));
+        arcx_collision_options bad_opts;
+        arcx_collision_options_init(&bad_opts, ARCX_PATH_POLICY_POSIX_BYTES, &bad_lim);
+        arcx_collision_index *bad_idx = (arcx_collision_index *)(void *)0x1;
+        ASSERT_TRUE(arcx_collision_index_create(&bad_opts, &bad_idx, &err) == ARCX_STATUS_ERROR);
+        ASSERT_TRUE(bad_idx == NULL && err != NULL);
+        ASSERT_TRUE(arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+        ASSERT_TRUE(arcx_error_get_code(err) == ARCX_PERR_INVALID_ARG);
+        arcx_error_free(err);
+
+        /* Deep (>128) heap matched_stack OOM test + out_err==NULL OOM safety */
+        arcx_resource_limits dlim;
+        ASSERT_TRUE(arcx_resource_limits_init(&dlim, (uint32_t)sizeof(dlim), NULL) == ARCX_STATUS_OK);
+        dlim.max_directory_depth = 200u;
+        arcx_collision_options dopts;
+        arcx_collision_options_init(&dopts, ARCX_PATH_POLICY_POSIX_BYTES, &dlim);
+        arcx_collision_index *didx = NULL;
+        ASSERT_TRUE(arcx_collision_index_create(&dopts, &didx, &err) == ARCX_STATUS_OK);
+
+        char deep140[512];
+        size_t dpos = 0u;
+        for (int i = 0; i < 140; i++) {
+            deep140[dpos++] = 'x';
+            deep140[dpos++] = (i < 139) ? '/' : 'f';
+        }
+        deep140[dpos] = '\0';
+        arcx_path_input din;
+        arcx_path_input_init(&din, (const uint8_t *)deep140, dpos, 0u);
+        arcx_prepared_path *dpp = NULL;
+        ASSERT_TRUE(arcx_prepared_path_create(&din, ARCX_PATH_POLICY_POSIX_BYTES, &dlim, &dpp, &err) == ARCX_STATUS_OK);
+
+        oom_ctx oc0 = { 0u, 0u };
+        arcx_path_alloc_hooks dhooks = { oom_hook_alloc, oom_hook_free, &oc0 };
+        arcx_path_set_alloc_hooks_for_test(&dhooks);
+        ASSERT_TRUE(arcx_collision_index_insert(didx, dpp, NULL) == ARCX_STATUS_ERROR);
+        arcx_path_set_alloc_hooks_for_test(NULL);
+        ASSERT_TRUE(arcx_collision_index_get_stats(didx).trie_node_count == 0u);
+        ASSERT_TRUE(arcx_collision_index_get_stats(didx).archive_entry_count == 0u);
+
+        arcx_prepared_path_destroy(dpp);
+        arcx_collision_index_destroy(didx);
+    }
 }
 
 int main(void) {

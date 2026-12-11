@@ -66,6 +66,26 @@ static void test_oom_all_parser_points(void) {
         }
     }
 
+    /* out_err == NULL OOM & invalid limits structure rejection */
+    {
+        fault_oom_ctx oc_null = { 0u, 0u };
+        arcx_path_alloc_hooks hooks_null = { fault_alloc, fault_free, &oc_null };
+        arcx_prepared_path *pp_null = (arcx_prepared_path *)(void *)0x1;
+        arcx_path_set_alloc_hooks_for_test(&hooks_null);
+        ASSERT_TRUE(arcx_prepared_path_create(&in, ARCX_PATH_POLICY_CROSS_STRICT, NULL, &pp_null, NULL) == ARCX_STATUS_ERROR);
+        arcx_path_set_alloc_hooks_for_test(NULL);
+        ASSERT_TRUE(pp_null == NULL);
+
+        arcx_resource_limits bad_lim;
+        memset(&bad_lim, 0, sizeof(bad_lim));
+        arcx_error *lerr = NULL;
+        ASSERT_TRUE(arcx_prepared_path_create(&in, ARCX_PATH_POLICY_CROSS_STRICT, &bad_lim, &pp_null, &lerr) == ARCX_STATUS_ERROR);
+        ASSERT_TRUE(pp_null == NULL && lerr != NULL);
+        ASSERT_TRUE(arcx_error_get_category(lerr) == ARCX_ERR_INVALID_ARGUMENT);
+        ASSERT_TRUE(arcx_error_get_code(lerr) == ARCX_PERR_INVALID_ARG);
+        arcx_error_free(lerr);
+    }
+
     /* Index create OOM at every point */
     arcx_collision_options opts;
     arcx_collision_options_init(&opts, ARCX_PATH_POLICY_CROSS_STRICT, NULL);
@@ -328,13 +348,15 @@ static void test_property_and_deterministic_fuzz(void) {
         }
     }
 
-    /* Check reproducible fuzz regression corpus entries inline */
-    static const struct { const uint8_t bytes[16]; size_t len; } corpus[] = {
+    /* Check reproducible fuzz regression corpus entries inline (all 7 seeds) */
+    static const struct { const uint8_t bytes[20]; size_t len; } corpus[] = {
         { { 0x00u }, 1u },
         { { '/', '/', '/', '/', 0xC0u, 0xAFu }, 6u },
         { { 'C', 'O', 'M', 0xC2u, 0xB2u, '.', 't', 'x', 't' }, 9u },
         { { 'a', '/', 0x1Bu, '[', '3', '1', 'm', 'b' }, 8u },
-        { { 'd', '/', 0xEDu, 0xA0u, 0x80u, '/', 0xFFu }, 7u }
+        { { 'd', '/', 0xEDu, 0xA0u, 0x80u, '/', 0xFFu }, 7u },
+        { { 'd', 'i', 'r', '/', 'c', 'a', 'f', 'e', 0xCCu, 0x81u, '.', 't', 'x', 't' }, 14u },
+        { { 'p', 'k', 'g', '/', '/', '/', 's', 'u', 'b', '/', '/', '/' }, 12u }
     };
     for (size_t i = 0u; i < sizeof(corpus) / sizeof(corpus[0]); i++) {
         run_fuzz_input(corpus[i].bytes, corpus[i].len);
