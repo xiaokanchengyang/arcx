@@ -57,6 +57,7 @@ set(ARCX_LIB_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/version.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/error.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/context.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/path/arcx_path.c"
 )
 
 if(WIN32)
@@ -277,6 +278,28 @@ if(ARCX_BUILD_TESTS)
     arcx_apply_warnings(test_clock_fault)
     arcx_apply_sanitizers(test_clock_fault)
     add_test(NAME P1_02A_ClockFault COMMAND test_clock_fault)
+
+    # P1-02B Internal White-Box Path Engine & Security Suites (zero DLL/SO export impact)
+    function(arcx_add_p1_02b_internal_test target_name test_name source_file)
+        add_executable(${target_name}
+            ${ARCX_LIB_SOURCES}
+            "${CMAKE_CURRENT_SOURCE_DIR}/${source_file}"
+        )
+        target_include_directories(${target_name} PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx"
+        )
+        target_compile_definitions(${target_name} PRIVATE ARCX_STATIC)
+        if(NOT WIN32)
+            target_link_libraries(${target_name} PRIVATE Threads::Threads)
+        endif()
+        arcx_link_utf8proc(${target_name})
+        arcx_apply_warnings(${target_name})
+        arcx_apply_sanitizers(${target_name})
+        add_test(NAME ${test_name} COMMAND ${target_name})
+    endfunction()
+
+    arcx_add_p1_02b_internal_test(test_path_parser P1_02B_PathParser "tests/unit/test_path_parser.c")
 endif()
 
 # Install rules & package config

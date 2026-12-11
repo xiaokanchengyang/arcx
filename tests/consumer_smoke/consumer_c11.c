@@ -36,6 +36,20 @@ int main(void) {
     arcx_error_free(err);
     arcx_context_destroy(ctx);
 
+    /* Verify P1-02B draft path types and stable diagnostic subcodes compile cleanly in C11 */
+    const uint8_t sample_path[] = "dir/file.txt";
+    arcx_path_input pin;
+    memset(&pin, 0, sizeof(pin));
+    pin.struct_size = (uint32_t)sizeof(pin);
+    pin.version = ARCX_API_DRAFT_VERSION;
+    pin.raw_bytes = sample_path;
+    pin.raw_len = sizeof(sample_path) - 1u;
+    if (pin.raw_len != 12u || ARCX_PERR_WIN_RESERVED != 1208 ||
+        ARCX_PATH_POLICY_CROSS_STRICT != 4) {
+        fprintf(stderr, "FAIL: path draft type/subcode check failed\n");
+        return 1;
+    }
+
     printf("[Consumer C11] version=%s status=%s frozen=%u PASS\n",
            info.version_string, info.api_status, info.abi_frozen);
     return 0;

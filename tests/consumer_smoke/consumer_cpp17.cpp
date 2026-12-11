@@ -35,6 +35,19 @@ int main() {
     arcx_error_free(err);
     arcx_context_destroy(ctx);
 
+    /* Verify P1-02B draft path types and stable diagnostic subcodes compile cleanly in C++17 */
+    const uint8_t sample_path[] = "dir/file.txt";
+    arcx_path_input pin{};
+    pin.struct_size = static_cast<uint32_t>(sizeof(pin));
+    pin.version = ARCX_API_DRAFT_VERSION;
+    pin.raw_bytes = sample_path;
+    pin.raw_len = sizeof(sample_path) - 1u;
+    if (pin.raw_len != 12u || ARCX_PERR_COLLISION_FILE_DIR != 1404 ||
+        ARCX_PATH_ENC_UTF8 != 1) {
+        std::cerr << "FAIL: C++17 path draft type/subcode check failed\n";
+        return 1;
+    }
+
     std::cout << "[Consumer C++17] version=" << info.version_string
               << " status=" << info.api_status
               << " frozen=" << info.abi_frozen << " PASS\n";
