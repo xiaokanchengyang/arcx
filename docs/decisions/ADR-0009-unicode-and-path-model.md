@@ -35,3 +35,11 @@ v1.0.0 虽然提及防大小写碰撞、Unicode 规范化与 POSIX 非 UTF-8 文
 - **PAX `"C"` locale 防护闭环（`P0-07` + `TASK-02`）：** 确认 `libarchive 3.8.11` `archive_write_set_format_pax.c:338,1172` 在非 UTF-8 locale 调用 `update_pathname_utf8` 会触发 `SIGSEGV`；已验证只读 `nl_langinfo(CODESET)` + 显式 `REQUIRE_UTF8`/`ALLOW_RAW` 分层策略可实现 0 崩溃、0 `setlocale()`。
 - **Windows NTFS 实卷验证已补齐（`P0-09` 第 6 节）：** Windows 11 NTFS 实测 `Readme.md` vs `README.MD` 碰撞（`win_err=80`），而 `café` NFC 与 NFD 可并存（`DISTINCT`, `win_err=0`），与上述 `NTFS_WIN32` 模型完全吻合。
 - **延期项（`DEFERRED`）与待后续阶段完成：** macOS APFS 真实卷验证正式延期至后续独立 macOS 阶段（未在本轮实施）；`en_US.UTF-8` locale 对比待带对应 locale 的容器/CI 环境验证。
+
+## Revision 1：`P1-02B-00` 架构边界细化（2026-12-11）
+
+基于 [`P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`](../../P1_02B_PATH_ENGINE_DESIGN_REVIEW.md)，对原决策作如下精确修订（未改变原始字节保真核心原则）：
+1. **严格剥离 `collision_key` 出 `arcx_path_view`：** `arcx_path_view` 仅作为非拥有只读借用视图（`raw_bytes`, `raw_len`, `encoding`, `display_utf8`），不持有堆内存或碰撞键；按组件与策略计算的 `collision_key` 仅存在于内部拥有结构 `arcx_prepared_path` 与目录树 Trie 碰撞索引（`arcx_collision_index`）中。
+2. **统一 4 个规范策略命名与双正交轴：** 统一使用 `POSIX_BYTES`、`NTFS_WIN32`、`MACOS_APFS`、`CROSS_STRICT`（废弃 `STRICT_POSIX_BYTES`/`CASE_INSENSITIVE`/`CROSS_PLATFORM_STRICT` 混用），明确区分“路径语法/编码合法性策略”与“组件碰撞键规则”（拒绝将普通 `CASE_INSENSITIVE` 混同于 `NTFS_WIN32`）。
+3. **归档条目路径反斜杠规则对齐：** 区分“POSIX 本地宿主机原始文件名”与“ARCX 可移植归档条目相对路径语法”；归档条目路径以 `/` 为唯一分隔符，在 4 种策略下均默认拒绝未转义 `\`（与 `P0-10` `10_backslash_sep` 一致）。
+4. **Windows `utf8proc` 零符号导出规则：** `PORTABLE`/Windows 静态编译 `utf8proc 2.12.0` 必须启用 `UTF8PROC_STATIC` 与隐藏可见性，确保不向 `arcx.dll` / `libarcx.so` 泄漏任何 `utf8proc_*` 导出符号。

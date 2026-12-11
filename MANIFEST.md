@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-02a-context-error-cancel）
+# 文件清单（phase1-p1-02a-context-error-cancel + P1-02B-00 设计审查）
 
-本仓库快照处于 **`phase1-p1-02a-context-error-cancel`** 分支（基于 `phase1-p1-01a-build-system` `858f6921` 完成 `P1-02A` / `P1-02A-R1` Final Closure 最终验收归档：`R1` `f06a1b1` Run `47489750592`、`cfb4f19` Run `47491989438` 与 Final Closure 代码 `5acca86` Run `47509815775` 均已 GitHub Actions 四平台全绿 `PASS`，本地 Linux `GCC 16.2.1` / `Clang 23.1.5` / `ASan+UBSan` / 零 suppression `TSan` `7/7` 与本地 Windows 11 `MSVC 19.52.37029.0` / `LLVM 23.1.4` `7/7` 均已 `PASS`；`ARCX_API_FROZEN == 0`，`arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 为 `UNFROZEN / TO_REVIEW`，`P1-02B` 保持 `PLANNED`）。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **401 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **401 个** 受控文件及 `MANIFEST.md` 自身（共 **402 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+本仓库快照基于分支 **`phase1-p1-02a-context-error-cancel`**（`P1-02A` 已于 `24d9cc7` / `5acca86` Run `47509815775` 完成收口，`ARCX_API_FROZEN == 0`），并已完成 **`P1-02B-00` Path Engine 设计审查**（[`P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`](P1_02B_PATH_ENGINE_DESIGN_REVIEW.md) 与 `ADR-0009 Rev.1`；零 `src/libarcx/path/`、`utf8proc` 或 `libarchive` 编码，未提前开始 `P1-02B-01`）。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **402 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **402 个** 受控文件及 `MANIFEST.md` 自身（共 **403 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -12,6 +12,7 @@
 - `CONTRIBUTING.md`
 - `P1_01A_COMPLETION_REPORT.md`
 - `P1_02A_COMPLETION_REPORT.md`
+- `P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`
 - `PHASE0_BATCH2_REPORT.md`
 - `PHASE0_BATCH3_REPORT.md`
 - `PHASE0_CLOSURE_REPORT.md`

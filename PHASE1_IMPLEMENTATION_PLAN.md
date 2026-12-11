@@ -75,7 +75,12 @@ P1-01 (CMake+Ninja+符号导出+版本)
 
 > **分批拆解说明：**
 > - **`P1-02A` / `P1-02A-R1`（技术实现与云端 CI 已验收 `PASS`）：** 仅覆盖 `include/arcx/{arcx.h,types.h,error.h,context.h}`、`src/libarcx/core/{error.c,error_internal.h,context.c}`、`src/libarcx/platform/{platform.h,platform_posix.c,platform_win32.c}` 与 30 符号精确白名单（取消状态原子原语收敛于 `core/context.c` + `platform/`，不单独拆空 `cancel.c`）；**不引入 `utf8proc` / `libarchive` / `arcx_path`**，`ARCX_API_FROZEN == 0`。`R1` Commit `f06a1b1`（Run [`47489750592`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47489750592)）、`cfb4f19`（Run [`47491989438`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47491989438)）与 Final Closure Commit `5acca86`（Run [`47509815775`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47509815775)）已全部通过 GitHub Actions 四平台（云端 Windows `LLVM 22.1.8`）及本地四工具链（本地 Windows `LLVM 23.1.4`、`7/7` CTest、30/30 ELF/PE、C11/C++17、`pkg-config --static`、`ASan+UBSan`、零 suppression `TSan`）。
-> - **`P1-02B`（后续批次，`PLANNED`）：** 独立交付 `arcx_path_view`、`src/libarcx/path/{arcx_path.c,collision_key.c}` 与 `utf8proc`（20 组路径与 4 FS 策略测试），当前尚未开工。
+> - **`P1-02B`（后续批次，`PLANNED` —— 已完成 `P1-02B-00` 设计审查，编码尚未开始）：** 依据 [`P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`](P1_02B_PATH_ENGINE_DESIGN_REVIEW.md) 与 `ADR-0009 Rev.1`，拆分为以下 5 个未实施子任务（`src/libarcx/path/`、`utf8proc` 与新测试文件当前均**未创建**）：
+>   - `P1-02B-01` (`PLANNED`): `utf8proc 2.12.0`（Unicode `18.0.0` / MIT）CMake `SYSTEM` & 离线 SHA-256 `PORTABLE`/Windows (`-DUTF8PROC_STATIC`) 接入与许可证/SBOM 归档；
+>   - `P1-02B-02` (`PLANNED`): `arcx_path_view`（无 `collision_key` 只读借用视图）、`arcx_prepared_path`、13 步路径解析、RFC-3629 UTF-8 严检、`\xHH` `display_utf8` 与 Win32 语法拦截；
+>   - `P1-02B-03` (`PLANNED`): 基于目录树 Trie 的 Collision Engine（`POSIX_BYTES`/`NTFS_WIN32`/`MACOS_APFS`/`CROSS_STRICT` 按组件建键、文件/目录前缀冲突与原因细分、迭代销毁）；
+>   - `P1-02B-04` (`PLANNED`): 20×4 矩阵 + 13 项边界/OOM 回滚单测、30+ 精确导出白名单审计与 C11/C++17 消费者；
+>   - `P1-02B-05` (`PLANNED`): Windows MSVC/Clang 实机独立复测、四平台 CI 全绿验收与清单归档（macOS APFS 实卷继续 `DEFERRED`）。
 
 - **涉及文件：**
   - `include/arcx/arcx.h`、`include/arcx/types.h`、`include/arcx/error.h`、`include/arcx/context.h`
@@ -89,7 +94,7 @@ P1-01 (CMake+Ninja+符号导出+版本)
   2. 实现 `arcx_context_create()` / `arcx_context_destroy()` 生命周期与一次性全局引导 `arcx_global_init()`（遵循 `0.1` 单线程上下文边界与禁止多 Context 并发 ZIP 头部约定；绝不将可选 `tzset()` 标为竞态解决）。
   3. 实现 `arcx_context_request_cancel(ctx)` 跨线程原子标志与单调时钟截止时间追踪，严格遵守“仅此接口可跨线程安全调用”。
   4. 实现正交错误模型：`arcx_result_status`（`OK`, `PARTIAL_SUCCESS`, `CANCELLED`, `ERROR`）与 `arcx_error_category` / `os_code` / `stage` / `warnings` 明细（含 Windows `5`/`32` 错误码抽象映射规则接口），严格分离 `out_error` 与 `warnings`。
-  5. 实现基础 `arcx_path_view`（`raw_bytes`, `raw_len`, `encoding`, `display_utf8`, `collision_key`）：保持 `raw_bytes` 完全无损，实现 RFC-3629 UTF-8 严检、控制字符安全展示转义、路径分隔符标准化视图，以及 `POSIX_BYTES` / `NTFS_WIN32` / `MACOS_APFS` / `CROSS_STRICT` 四策略键构建（与 `P0-10` 逻辑等价）。
+  5. 实现基础只读借用视图 `arcx_path_view`（`raw_bytes`, `raw_len`, `encoding`, `display_utf8`，**不含 `collision_key`**）与内部路径准备结果 `arcx_prepared_path`（拥有每组件独立碰撞键与目录树 Trie 索引）：保持 `raw_bytes` 完全无损，实现 RFC-3629 UTF-8 严检、控制字符安全展示转义、归档唯一 `/` 路径语法与拒收未转义 `\`，以及 `POSIX_BYTES` / `NTFS_WIN32` / `MACOS_APFS` / `CROSS_STRICT` 四策略键构建（与 `P0-10` 逻辑等价）。
 - **测试用例：**
   - 结构体尺寸/版本防越界与零初始化测试（错误 `struct_size` 必须安全拒绝并报 `ARCX_ERR_INVALID_ARGUMENT`）；
   - 跨线程压测 `arcx_context_request_cancel()`（ASan/UBSan + TSan 验证：工作线程轮询取消状态与外部线程触发取消零数据竞争）；

@@ -35,8 +35,9 @@ typedef struct arcx_path_view {
 ```
 
 **关键约束：**
+- `arcx_path_view` 为**只读借用视图（non-owning borrowed view）**，严格**不包含 `collision_key`**；其指针仅在所属内部 `arcx_prepared_path` / 回调期间有效，调用方绝不可对其执行 `free()`。按组件与策略计算的 `collision_key` 仅归属内部 `arcx_prepared_path` 与目录树 Trie 碰撞索引。
 - 不依赖 `NUL` 结尾截断来判断长度，明确记录 `raw_len`，在组件解析器首步拒绝内部包含 `\0` 字节的伪造路径。
-- `display_utf8` **仅用于日志、错误信息、进度显示和人类列表**，严禁拿 `display_utf8` 直接作为文件系统 `open()` 参数！
+- `display_utf8` **仅用于日志、错误信息、进度显示和人类列表**（按 `\xHH` 转义控制字符 `0x00`–`0x1F`、`0x7F` 及非 UTF-8 原始字节），严禁拿 `display_utf8` 直接作为文件系统 `open()` 参数！
 - 序列化到 JSON 时，若 `encoding == ARCX_PATH_ENC_UTF8` 直接输出标准字段；若含非 UTF-8 字节，见 [`JSON_OUTPUT_SPEC.md`](../06-interface/JSON_OUTPUT_SPEC.md) 的原始字节编码补充字段（如 base64/hex + 安全展示串）。
 
 ---
@@ -44,10 +45,10 @@ typedef struct arcx_path_view {
 ## 3. 各平台与文件系统路径规则
 
 ### 3.1 Linux / POSIX（`DECIDED`）
-- 文件名本质是除 `/` 和 `\0` 外的任意字节序列。
+- 宿主机 POSIX 文件系统原生文件名为除 `/` 和 `\0` 外的任意字节序列；**但 ARCX 归档条目内部相对路径语法统一以 `/` 为唯一分隔符**，为防范反斜杠与正斜杠混用穿越（ZipSlip），4 种路径策略下均默认拒绝归档相对路径中未转义的 `\`（与 `P0-10` `10_backslash_sep` 一致）。
 - **压缩时：** 直接保留原始字节写入 TAR/PAX 等支持原始字节的容器，不因宿主机 `LC_CTYPE` 为 `"C"` 而破坏非 ASCII 文件名；对于要求 UTF-8 的格式（如标注 UTF-8 标志的 ZIP），若遇到非 UTF-8 字节，必须按策略报错或明确剥离 UTF-8 标志并告警，不得静默改写成 `?`。
-- **解压时：** 如果目标文件系统为典型区分大小写、支持任意字节的 POSIX 挂载点（如常规 ext4/xfs），合法非 UTF-8 路径可按原始字节写出（除非调用方显式开启 `--require-utf8` 安全策略）；若路径包含 `\0`、前缀 `/`、组件 `.` 或 `..`，一律拒绝。
-- **特殊情况：** Linux ext4/f2fs 目录若启用了内核 `casefold` 属性，行为接近大小写不敏感文件系统，碰撞检测需覆盖之（`PLANNED`）。
+- **解压时：** 如果目标文件系统为典型区分大小写、支持任意字节的 POSIX 挂载点（如常规 ext4/xfs），合法非 UTF-8 路径可按原始字节写出（除非调用方显式开启 `--require-utf8` 安全策略）；若路径包含 `\0`、前导 `/`、反斜杠 `\`、组件 `.` 或 `..`，一律拒绝。
+- **特殊情况：** Linux ext4/f2fs 目录若启用了内核 `casefold` 属性，后续应独立扩充语法与折叠组合策略，不得与 `NTFS_WIN32` 混为一谈（`PLANNED`）。
 
 ### 3.2 Windows（`DECIDED` / `P0-09 PASS`）
 - Win32 原生文件系统路径基于 **UTF-16LE**。
@@ -68,22 +69,22 @@ typedef struct arcx_path_view {
 
 ---
 
-## 4. 跨文件系统碰撞检测矩阵（`DECIDED`）
+## 4. 跨文件系统碰撞检测矩阵（`DECIDED`，名称按 `P1-02B-00` 统一）
 
-为了在不修改原始文件名的前提下阻止碰撞攻击，ARCX 在内存条目表中为目标目录生成**碰撞键（Collision Key）**：
+为了在不修改原始文件名的前提下阻止碰撞攻击，ARCX 在内存条目目录树 Trie 中为每个组件计算**碰撞键（Collision Key）**（区分“路径合法性检查”与“碰撞等价比较”双正交轴）：
 
-| 目标文件系统策略 | 碰撞键规则 | 说明 |
-|---|---|---|
-| `STRICT_POSIX_BYTES` | 原始合法字节序列（无折叠） | 仅检测完全字节重复 |
-| `CASE_INSENSITIVE`（Windows NTFS / exFAT / FAT / ext4-casefold） | Unicode 简单大小写折叠（Simple Case Folding） | 检测 `a.txt` vs `A.txt` |
-| `MACOS_APFS` | Unicode 大小写折叠 + NFD/NFC 规范化等价折叠 | 同时检测大小写碰撞与 NFC/NFD 碰撞 |
-| `CROSS_PLATFORM_STRICT`（默认安全基线或可选严格策略） | 全开启：大小写折叠 + NFC/NFD 折叠 + Windows 保留名/非法字符检查 | 保证任何平台上都不发生跨条目覆盖 |
+| 规范策略名 | 语法与编码校验（Axis A） | 碰撞键规则（Axis B） | 说明 |
+|---|---|---|---|
+| `POSIX_BYTES` | 通用安全语法（禁空/`\0`/前导`/`/`\`/`.`/`..`）；允许 `RAW_POSIX` | 原始合法字节序列（无折叠） | 仅检测完全字节重复及文件/目录碰撞（废弃旧称 `STRICT_POSIX_BYTES`） |
+| `NTFS_WIN32` | 通用语法 + 严格 UTF-8 + Win32 非法字符/保留设备名/尾随空格句点 | `utf8proc_tolower()` 1:1 Unicode 映射（对齐 NTFS `$UpCase`，不折叠 NFC/NFD 与 `ß`） | 不可简并为通用 `CASE_INSENSITIVE`；已由 Windows 11 NTFS 实卷验证 |
+| `MACOS_APFS` | 通用语法 + 严格 UTF-8（允许普通 POSIX 符号与保留名） | `UTF8PROC_STABLE \| UTF8PROC_DECOMPOSE \| UTF8PROC_CASEFOLD` | 同时检测大小写碰撞与 NFC/NFD 碰撞；macOS 实卷 `DEFERRED` |
+| `CROSS_STRICT` | 最严语法合集：通用语法 + 严格 UTF-8 + 全部 Win32 合法性校验 | `UTF8PROC_STABLE \| UTF8PROC_DECOMPOSE \| UTF8PROC_CASEFOLD` | 保证跨平台最严安全基线（废弃旧称 `CROSS_PLATFORM_STRICT`） |
 
 **选型与分层验证结论（`P0-10 PARTIAL` —— Linux 20×4 模拟 + Windows 11 NTFS 实卷已 `PASS`，macOS APFS 实卷 `DEFERRED`）：**  
 1. 已在 Linux GCC / Clang / ASan+UBSan 下基于 `utf8proc 2.12.0`（MIT，`358 KB` 动态库，支持 Unicode `18.0.0`，无 C++ 运行时依赖）验证 **20 组路径规则 × 4 种文件系统策略**（含斜杠折叠重复目标、混合尾空格点、大小写折叠目录/文件冲突）：
-   - 严格隔离 `raw_bytes`（实测 Accepted 条目 `raw=INTACT`）、`display_utf8` 与 `collision_key`；
+   - 严格隔离 `raw_bytes`（实测 Accepted 条目 `raw=INTACT`）、`display_utf8` 与内部按组件计算的 `collision_key`；
    - `NTFS_WIN32` 采用 `utf8proc_tolower()` 1:1 映射（精确对齐 NTFS 不合并 NFC/NFD 且保留 `straße` vs `STRASSE` 差异的特性）并拦截保留名/非法字符/尾随空格点；
-   - `MACOS_APFS` 与 `CROSS_PLATFORM_STRICT` 采用 `UTF8PROC_STABLE | UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD` 同时检出 NFC/NFD 碰撞与 Unicode 大小写折叠碰撞及文件/目录前缀碰撞；
+   - `MACOS_APFS` 与 `CROSS_STRICT` 采用 `UTF8PROC_STABLE | UTF8PROC_DECOMPOSE | UTF8PROC_CASEFOLD` 同时检出 NFC/NFD 碰撞与 Unicode 大小写折叠碰撞及文件/目录前缀碰撞；
 2. 决定首版采用轻量 MIT 许可 **`utf8proc`** 计算内存碰撞键（不用于篡改原始路径）。
 
 ---

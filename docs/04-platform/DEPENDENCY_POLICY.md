@@ -18,7 +18,7 @@
 | **liblzma** | xz/lzma 过滤器 | `5.8.4` | 0BSD / 公有领域为主 | 需验证解码内存上限控制，防范 LZMA Bomb（`P0-03`） |
 | **bzip2 / lz4** | P1 候选压缩算法 | 未在当前机全核 | BSD-like / BSD-2-Clause | 按构建开关可选启用 |
 | **加密后端（间接依赖）** | ZIP AES / 7z 解密/加密（通过 libarchive 链接如 OpenSSL / mbedTLS / WinCNG / CommonCrypto） | `OpenSSL 4.1.0` (`P0-05` 已核) | OpenSSL 3+/4.x (Apache-2.0) / mbedTLS (Apache-2.0) | 便携打包须纳入 OpenSSL/替代后端许可证与包体积清单；7z 头部加密及 Win32 CNG 尚待后续验证 |
-| **Unicode 碰撞辅助** | NFC/NFD 与 Case Folding 碰撞键计算 | **`utf8proc 2.12.0`** (`P0-10` 已验证) | **MIT / Expat** | 实测 `libutf8proc.so` 仅 `358 KB`（Unicode `18.0.0`），远轻于 `libicuuc.so`（`2.1 MB`+数据+`libstdc++`）；决定采用 `utf8proc` 用于内存碰撞键计算（不修改写盘原始字节） |
+| **Unicode 碰撞辅助** | NFC/NFD 与 Case Folding 碰撞键计算 | **`utf8proc 2.12.0`** (`P0-10` 已验证) | **MIT / Expat** | 实测 `libutf8proc.so` 仅 `358 KB`（Unicode `18.0.0`），远轻于 `libicuuc.so`（`2.1 MB`+数据+`libstdc++`）；决定采用 `utf8proc` 用于内存碰撞键计算（不修改写盘原始字节）。`P1-02B-00` 确立双平台接入契约：Linux `SYSTEM` 仅离线查找；Windows/`PORTABLE` 采用经官方 `SHA-256` 校验的离线厂商源码 + **`-DUTF8PROC_STATIC`** 隐藏符号编译并归档 `LICENSE.md`/SBOM（零静态联网与零 DLL 导出污染） |
 | **JSON 序列化** | `--json` 结构化输出 | **零外部依赖** | 自研（归属项目许可） | 决定采用自研流式严格转义 JSON Writer，不引入 cJSON/jansson |
 
 ## 3. 许可证与安全维护红线（`DECIDED`）
