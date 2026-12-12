@@ -2,7 +2,7 @@
 
 - **唯一开发基线：** `phase0-v1.0.5`（对应 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md) 与 [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)）
 - **依据文档：** [`docs/01-architecture/CORE_SKELETON_DESIGN.md`](docs/01-architecture/CORE_SKELETON_DESIGN.md)、[`docs/ROADMAP.md`](docs/ROADMAP.md)、[`docs/01-architecture/API_DESIGN.md`](docs/01-architecture/API_DESIGN.md)、[`docs/02-engine/BACKEND_SYSTEM.md`](docs/02-engine/BACKEND_SYSTEM.md)、[`docs/01-architecture/BUILD_AND_ABI_EXPORTS.md`](docs/01-architecture/BUILD_AND_ABI_EXPORTS.md)、[`docs/06-interface/JSON_OUTPUT_SPEC.md`](docs/06-interface/JSON_OUTPUT_SPEC.md)
-- **当前实施进展（2026-12-12）：** `P1-01A`（CMake + Ninja + 符号白名单导出 + 版本骨架）已完成验收（Run `47485478667`）。**`P1-02A` / `P1-02A-R1`（`arcx_context` / `arcx_error` / 跨线程取消 / 基础 `platform/` 原语）技术实现与云端 CI 已验收 `PASS`**（`5acca86`，Run [`47509815775`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47509815775)）。**`P1-02B`（Path Engine + `utf8proc 2.12.0` + Transactional Collision Trie）已完成全部 R1/R2 修复与跨平台验收 `ACCEPTED / PASS`**（代码基线 `f87a0c4`，GitHub Actions Run [`48932776888`](https://github.com/xiaokanchengyang/arcx/actions/runs/48932776888) 与最终 Run [`48933248657`](https://github.com/xiaokanchengyang/arcx/actions/runs/48933248657) 四平台全绿，详见 [`P1_02B_COMPLETION_REPORT.md`](P1_02B_COMPLETION_REPORT.md)）。**当前正在执行 `P1-03-00`（Backend Manager 设计审查阶段，`DESIGN REVIEW REQUIRED`）**：[`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md) 与 [`tests/phase1/p1_03_design/TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md) 已完成起草待外部审查；**尚未开始 `P1-03-01` 编码**，`P1-04`–`P1-06` 仍为 `PLANNED`，**公共 C API 继续保持 `ARCX_API_FROZEN == 0`（未冻结），精确 30 个导出符号保持不变，严禁编写业务压缩/解压/归档读写或未批准的 `Backend` C 代码**。
+- **当前实施进展（2026-12-12）：** `P1-01A`（CMake + Ninja + 符号白名单导出 + 版本骨架）已完成验收（Run `47485478667`）。**`P1-02A` / `P1-02A-R1`（`arcx_context` / `arcx_error` / 跨线程取消 / 基础 `platform/` 原语）技术实现与云端 CI 已验收 `PASS`**（`5acca86`，Run [`47509815775`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47509815775)）。**`P1-02B`（Path Engine + `utf8proc 2.12.0` + Transactional Collision Trie）已完成全部 R1/R2 修复与跨平台验收 `ACCEPTED / PASS`**（代码基线 `f87a0c4`，GitHub Actions Run [`48932776888`](https://github.com/xiaokanchengyang/arcx/actions/runs/48932776888) 与最终 Run [`48933248657`](https://github.com/xiaokanchengyang/arcx/actions/runs/48933248657) 四平台全绿，详见 [`P1_02B_COMPLETION_REPORT.md`](P1_02B_COMPLETION_REPORT.md)）。**当前正在执行 `P1-03-00-R1`（Backend Manager 设计复审与修订阶段，`DESIGN REVIEW REQUIRED`）**：已完成基于 `7e11d34`（Run [`48936765730`](https://github.com/xiaokanchengyang/arcx/actions/runs/48936765730)）的 R1 设计修订，交付 [`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md) `Rev.1`、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) 与 [`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md) 待独立审查；**尚未开始 `P1-03-01` 编码**，`P1-04`–`P1-06` 仍为 `PLANNED`，**公共 C API 继续保持 `ARCX_API_FROZEN == 0`（未冻结），精确 30 个导出符号保持不变，严禁编写业务压缩/解压/归档读写或未批准的 `Backend` C 代码**。
 
 ---
 
@@ -112,14 +112,14 @@ P1-01 (CMake+Ninja+符号导出+版本)
 
 ---
 
-### `P1-03`：`Backend Manager`、静态注册表、四层能力探测（**当前状态：`P1-03-00 DESIGN REVIEW REQUIRED`**）
+### `P1-03`：`Backend Manager`、静态注册表、四层能力探测（**当前状态：`P1-03-00-R1 DESIGN REVIEW REQUIRED`**）
 
-> **设计阶段拆解（待批准后进入 `P1-03-01`）：**
-> - **`P1-03-00`（`DESIGN REVIEW REQUIRED`）：** 已交付 [`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`docs/decisions/ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md) 与 [`tests/phase1/p1_03_design/TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)；明确静态注册表、`operation`/`feature` 绑定规则、L1–L4 置信度降级、纯内存 Micro-Probes、`ARCHIVE_WARN` 立即清理、进程内惰性缓存与运行时指纹失效、`OPEN-02` 隔离位及拟议 `include/arcx/capability.h` 草案（12 符号 `PROPOSED_NOT_IN_WHITELIST`）。
-> - **`P1-03-01`～`P1-03-04`（`PLANNED` — 审查批准前严禁开工）：** 待批准后依次实施 `libarchive` 双模式依赖集成（Windows `PORTABLE` + SHA-256）、`Backend Manager` 与 L1–L4 内存探针代码、`T-BM-01`–`T-BM-15` 全量测试及四平台 CI 验收。
+> **设计阶段拆解（待独立审查批准后进入 `P1-03-01`）：**
+> - **`P1-03-00-R1`（`DESIGN REVIEW REQUIRED`）：** 已交付 [`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`docs/decisions/ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.1`)、[`tests/phase1/p1_03_design/TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) 与 [`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)；完成 R1 全部 8 项设计与测试真实性修正（无冲突枚举 `ANY=0/NONE=1`、五域内存预算与协作取消非抢占边界、逐特性 L4 证明标准与诚实 `UNKNOWN`、两级锁 + Single-Flight + `arcx_zip_tz_mutex`、版本受限 L3 `[3008000, 3008011]`、结构化运行时指纹、`ARCX_CAP_PROBE_*` 统一命名、收敛为 8 个拟议公开符号并消除悬空指针、`libarchive 3.8.11` 双平台 `OPEN-P103-01`/`02` 依赖可行性）。
+> - **`P1-03-01`～`P1-03-04`（`PLANNED` — 审查批准前严禁开工）：** 待批准后依次实施 `libarchive 3.8.11` 双模式依赖集成（Windows `PORTABLE` + SHA-256）、`Backend Manager` 与 L1–L4 内存探针代码、`T-BM-01`–`T-BM-15` 全量测试及四平台 CI 验收。
 
-- **拟涉及文件（`P1-03-00` 尚未创建 C 源码/头文件）：**
-  - `include/arcx/capability.h`（拟议公共草案，当前 `PROPOSED_NOT_IN_WHITELIST`）
+- **拟涉及文件（`P1-03-00-R1` 尚未创建 C 源码/头文件）：**
+  - `include/arcx/capability.h`（拟议公共草案：8 个符号均处于 `PROPOSED_NOT_IN_WHITELIST`）
   - `src/libarcx/capability/capability.c`、`src/libarcx/capability/capability_internal.h`
   - `src/libarcx/backend/backend_manager.c`、`src/libarcx/backend/backend_internal.h`
   - `src/libarcx/backend/libarchive_adapter.c`（严格仅限依赖版本与内存 L4 探针，**绝不实现读取/提取/写盘业务**）
