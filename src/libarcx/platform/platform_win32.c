@@ -6,6 +6,8 @@
 
 #include "platform/platform.h"
 
+#include <limits.h>
+
 static SRWLOCK g_arcx_win_once_lock = SRWLOCK_INIT;
 static volatile long g_arcx_win_once_state = 0L; /* 0 = uninit, 1 = ready, -1 = failed */
 static SRWLOCK g_arcx_win_clock_hook_lock = SRWLOCK_INIT;
