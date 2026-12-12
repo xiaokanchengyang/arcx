@@ -14,31 +14,6 @@ if (Test-Path $WorkDir) {
 }
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 
-$SummaryLog = Join-Path $LogDir "p1_02b_win_summary.log"
-"=== ARCX P1-02B Windows Verification (MSVC + LLVM Clang, PORTABLE + SYSTEM-Reject) ===" | Tee-Object -FilePath $SummaryLog
-"Root: $Root" | Tee-Object -FilePath $SummaryLog -Append
-"OS: $([System.Environment]::OSVersion.VersionString)" | Tee-Object -FilePath $SummaryLog -Append
-"TIMESTAMP=$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ssK')" | Tee-Object -FilePath $SummaryLog -Append
-
-foreach ($t in @("cmake", "ninja", "cl", "clang", "clang++", "llvm-readobj", "dumpbin")) {
-    $cmd = Get-Command $t -ErrorAction SilentlyContinue
-    if ($cmd) {
-        "FOUND $t -> $($cmd.Source)" | Tee-Object -FilePath $SummaryLog -Append
-        if ($t -in @("clang", "clang++", "cmake")) {
-            $verLine = (& $t --version | Select-Object -First 1)
-            "VERSION $t -> $verLine" | Tee-Object -FilePath $SummaryLog -Append
-        }
-    } else {
-        "MISSING $t" | Tee-Object -FilePath $SummaryLog -Append
-    }
-}
-
-"`n--- 0. Verify prepare_utf8proc.ps1 (SHA-256 Verified Offline Stage) ---" | Tee-Object -FilePath $SummaryLog -Append
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\prepare_utf8proc.ps1") 2>&1 | Tee-Object -FilePath $SummaryLog -Append
-if ($LASTEXITCODE -ne 0) {
-    throw "prepare_utf8proc.ps1 failed with exit code $LASTEXITCODE"
-}
-
 function Write-LogLine {
     param(
         [string]$Message,
@@ -50,6 +25,37 @@ function Write-LogLine {
     }
 }
 
+$SummaryLog = Join-Path $LogDir "p1_02b_win_summary.log"
+Set-Content -Path $SummaryLog -Value "" -NoNewline -Encoding UTF8
+Write-LogLine "=== ARCX P1-02B Windows Verification (MSVC + LLVM Clang, PORTABLE + SYSTEM-Reject) ===" $SummaryLog
+Write-LogLine "Root: $Root" $SummaryLog
+Write-LogLine "OS: $([System.Environment]::OSVersion.VersionString)" $SummaryLog
+Write-LogLine "TIMESTAMP=$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ssK')" $SummaryLog
+
+foreach ($t in @("cmake", "ninja", "cl", "clang", "clang++", "llvm-readobj", "dumpbin")) {
+    $cmd = Get-Command $t -ErrorAction SilentlyContinue
+    if ($cmd) {
+        Write-LogLine "FOUND $t -> $($cmd.Source)" $SummaryLog
+        if ($t -in @("clang", "clang++", "cmake")) {
+            $verLine = (& $t --version | Select-Object -First 1)
+            Write-LogLine "VERSION $t -> $verLine" $SummaryLog
+        }
+    } else {
+        Write-LogLine "MISSING $t" $SummaryLog
+    }
+}
+
+Write-LogLine "`n--- 0. Verify prepare_utf8proc.ps1 (SHA-256 Verified Offline Stage) ---" $SummaryLog
+$prepRes = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\prepare_utf8proc.ps1") 2>&1
+$prepRc = $LASTEXITCODE
+$global:LASTEXITCODE = 0
+foreach ($line in $prepRes) {
+    Write-LogLine "$line" $SummaryLog
+}
+if ($prepRc -ne 0) {
+    throw "prepare_utf8proc.ps1 failed with exit code $prepRc"
+}
+
 function Invoke-NativeLogged {
     param(
         [string]$FilePath,
@@ -57,38 +63,33 @@ function Invoke-NativeLogged {
         [string]$LogFile
     )
     $exe = (Get-Command $FilePath -ErrorAction Stop).Source
-    $tmpDir = Join-Path $WorkDir "_proc_tmp"
-    New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
-    $id = [System.Guid]::NewGuid().ToString("N")
-    $stdinEmpty = Join-Path $tmpDir "stdin_${id}.txt"
-    $stdoutFile = Join-Path $tmpDir "stdout_${id}.txt"
-    $stderrFile = Join-Path $tmpDir "stderr_${id}.txt"
-    Set-Content -Path $stdinEmpty -Value "" -NoNewline -Encoding ASCII
-
-    $quotedArgs = ($ArgumentList | ForEach-Object {
-        if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
-    }) -join ' '
-
-    $proc = Start-Process -FilePath $exe -ArgumentList $quotedArgs `
-        -NoNewWindow -Wait -PassThru `
-        -RedirectStandardInput $stdinEmpty `
-        -RedirectStandardOutput $stdoutFile `
-        -RedirectStandardError $stderrFile
-
-    $stdoutText = if (Test-Path $stdoutFile) { Get-Content -Path $stdoutFile -Raw } else { "" }
-    $stderrText = if (Test-Path $stderrFile) { Get-Content -Path $stderrFile -Raw } else { "" }
-    if ($stdoutText) {
-        Write-Host $stdoutText.TrimEnd("`r", "`n")
-        Add-Content -Path $LogFile -Value $stdoutText.TrimEnd("`r", "`n") -Encoding UTF8
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $outputLines = @()
+    $rc = 0
+    try {
+        $raw = & $exe @ArgumentList 2>&1
+        $rc = $LASTEXITCODE
+        $global:LASTEXITCODE = 0
+        $outputLines = @($raw | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                $_.ToString()
+            } else {
+                "$_"
+            }
+        })
+    } finally {
+        $ErrorActionPreference = $prevEap
     }
-    if ($stderrText) {
-        Write-Host $stderrText.TrimEnd("`r", "`n")
-        Add-Content -Path $LogFile -Value $stderrText.TrimEnd("`r", "`n") -Encoding UTF8
+
+    $combined = ($outputLines -join "`r`n")
+    if ($combined) {
+        Write-Host $combined
+        Add-Content -Path $LogFile -Value $combined -Encoding UTF8
     }
-    $global:LASTEXITCODE = 0
     return [pscustomobject]@{
-        ExitCode = $proc.ExitCode
-        Combined = ($stdoutText + "`n" + $stderrText)
+        ExitCode = $rc
+        Combined = $combined
     }
 }
 
@@ -145,7 +146,14 @@ function Invoke-WinP102BLane {
 
     [bool]$laneOk = $true
     try {
-        Write-LogLine "`n--- 1. Verify Windows SYSTEM + utf8proc=ON explicitly FATAL_ERRORs (UNSUPPORTED) ---" $LaneLog
+        Write-LogLine "`n--- 0. Verify prepare_utf8proc.ps1 (SHA-256 Verified Offline Stage) ---" $LaneLog
+        $lanePrepRes = Invoke-NativeLogged -FilePath "powershell" -ArgumentList @(
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\prepare_utf8proc.ps1")
+        ) -LogFile $LaneLog
+        if ($lanePrepRes.ExitCode -ne 0) { $laneOk = $false }
+
+        if ($laneOk) {
+            Write-LogLine "`n--- 1. Verify Windows SYSTEM + utf8proc=ON explicitly FATAL_ERRORs (UNSUPPORTED) ---" $LaneLog
         $negRes = Invoke-ExpectedCMakeFailure `
             -CMakeArgs @(
                 "-S", $Root, "-B", $NegSysDir, "-G", "Ninja",
@@ -156,11 +164,12 @@ function Invoke-WinP102BLane {
             -ExpectedPattern 'UNSUPPORTED' `
             -WorkTempDir $NegLogTmp `
             -LogFile $LaneLog
-        if (-not $negRes.Matched) {
-            Write-LogLine "${LaneName}_WIN_SYSTEM_REJECT=FAIL (rc=$($negRes.ExitCode))" $SummaryLog
-            $laneOk = $false
-        } else {
-            Write-LogLine "${LaneName}_WIN_SYSTEM_REJECT=PASS (rc=$($negRes.ExitCode))" $SummaryLog
+            if (-not $negRes.Matched) {
+                Write-LogLine "${LaneName}_WIN_SYSTEM_REJECT=FAIL (rc=$($negRes.ExitCode))" $SummaryLog
+                $laneOk = $false
+            } else {
+                Write-LogLine "${LaneName}_WIN_SYSTEM_REJECT=PASS (rc=$($negRes.ExitCode))" $SummaryLog
+            }
         }
 
         if ($laneOk) {
@@ -193,6 +202,17 @@ function Invoke-WinP102BLane {
             $bldRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--build", $BuildDir) -LogFile $LaneLog
             Write-LogLine "${LaneName}_BUILD_RC=$($bldRes.ExitCode)" $SummaryLog
             if ($bldRes.ExitCode -ne 0) { $laneOk = $false }
+            if ($laneOk) {
+                foreach ($artifactName in @("arcx.dll", "arcx_static.lib", "test_export_visibility.dll", "arcx.exe")) {
+                    $artifactPath = Join-Path $BuildDir $artifactName
+                    if (-not (Test-Path $artifactPath)) {
+                        Write-LogLine "MISSING_ARTIFACT=$artifactPath" $LaneLog
+                        $laneOk = $false
+                    } else {
+                        Write-LogLine "VERIFIED_ARTIFACT=$artifactName" $LaneLog
+                    }
+                }
+            }
         }
 
         if ($laneOk) {
@@ -235,6 +255,7 @@ function Invoke-WinP102BLane {
             if ($laneOk) {
                 foreach ($exe in @("smoke_c11_default.exe", "smoke_cpp17_default.exe", "smoke_c11_shared.exe", "smoke_cpp17_shared.exe", "smoke_c11_static.exe", "smoke_cpp17_static.exe")) {
                     $exRes = Invoke-NativeLogged -FilePath (Join-Path $SmokeDefDir $exe) -ArgumentList @() -LogFile $LaneLog
+                    Write-LogLine "CONSUMER_DEFAULT_RUN=$exe RC=$($exRes.ExitCode)" $LaneLog
                     if ($exRes.ExitCode -ne 0) { $laneOk = $false }
                 }
             }
@@ -253,9 +274,11 @@ function Invoke-WinP102BLane {
             if ($laneOk) {
                 foreach ($exe in @("smoke_c11_default.exe", "smoke_cpp17_default.exe")) {
                     $exRes2 = Invoke-NativeLogged -FilePath (Join-Path $SmokeStaticDir $exe) -ArgumentList @() -LogFile $LaneLog
+                    Write-LogLine "CONSUMER_STATIC_RUN=$exe RC=$($exRes2.ExitCode)" $LaneLog
                     if ($exRes2.ExitCode -ne 0) { $laneOk = $false }
                 }
             }
+            Write-LogLine "${LaneName}_CONSUMER_RC=$(if ($laneOk) { 0 } else { 1 })" $SummaryLog
         }
     } finally {
         $env:CC = $prevCC
@@ -274,7 +297,7 @@ $msvcOk = $true
 if (Get-Command "cl" -ErrorAction SilentlyContinue) {
     $msvcOk = Invoke-WinP102BLane -LaneName "msvc" -CompilerC "cl" -CompilerCxx "cl"
 } else {
-    "MSVC_SKIPPED=cl_not_found" | Tee-Object -FilePath $SummaryLog -Append
+    Write-LogLine "MSVC_SKIPPED=cl_not_found" $SummaryLog
     $msvcOk = $false
 }
 
@@ -282,7 +305,7 @@ $clangOk = $true
 if (Get-Command "clang" -ErrorAction SilentlyContinue) {
     $clangOk = Invoke-WinP102BLane -LaneName "clang" -CompilerC "clang" -CompilerCxx "clang++"
 } else {
-    "CLANG_SKIPPED=clang_not_found" | Tee-Object -FilePath $SummaryLog -Append
+    Write-LogLine "CLANG_SKIPPED=clang_not_found" $SummaryLog
     $clangOk = $false
 }
 

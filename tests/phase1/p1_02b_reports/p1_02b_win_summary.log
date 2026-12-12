@@ -1,0 +1,34 @@
+﻿=== ARCX P1-02B Windows Verification (MSVC + LLVM Clang, PORTABLE + SYSTEM-Reject) ===
+Root: C:\arcx-design-pack
+OS: Microsoft Windows NT 10.0.26300.0
+TIMESTAMP=2026-12-12T08:37:45+08:00
+FOUND cmake -> C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe
+VERSION cmake -> cmake version 4.3.1-msvc1
+FOUND ninja -> C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe
+FOUND cl -> C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\bin\HostX64\x64\cl.exe
+FOUND clang -> D:\change\LLVM\bin\clang.exe
+VERSION clang -> clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)
+FOUND clang++ -> D:\change\LLVM\bin\clang++.exe
+VERSION clang++ -> clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)
+FOUND llvm-readobj -> D:\change\LLVM\bin\llvm-readobj.exe
+FOUND dumpbin -> C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\bin\HostX64\x64\dumpbin.exe
+
+--- 0. Verify prepare_utf8proc.ps1 (SHA-256 Verified Offline Stage) ---
+UTF8PROC_VERSION=2.12.0 (UNICODE 18.0.0)
+UTF8PROC_SHA256=a393fbef160835fb315bc3e91ba8d86f7a73a7cec9e6198b6c60b848b498bfeb (ALREADY_VERIFIED)
+UTF8PROC_SOURCE_DIR=C:\arcx-design-pack\third_party\utf8proc
+msvc_WIN_SYSTEM_REJECT=PASS (rc=1)
+msvc_CONFIGURE_RC=0
+msvc_BUILD_RC=0
+msvc_CTEST_RC=0
+msvc_PE_EXPORT_RC=0
+msvc_CONSUMER_RC=0
+msvc_OVERALL=PASS
+CLANG_LANE_VERSION=clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)
+clang_WIN_SYSTEM_REJECT=PASS (rc=1)
+clang_CONFIGURE_RC=0
+clang_BUILD_RC=0
+clang_CTEST_RC=0
+clang_PE_EXPORT_RC=0
+clang_CONSUMER_RC=0
+clang_OVERALL=PASS
