@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-02a-context-error-cancel + P1-02B-00-R1 设计审查）
+# 文件清单（phase1-p1-02b-path-engine Final Acceptance）
 
-本仓库快照基于分支 **`phase1-p1-02a-context-error-cancel`**（`P1-02A` 已于 `24d9cc7` / `5acca86` Run `47509815775` 及 `2c7ffe7` Run `48742016258` 完成收口，`ARCX_API_FROZEN == 0`），并已完成 **`P1-02B-00-R1` Path Engine 设计审查修订**（[`P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`](P1_02B_PATH_ENGINE_DESIGN_REVIEW.md) 与 `ADR-0009 Rev.1–Rev.2`；零 `src/libarcx/path/`、`utf8proc` 或 `libarchive` 编码，未提前开始 `P1-02B-01`）。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **402 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **402 个** 受控文件及 `MANIFEST.md` 自身（共 **403 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-01A` Run `47485478667`、`P1-02A` Run `47509815775`、`P1-02B` 代码基线 `f87a0c4` Run `48932776888` 全部 `PASS`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号，`OPEN-01`–`OPEN-04` 与 `OPEN-CI-01` 保留，[`P1_02B_COMPLETION_REPORT.md`](P1_02B_COMPLETION_REPORT.md) 已发布，`P1-03` 尚未开始）。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **432 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **432 个** 受控文件及 `MANIFEST.md` 自身（共 **433 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -12,6 +12,7 @@
 - `CONTRIBUTING.md`
 - `P1_01A_COMPLETION_REPORT.md`
 - `P1_02A_COMPLETION_REPORT.md`
+- `P1_02B_COMPLETION_REPORT.md`
 - `P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`
 - `PHASE0_BATCH2_REPORT.md`
 - `PHASE0_BATCH3_REPORT.md`
@@ -82,10 +83,14 @@
 - `include/arcx/export.h`
 - `include/arcx/types.h`
 - `include/arcx/version.h`
+- `scripts/prepare_utf8proc.ps1`
+- `scripts/prepare_utf8proc.sh`
 - `scripts/verify_p1_01a_linux.sh`
 - `scripts/verify_p1_01a_windows.ps1`
 - `scripts/verify_p1_02a_linux.sh`
 - `scripts/verify_p1_02a_windows.ps1`
+- `scripts/verify_p1_02b_linux.sh`
+- `scripts/verify_p1_02b_windows.ps1`
 - `scripts/verify_pe_exports.ps1`
 - `src/cli/main.c`
 - `src/libarcx/core/context.c`
@@ -93,12 +98,23 @@
 - `src/libarcx/core/error_internal.h`
 - `src/libarcx/core/version.c`
 - `src/libarcx/libarcx.map`
+- `src/libarcx/path/arcx_path.c`
+- `src/libarcx/path/collision_key.c`
+- `src/libarcx/path/path_internal.h`
 - `src/libarcx/platform/platform.h`
 - `src/libarcx/platform/platform_posix.c`
 - `src/libarcx/platform/platform_win32.c`
 - `tests/consumer_smoke/CMakeLists.txt`
 - `tests/consumer_smoke/consumer_c11.c`
 - `tests/consumer_smoke/consumer_cpp17.cpp`
+- `tests/fuzz/corpus/seed_01_nul.bin`
+- `tests/fuzz/corpus/seed_02_overlong_slash.bin`
+- `tests/fuzz/corpus/seed_03_com_superscript.bin`
+- `tests/fuzz/corpus/seed_04_ansi_csi.bin`
+- `tests/fuzz/corpus/seed_05_surrogate_raw.bin`
+- `tests/fuzz/corpus/seed_06_nfd_cafe.bin`
+- `tests/fuzz/corpus/seed_07_dir_trailing.bin`
+- `tests/fuzz/fuzz_path_engine.c`
 - `tests/phase0/p0_01_environment/CMakeLists.txt`
 - `tests/phase0/p0_01_environment/README.md`
 - `tests/phase0/p0_01_environment/build_and_run.sh`
@@ -399,9 +415,23 @@
 - `tests/phase1/p1_02a_reports/p1_02a_win_clang.log`
 - `tests/phase1/p1_02a_reports/p1_02a_win_msvc.log`
 - `tests/phase1/p1_02a_reports/p1_02a_win_summary.log`
+- `tests/phase1/p1_02b_reports/p1_02b_linux_clang_portable.log`
+- `tests/phase1/p1_02b_reports/p1_02b_linux_clang_system.log`
+- `tests/phase1/p1_02b_reports/p1_02b_linux_gcc_portable.log`
+- `tests/phase1/p1_02b_reports/p1_02b_linux_gcc_system.log`
+- `tests/phase1/p1_02b_reports/p1_02b_linux_sanitizers_neg.log`
+- `tests/phase1/p1_02b_reports/p1_02b_win_clang.log`
+- `tests/phase1/p1_02b_reports/p1_02b_win_msvc.log`
+- `tests/phase1/p1_02b_reports/p1_02b_win_summary.log`
 - `tests/unit/hidden_symbol_fixture.c`
 - `tests/unit/test_clock_fault.c`
 - `tests/unit/test_context_cancel.c`
 - `tests/unit/test_error_model.c`
+- `tests/unit/test_path_collision.c`
+- `tests/unit/test_path_matrix_20x4.c`
+- `tests/unit/test_path_parser.c`
+- `tests/unit/test_path_security_fuzz.c`
 - `tests/unit/test_tsan_cancel.c`
 - `tests/unit/test_version_build.c`
+- `third_party/licenses/utf8proc-2.12.0-LICENSE.md`
+- `third_party/sbom/arcx-dependencies.spdx.json`

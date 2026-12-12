@@ -2,7 +2,7 @@
 
 - **唯一开发基线：** `phase0-v1.0.5`（对应 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md) 与 [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)）
 - **依据文档：** [`docs/01-architecture/CORE_SKELETON_DESIGN.md`](docs/01-architecture/CORE_SKELETON_DESIGN.md)、[`docs/ROADMAP.md`](docs/ROADMAP.md)、[`docs/01-architecture/API_DESIGN.md`](docs/01-architecture/API_DESIGN.md)、[`docs/02-engine/BACKEND_SYSTEM.md`](docs/02-engine/BACKEND_SYSTEM.md)、[`docs/01-architecture/BUILD_AND_ABI_EXPORTS.md`](docs/01-architecture/BUILD_AND_ABI_EXPORTS.md)、[`docs/06-interface/JSON_OUTPUT_SPEC.md`](docs/06-interface/JSON_OUTPUT_SPEC.md)
-- **当前实施进展（2026-12-11）：** `P1-01A`（CMake + Ninja + 符号白名单导出 + 版本骨架）已完成验收（Run `47485478667`）。**`P1-02A` / `P1-02A-R1`（`arcx_context` / `arcx_error` / 跨线程取消 / 基础 `platform/` 原语）技术实现与云端 CI 已验收 `PASS`**：`R1` 代码 Commit `f06a1b1`（Run [`47489750592`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47489750592)）、日志归档 `cfb4f19`（Run [`47491989438`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47491989438)）、Final Closure Commit `5acca86`（Run [`47509815775`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47509815775)）及 `P1-02B-00` Run [`48742016258`](https://github.com/xiaokanchengyang/arcx-/actions/runs/48742016258) 均已通过 GitHub Actions 四平台（Linux `GCC`/`Clang` + `ASan+UBSan` + 零 suppression `TSan` `7/7`，Windows `MSVC` / `LLVM 22.1.8`）及本地四工具链（含本地 Windows `LLVM 23.1.4`）实测；`arcx_context_check_checkpoint()` / `arcx_context_monotonic_now_ns()` 记为 `UNFROZEN / TO_REVIEW`。**`P1-02B-00-R2` 已正式批准冻结（`ACCEPTED / DESIGN_FROZEN`），正在分支 `phase1-p1-02b-path-engine` 实施 `P1-02B-01`～`05`**；`P1-03`–`P1-06` 尚未开始，**公共 C API 继续保持 `ARCX_API_FROZEN == 0`（未冻结），原有 30 个精确导出符号保持不变，严禁编写业务压缩/解压/归档读写或 `Backend` 代码**。
+- **当前实施进展（2026-12-12）：** `P1-01A`（CMake + Ninja + 符号白名单导出 + 版本骨架）已完成验收（Run `47485478667`）。**`P1-02A` / `P1-02A-R1`（`arcx_context` / `arcx_error` / 跨线程取消 / 基础 `platform/` 原语）技术实现与云端 CI 已验收 `PASS`**（`5acca86`，Run [`47509815775`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47509815775)）。**`P1-02B`（Path Engine + `utf8proc 2.12.0` + Transactional Collision Trie）已完成全部 R1/R2 修复与跨平台验收 `ACCEPTED / PASS`**（代码基线 `f87a0c4`，GitHub Actions Run [`48932776888`](https://github.com/xiaokanchengyang/arcx/actions/runs/48932776888) 四平台全绿，详见 [`P1_02B_COMPLETION_REPORT.md`](P1_02B_COMPLETION_REPORT.md)）；`P1-03`–`P1-06` 仍为 `PLANNED` 尚未开始，**公共 C API 继续保持 `ARCX_API_FROZEN == 0`（未冻结），精确 30 个导出符号保持不变，严禁编写业务压缩/解压/归档读写或 `Backend` 代码**。
 
 ---
 
@@ -71,22 +71,22 @@ P1-01 (CMake+Ninja+符号导出+版本)
 
 ---
 
-### `P1-02`：分批实施 `P1-02A`（Context / Error / Cancellation，技术实现与云端 CI 已验收 `PASS`）与 `P1-02B`（`arcx_path` / `collision_key`，`PLANNED`）
+### `P1-02`：分批实施 `P1-02A`（Context / Error / Cancellation，`PASS`）与 `P1-02B`（`arcx_path` / `collision_key`，**`ACCEPTED / PASS`**）
 
 > **分批拆解说明：**
 > - **`P1-02A` / `P1-02A-R1`（技术实现与云端 CI 已验收 `PASS`）：** 仅覆盖 `include/arcx/{arcx.h,types.h,error.h,context.h}`、`src/libarcx/core/{error.c,error_internal.h,context.c}`、`src/libarcx/platform/{platform.h,platform_posix.c,platform_win32.c}` 与 30 符号精确白名单（取消状态原子原语收敛于 `core/context.c` + `platform/`，不单独拆空 `cancel.c`）；**不引入 `utf8proc` / `libarchive` / `arcx_path`**，`ARCX_API_FROZEN == 0`。`R1` Commit `f06a1b1`（Run [`47489750592`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47489750592)）、`cfb4f19`（Run [`47491989438`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47491989438)）与 Final Closure Commit `5acca86`（Run [`47509815775`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47509815775)）已全部通过 GitHub Actions 四平台（云端 Windows `LLVM 22.1.8`）及本地四工具链（本地 Windows `LLVM 23.1.4`、`7/7` CTest、30/30 ELF/PE、C11/C++17、`pkg-config --static`、`ASan+UBSan`、零 suppression `TSan`）。
-> - **`P1-02B`（正在实施 —— `P1-02B-00-R2` 已冻结 `ACCEPTED / DESIGN_FROZEN`，分支 `phase1-p1-02b-path-engine`）：** 依据 [`P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`](P1_02B_PATH_ENGINE_DESIGN_REVIEW.md) 与 `ADR-0009 Rev.1–Rev.3`，按 5 个子阶段推进（严格维持 30 个精确导出函数不变）：
+> - **`P1-02B`（`ACCEPTED / PASS` —— 代码基线 `f87a0c4`，Run [`48932776888`](https://github.com/xiaokanchengyang/arcx/actions/runs/48932776888) 四平台全绿，分支 `phase1-p1-02b-path-engine`）：** 依据 [`P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`](P1_02B_PATH_ENGINE_DESIGN_REVIEW.md)、[`P1_02B_COMPLETION_REPORT.md`](P1_02B_COMPLETION_REPORT.md) 与 `ADR-0009 Rev.1–Rev.3` 已完成全部 5 个子阶段（严格维持 `ARCX_API_FROZEN == 0` 与精确 30 导出符号不变）：
 >   - `P1-02B-01`: `utf8proc 2.12.0`（commit `79cdd5a` / Unicode `18.0.0` / MIT + Unicode Data License；官方 Release 资产 `SHA-256 = a393fbef...`）`scripts/prepare_utf8proc.{sh,ps1}`、CMake Linux `SYSTEM`/`PORTABLE` 与 Windows `PORTABLE` (`SYSTEM = UNSUPPORTED`, `-DUTF8PROC_STATIC` 零导出泄漏) 接入与许可证/SBOM 归档；
 >   - `P1-02B-02`: `arcx_path_input`、`arcx_path_view`（不含 `collision_key`，`encoding` 去歧义）、`arcx_prepared_path`、双正交策略枚举、早快照 13 步路径解析（含 `///` 先行与 `COM¹²³`/`LPT¹²³` 上标及主干尾空格保留名）与 RFC-3629 UTF-8 严检；
 >   - `P1-02B-03`: 唯一选型 Robin Hood Open Addressing + OS CSPRNG 128-bit 密钥 SipHash-2-4（硬探针上限 `64` + 负载 `0.70` + 三类独立计数）与两阶段事务性目录树 Trie 碰撞引擎（`POSIX_BYTES` / 保守近似 `NTFS_WIN32` / `MACOS_APFS` / `CROSS_STRICT`）、迭代销毁及 `1101`–`1502` 错误子码注册表；
 >   - `P1-02B-04`: `20×4` 矩阵 + `S-01`～`S-23` 全量安全/SipHash 向量/OOM 故障注入/Fuzz 语料测试、30/30 精确导出白名单审计与 C11/C++17 消费者；
->   - `P1-02B-05`: Linux `SYSTEM`/`PORTABLE` + Windows `PORTABLE`/`SYSTEM-FATAL` CI 全绿验收、实施报告与清单归档（macOS APFS 实卷继续 `DEFERRED`）。
+>   - `P1-02B-05`: Linux `SYSTEM`/`PORTABLE` + Windows `PORTABLE`/`SYSTEM-FATAL` 本机及 GitHub Actions Run [`48932776888`](https://github.com/xiaokanchengyang/arcx/actions/runs/48932776888) 四平台全绿验收与报告/清单归档（macOS `APFS` 实卷继续 `DEFERRED`）。
 
 - **涉及文件：**
   - `include/arcx/arcx.h`、`include/arcx/types.h`、`include/arcx/error.h`、`include/arcx/context.h`
   - `src/libarcx/core/context.c`、`src/libarcx/core/error.c`、`src/libarcx/core/error_internal.h`（`P1-02A` 已实现）
-  - `src/libarcx/path/arcx_path.c`、`src/libarcx/path/collision_key.c`（`P1-02B PLANNED`，本批未实现）
-  - `src/libarcx/platform/platform.h`、`src/libarcx/platform/platform_posix.c`、`src/libarcx/platform/platform_win32.c`（`P1-02A` 仅实现原子取消标志、可重试一次性初始化、单调时钟与平台错误码辅助，不含写盘与 UTF-16 路径逻辑）
+  - `src/libarcx/path/path_internal.h`、`src/libarcx/path/arcx_path.c`、`src/libarcx/path/collision_key.c`（`P1-02B` 已实现与验收 `PASS`）
+  - `src/libarcx/platform/platform.h`、`src/libarcx/platform/platform_posix.c`、`src/libarcx/platform/platform_win32.c`（`P1-02A/P1-02B` 原子取消标志、单调时钟、平台错误码与 OS CSPRNG 原语，不含写盘与业务归档逻辑）
 - **模块依赖：**
   - 依赖 **`P1-01`**（头文件导出宏与 C11/C++ 头文件结构）；路径组件碰撞键计算依赖经核准的 `utf8proc` 规则（对照 `P0-10`）。
 - **具体实现目标：**
