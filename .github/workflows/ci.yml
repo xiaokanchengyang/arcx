@@ -309,38 +309,35 @@ jobs:
               [string]$ExpectedPattern,
               [string]$WorkTempDir
             )
+            $null = $WorkTempDir
             $cmakeExe = (Get-Command cmake -ErrorAction Stop).Source
-            New-Item -ItemType Directory -Force -Path $WorkTempDir | Out-Null
-            $stdinFile = Join-Path $WorkTempDir "cmake_neg_stdin.txt"
-            $stdoutFile = Join-Path $WorkTempDir "cmake_neg_stdout.txt"
-            $stderrFile = Join-Path $WorkTempDir "cmake_neg_stderr.txt"
-            Set-Content -Path $stdinFile -Value "" -NoNewline -Encoding ASCII
-            Remove-Item -Path $stdoutFile, $stderrFile -Force -ErrorAction SilentlyContinue
-
-            $quotedArgs = ($CMakeArgs | ForEach-Object {
-              if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
-            }) -join ' '
-
-            $proc = Start-Process -FilePath $cmakeExe -ArgumentList $quotedArgs `
-              -NoNewWindow -Wait -PassThru `
-              -RedirectStandardInput $stdinFile `
-              -RedirectStandardOutput $stdoutFile `
-              -RedirectStandardError $stderrFile
-
-            $stdoutText = if (Test-Path $stdoutFile) { Get-Content -Path $stdoutFile -Raw } else { "" }
-            $stderrText = if (Test-Path $stderrFile) { Get-Content -Path $stderrFile -Raw } else { "" }
-            if ($stdoutText) { Write-Host $stdoutText }
-            if ($stderrText) { Write-Host $stderrText }
-
-            $combined = ($stdoutText + "`n" + $stderrText)
-            $global:LASTEXITCODE = 0
-            if ($proc.ExitCode -eq 0) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            $outputLines = @()
+            $rc = 0
+            try {
+              $raw = & $cmakeExe @CMakeArgs 2>&1
+              $rc = $LASTEXITCODE
+              $global:LASTEXITCODE = 0
+              $outputLines = @($raw | ForEach-Object {
+                if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                  $_.ToString()
+                } else {
+                  "$_"
+                }
+              })
+            } finally {
+              $ErrorActionPreference = $prevEap
+            }
+            $combined = ($outputLines -join "`n")
+            if ($combined) { Write-Host $combined }
+            if ($rc -eq 0) {
               throw "Expected CMake failure matching '$ExpectedPattern', but CMake exited with 0."
             }
             if ($combined -notmatch $ExpectedPattern) {
-              throw "CMake failed with rc=$($proc.ExitCode), but output did not match '$ExpectedPattern'."
+              throw "CMake failed with rc=$rc, but output did not match '$ExpectedPattern'."
             }
-            Write-Host "Invoke-ExpectedCMakeFailure matched '$ExpectedPattern' (rc=$($proc.ExitCode))"
+            Write-Host "Invoke-ExpectedCMakeFailure matched '$ExpectedPattern' (rc=$rc)"
           }
 
           $ccPath = (Get-Command "${{ matrix.cc }}" -ErrorAction Stop).Source
@@ -350,7 +347,7 @@ jobs:
           Invoke-ExpectedCMakeFailure `
             -CMakeArgs @(
               "-S", ".", "-B", "build_sys_reject", "-G", "Ninja",
-              "-DCMAKE_C_COMPILER=$ccPath",
+              "-DCMAKE_C_COMPILER:FILEPATH=$ccPath",
               "-DARCX_DEPENDENCY_MODE=SYSTEM",
               "-DARCX_ENABLE_UTF8PROC=ON"
             ) `
@@ -369,7 +366,7 @@ jobs:
           $env:CXX = $cxxPath
           cmake -S . -B build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_C_COMPILER="$ccPath" `
+            -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
             -DARCX_DEPENDENCY_MODE=PORTABLE `
             -DFETCHCONTENT_FULLY_DISCONNECTED=ON `
             -DARCX_BUILD_SHARED=ON `
@@ -379,12 +376,14 @@ jobs:
             -DARCX_WARNINGS_AS_ERRORS=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $cacheCompilerLine = Select-String -Path "build/CMakeCache.txt" -Pattern '^CMAKE_C_COMPILER:FILEPATH=(.+)$' | Select-Object -First 1
+          $cacheCompilerLine = Select-String -Path "build/CMakeCache.txt" -Pattern '^CMAKE_C_COMPILER(?::[^=]+)?=(.+)$' | Select-Object -First 1
           if (-not $cacheCompilerLine) { throw "Missing CMAKE_C_COMPILER in build/CMakeCache.txt" }
-          $actualCc = $cacheCompilerLine.Matches[0].Groups[1].Value.Replace('/', '\')
-          Write-Host "CMakeCache CMAKE_C_COMPILER => $actualCc"
-          if ($actualCc.ToLowerInvariant() -ne $ccPath.ToLowerInvariant()) {
-            throw "Toolchain mixup detected: expected $ccPath, got $actualCc"
+          $rawActualCc = $cacheCompilerLine.Matches[0].Groups[1].Value.Trim()
+          $actualCcNorm = [System.IO.Path]::GetFullPath($rawActualCc.Replace('/', '\')).TrimEnd('\')
+          $expectedCcNorm = [System.IO.Path]::GetFullPath($ccPath.Replace('/', '\')).TrimEnd('\')
+          Write-Host "CMakeCache CMAKE_C_COMPILER => $actualCcNorm"
+          if ($actualCcNorm.ToLowerInvariant() -ne $expectedCcNorm.ToLowerInvariant()) {
+            throw "Toolchain mixup detected: expected $expectedCcNorm, got $actualCcNorm"
           }
 
           cmake --build build
@@ -415,8 +414,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           cmake -S tests/consumer_smoke -B build_smoke -G Ninja `
-            -DCMAKE_C_COMPILER="$ccPath" `
-            -DCMAKE_CXX_COMPILER="$cxxPath" `
+            -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
+            -DCMAKE_CXX_COMPILER:FILEPATH="$cxxPath" `
             -DCMAKE_PREFIX_PATH="$prefix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build_smoke
@@ -435,11 +434,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           cmake -S tests/consumer_smoke -B build_smoke_static -G Ninja `
-            -DCMAKE_C_COMPILER="$ccPath" `
-            -DCMAKE_CXX_COMPILER="$cxxPath" `
+            -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
+            -DCMAKE_CXX_COMPILER:FILEPATH="$cxxPath" `
             -DCMAKE_PREFIX_PATH="$prefix" `
             -DARCX_USE_STATIC_LIBS=ON
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build_smoke_static
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

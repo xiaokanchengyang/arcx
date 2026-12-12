@@ -157,7 +157,7 @@ function Invoke-WinP102BLane {
         $negRes = Invoke-ExpectedCMakeFailure `
             -CMakeArgs @(
                 "-S", $Root, "-B", $NegSysDir, "-G", "Ninja",
-                "-DCMAKE_C_COMPILER=$CompilerCPath",
+                "-DCMAKE_C_COMPILER:FILEPATH=$CompilerCPath",
                 "-DARCX_DEPENDENCY_MODE=SYSTEM",
                 "-DARCX_ENABLE_UTF8PROC=ON"
             ) `
@@ -177,7 +177,7 @@ function Invoke-WinP102BLane {
             $cfgRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @(
                 "-S", $Root, "-B", $BuildDir, "-G", "Ninja",
                 "-DCMAKE_BUILD_TYPE=Release",
-                "-DCMAKE_C_COMPILER=$CompilerCPath",
+                "-DCMAKE_C_COMPILER:FILEPATH=$CompilerCPath",
                 "-DARCX_DEPENDENCY_MODE=PORTABLE",
                 "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
                 "-DARCX_BUILD_SHARED=ON",
@@ -191,13 +191,16 @@ function Invoke-WinP102BLane {
         }
 
         if ($laneOk) {
-            $cacheCcLine = Select-String -Path (Join-Path $BuildDir "CMakeCache.txt") -Pattern '^CMAKE_C_COMPILER:FILEPATH=(.+)$' | Select-Object -First 1
-            if ($cacheCcLine) {
-                $actualCc = $cacheCcLine.Matches[0].Groups[1].Value.Replace('/', '\')
-                Write-LogLine "${LaneName}_RESOLVED_CC=$actualCc" $SummaryLog
-                if ($actualCc.ToLowerInvariant() -ne $CompilerCPath.ToLowerInvariant()) {
-                    throw "Toolchain mixup in ${LaneName}: expected $CompilerCPath, got $actualCc"
-                }
+            $cacheCcLine = Select-String -Path (Join-Path $BuildDir "CMakeCache.txt") -Pattern '^CMAKE_C_COMPILER(?::[^=]+)?=(.+)$' | Select-Object -First 1
+            if (-not $cacheCcLine) {
+                throw "Missing CMAKE_C_COMPILER in $BuildDir/CMakeCache.txt"
+            }
+            $rawActualCc = $cacheCcLine.Matches[0].Groups[1].Value.Trim()
+            $actualCcNorm = [System.IO.Path]::GetFullPath($rawActualCc.Replace('/', '\')).TrimEnd('\')
+            $expectedCcNorm = [System.IO.Path]::GetFullPath($CompilerCPath.Replace('/', '\')).TrimEnd('\')
+            Write-LogLine "${LaneName}_RESOLVED_CC=$actualCcNorm" $SummaryLog
+            if ($actualCcNorm.ToLowerInvariant() -ne $expectedCcNorm.ToLowerInvariant()) {
+                throw "Toolchain mixup in ${LaneName}: expected $expectedCcNorm, got $actualCcNorm"
             }
             $bldRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--build", $BuildDir) -LogFile $LaneLog
             Write-LogLine "${LaneName}_BUILD_RC=$($bldRes.ExitCode)" $SummaryLog
@@ -243,7 +246,7 @@ function Invoke-WinP102BLane {
             if ($laneOk) {
                 $scRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @(
                     "-S", (Join-Path $Root "tests\consumer_smoke"), "-B", $SmokeDefDir, "-G", "Ninja",
-                    "-DCMAKE_C_COMPILER=$CompilerCPath", "-DCMAKE_CXX_COMPILER=$CompilerCxxPath",
+                    "-DCMAKE_C_COMPILER:FILEPATH=$CompilerCPath", "-DCMAKE_CXX_COMPILER:FILEPATH=$CompilerCxxPath",
                     "-DCMAKE_PREFIX_PATH=$InstallDir"
                 ) -LogFile $LaneLog
                 if ($scRes.ExitCode -ne 0) { $laneOk = $false }
@@ -262,7 +265,7 @@ function Invoke-WinP102BLane {
             if ($laneOk) {
                 $sscRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @(
                     "-S", (Join-Path $Root "tests\consumer_smoke"), "-B", $SmokeStaticDir, "-G", "Ninja",
-                    "-DCMAKE_C_COMPILER=$CompilerCPath", "-DCMAKE_CXX_COMPILER=$CompilerCxxPath",
+                    "-DCMAKE_C_COMPILER:FILEPATH=$CompilerCPath", "-DCMAKE_CXX_COMPILER:FILEPATH=$CompilerCxxPath",
                     "-DCMAKE_PREFIX_PATH=$InstallDir", "-DARCX_USE_STATIC_LIBS=ON"
                 ) -LogFile $LaneLog
                 if ($sscRes.ExitCode -ne 0) { $laneOk = $false }
