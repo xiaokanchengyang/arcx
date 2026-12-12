@@ -2,7 +2,7 @@
 
 - **唯一开发基线：** `phase0-v1.0.5`（对应 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md) 与 [`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)）
 - **依据文档：** [`docs/01-architecture/CORE_SKELETON_DESIGN.md`](docs/01-architecture/CORE_SKELETON_DESIGN.md)、[`docs/ROADMAP.md`](docs/ROADMAP.md)、[`docs/01-architecture/API_DESIGN.md`](docs/01-architecture/API_DESIGN.md)、[`docs/02-engine/BACKEND_SYSTEM.md`](docs/02-engine/BACKEND_SYSTEM.md)、[`docs/01-architecture/BUILD_AND_ABI_EXPORTS.md`](docs/01-architecture/BUILD_AND_ABI_EXPORTS.md)、[`docs/06-interface/JSON_OUTPUT_SPEC.md`](docs/06-interface/JSON_OUTPUT_SPEC.md)
-- **当前实施进展（2026-12-12）：** `P1-01A`（CMake + Ninja + 符号白名单导出 + 版本骨架）已完成验收（Run `47485478667`）。**`P1-02A` / `P1-02A-R1`（`arcx_context` / `arcx_error` / 跨线程取消 / 基础 `platform/` 原语）技术实现与云端 CI 已验收 `PASS`**（`5acca86`，Run [`47509815775`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47509815775)）。**`P1-02B`（Path Engine + `utf8proc 2.12.0` + Transactional Collision Trie）已完成全部 R1/R2 修复与跨平台验收 `ACCEPTED / PASS`**（代码基线 `f87a0c4`，GitHub Actions Run [`48932776888`](https://github.com/xiaokanchengyang/arcx/actions/runs/48932776888) 四平台全绿，详见 [`P1_02B_COMPLETION_REPORT.md`](P1_02B_COMPLETION_REPORT.md)）；`P1-03`–`P1-06` 仍为 `PLANNED` 尚未开始，**公共 C API 继续保持 `ARCX_API_FROZEN == 0`（未冻结），精确 30 个导出符号保持不变，严禁编写业务压缩/解压/归档读写或 `Backend` 代码**。
+- **当前实施进展（2026-12-12）：** `P1-01A`（CMake + Ninja + 符号白名单导出 + 版本骨架）已完成验收（Run `47485478667`）。**`P1-02A` / `P1-02A-R1`（`arcx_context` / `arcx_error` / 跨线程取消 / 基础 `platform/` 原语）技术实现与云端 CI 已验收 `PASS`**（`5acca86`，Run [`47509815775`](https://github.com/xiaokanchengyang/arcx-/actions/runs/47509815775)）。**`P1-02B`（Path Engine + `utf8proc 2.12.0` + Transactional Collision Trie）已完成全部 R1/R2 修复与跨平台验收 `ACCEPTED / PASS`**（代码基线 `f87a0c4`，GitHub Actions Run [`48932776888`](https://github.com/xiaokanchengyang/arcx/actions/runs/48932776888) 与最终 Run [`48933248657`](https://github.com/xiaokanchengyang/arcx/actions/runs/48933248657) 四平台全绿，详见 [`P1_02B_COMPLETION_REPORT.md`](P1_02B_COMPLETION_REPORT.md)）。**当前正在执行 `P1-03-00`（Backend Manager 设计审查阶段，`DESIGN REVIEW REQUIRED`）**：[`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md) 与 [`tests/phase1/p1_03_design/TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md) 已完成起草待外部审查；**尚未开始 `P1-03-01` 编码**，`P1-04`–`P1-06` 仍为 `PLANNED`，**公共 C API 继续保持 `ARCX_API_FROZEN == 0`（未冻结），精确 30 个导出符号保持不变，严禁编写业务压缩/解压/归档读写或未批准的 `Backend` C 代码**。
 
 ---
 
@@ -112,13 +112,17 @@ P1-01 (CMake+Ninja+符号导出+版本)
 
 ---
 
-### `P1-03`：`Backend Manager`、静态注册表、四层能力探测
+### `P1-03`：`Backend Manager`、静态注册表、四层能力探测（**当前状态：`P1-03-00 DESIGN REVIEW REQUIRED`**）
 
-- **涉及文件：**
-  - `include/arcx/capability.h`
+> **设计阶段拆解（待批准后进入 `P1-03-01`）：**
+> - **`P1-03-00`（`DESIGN REVIEW REQUIRED`）：** 已交付 [`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`docs/decisions/ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md) 与 [`tests/phase1/p1_03_design/TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)；明确静态注册表、`operation`/`feature` 绑定规则、L1–L4 置信度降级、纯内存 Micro-Probes、`ARCHIVE_WARN` 立即清理、进程内惰性缓存与运行时指纹失效、`OPEN-02` 隔离位及拟议 `include/arcx/capability.h` 草案（12 符号 `PROPOSED_NOT_IN_WHITELIST`）。
+> - **`P1-03-01`～`P1-03-04`（`PLANNED` — 审查批准前严禁开工）：** 待批准后依次实施 `libarchive` 双模式依赖集成（Windows `PORTABLE` + SHA-256）、`Backend Manager` 与 L1–L4 内存探针代码、`T-BM-01`–`T-BM-15` 全量测试及四平台 CI 验收。
+
+- **拟涉及文件（`P1-03-00` 尚未创建 C 源码/头文件）：**
+  - `include/arcx/capability.h`（拟议公共草案，当前 `PROPOSED_NOT_IN_WHITELIST`）
   - `src/libarcx/capability/capability.c`、`src/libarcx/capability/capability_internal.h`
-  - `src/libarcx/backend/backend_manager.c`、`src/libarcx/backend/backend_iface.h`
-  - `src/libarcx/backend/libarchive_probe.c`（严格仅限依赖版本与内存 L4 探针，**绝不实现读取/提取/写盘业务**）
+  - `src/libarcx/backend/backend_manager.c`、`src/libarcx/backend/backend_internal.h`
+  - `src/libarcx/backend/libarchive_adapter.c`（严格仅限依赖版本与内存 L4 探针，**绝不实现读取/提取/写盘业务**）
 - **模块依赖：**
   - 依赖 **`P1-01`**（依赖模式选项与构建宏）和 **`P1-02`**（`arcx_context`、`arcx_error` 模型）。
 - **具体实现目标：**

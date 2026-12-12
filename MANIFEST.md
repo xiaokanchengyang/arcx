@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-02b-path-engine Final Acceptance）
+# 文件清单（phase1-p1-02b-path-engine + P1-03-00 Design Review）
 
-本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-01A` Run `47485478667`、`P1-02A` Run `47509815775`、`P1-02B` 代码基线 `f87a0c4` Run `48932776888` 全部 `PASS`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号，`OPEN-01`–`OPEN-04` 与 `OPEN-CI-01` 保留，[`P1_02B_COMPLETION_REPORT.md`](P1_02B_COMPLETION_REPORT.md) 已发布，`P1-03` 尚未开始）。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **432 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **432 个** 受控文件及 `MANIFEST.md` 自身（共 **433 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 代码基线 `f87a0c4` Run `48932776888`、文档收口 `08fdff4` Run `48933248657` 四平台 `PASS`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），新增完成 **`P1-03-00` Backend Manager 设计审查交付**（[`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md)、[`tests/phase1/p1_03_design/TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)；**未启动 `P1-03-01` 编码，零 `Backend` C 源码与零 `libarchive` 引入**）。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **436 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **436 个** 受控文件及 `MANIFEST.md` 自身（共 **437 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -14,6 +14,7 @@
 - `P1_02A_COMPLETION_REPORT.md`
 - `P1_02B_COMPLETION_REPORT.md`
 - `P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`
+- `P1_03_BACKEND_MANAGER_DESIGN.md`
 - `PHASE0_BATCH2_REPORT.md`
 - `PHASE0_BATCH3_REPORT.md`
 - `PHASE0_CLOSURE_REPORT.md`
@@ -44,6 +45,7 @@
 - `docs/01-architecture/CORE_SKELETON_DESIGN.md`
 - `docs/01-architecture/DATA_FLOW.md`
 - `docs/01-architecture/ERROR_MODEL.md`
+- `docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md`
 - `docs/02-engine/BACKEND_SYSTEM.md`
 - `docs/02-engine/CAPABILITY_MODEL.md`
 - `docs/02-engine/DECISION_ENGINE.md`
@@ -77,6 +79,7 @@
 - `docs/decisions/ADR-0008-secure-extraction-commit.md`
 - `docs/decisions/ADR-0009-unicode-and-path-model.md`
 - `docs/decisions/ADR-0010-deterministic-policy-engine.md`
+- `docs/decisions/ADR-0012-backend-manager.md`
 - `include/arcx/arcx.h`
 - `include/arcx/context.h`
 - `include/arcx/error.h`
@@ -423,6 +426,7 @@
 - `tests/phase1/p1_02b_reports/p1_02b_win_clang.log`
 - `tests/phase1/p1_02b_reports/p1_02b_win_msvc.log`
 - `tests/phase1/p1_02b_reports/p1_02b_win_summary.log`
+- `tests/phase1/p1_03_design/TEST_MATRIX.md`
 - `tests/unit/hidden_symbol_fixture.c`
 - `tests/unit/test_clock_fault.c`
 - `tests/unit/test_context_cancel.c`
