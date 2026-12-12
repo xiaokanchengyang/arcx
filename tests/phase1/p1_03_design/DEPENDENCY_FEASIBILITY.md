@@ -1,118 +1,118 @@
-# ARCX `P1-03` 依赖工程可行性与供应链审查（`OPEN-P103-01` & `OPEN-P103-02`）
+# ARCX `P1-03` 依赖工程可行性与供应链审查（`OPEN-P103-01` & `OPEN-P103-02`，R2 核正版）
 
-- **状态：** `P1-03-00-R1 DESIGN REVIEW REQUIRED`（设计审查完成，**尚未在 `CMakeLists.txt` 或 C 源码接入 `libarchive`**）
-- **基线：** 分支 `phase1-p1-02b-path-engine` · `7e11d34632d7164f8304871c1a8260c0c1cccb47` · Run [`48936765730`](https://github.com/xiaokanchengyang/arcx/actions/runs/48936765730)
-- **前置约束：** [`cmake/ArcxDependencies.cmake`](../../../cmake/ArcxDependencies.cmake)（严禁 configure/build 阶段隐式联网；Windows `SYSTEM` 模式标为 `UNSUPPORTED`）、[`DEPENDENCY_POLICY.md`](../../../docs/04-platform/DEPENDENCY_POLICY.md)、[`P1_02B` 供应链模板](../../../scripts/prepare_utf8proc.sh)
-
----
-
-## 1. `libarchive` 核心基准版本与官方校验信息（已验证事实）
-
-`Phase 0` 全部实测（`P0-01`–`P0-07`、`P0-12` [`prepare_libarchive.sh`](../../phase0/p0_12_quality_pipeline/prepare_libarchive.sh)）及上游发布已核实：
-
-| 字段 | 权威锁定值 |
-|---|---|
-| **上游版本** | **`libarchive 3.8.11`**（`ARCHIVE_VERSION_NUMBER = 3008011`） |
-| **上游许可证** | `BSD-2-Clause`（内附多种可选组件兼容条款，归档至 `third_party/licenses/`） |
-| **官方 `.tar.xz` URL** | `https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz` / `https://libarchive.org/downloads/libarchive-3.8.11.tar.xz` |
-| **官方 `.tar.xz` SHA-256** | **`a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2`** *(已在本仓 `P0-12` 实测使用)* |
-| **官方 `.tar.gz` SHA-256** | `900fe9fc7237c2b04f090f3c3648de8fe597525771f5035016537ce2d667d12b` |
-| **官方 `.zip` SHA-256** | `647cd02966d99033498955d9f6227cffa6e83899acc11b50afaaea3cbe8861bc` |
-
-> **关键供应链纪律（延续 `P1-02B-R1`）：** 不能仅凭可被手工改动的单个 `.stamp` 文件信任离线解压源码目录！`ArcxDependencies.cmake` 在 `PORTABLE` 模式下必须同时校验构建阶段消费的已准备/预编译静态前缀清单校验和（或核心文件/归档清单哈希）及 `ARCHIVE_VERSION_NUMBER == 3008011`。
+- **状态：** **`P1-03-00-R2 DESIGN REVIEW REQUIRED`**（设计方案已收敛形成 — **尚未构建或接入 `CMakeLists.txt`，未进行 `libarchive` 实际编译验证**）
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 基线 `7e11d34` · R2 基线 `0f8debb1123cf75a05eb8dfa4b651b2d3ebca368` · CI Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（仅验证既有构建/P1-02B）
+- **上游核查依据：** [`libarchive v3.8.11 CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/CMakeLists.txt)、[`libarchive v3.8.11 libarchive/CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/libarchive/CMakeLists.txt)、[`cmake/ArcxDependencies.cmake`](../../../cmake/ArcxDependencies.cmake)、[`prepare_libarchive.sh`](../../phase0/p0_12_quality_pipeline/prepare_libarchive.sh)
 
 ---
 
-## 2. 跨平台依赖模式矩阵（`SYSTEM` vs `PORTABLE`）
+## 1. `libarchive 3.8.11` 静态目标与 Windows 产物名修正（R2 纠偏）
 
-| 平台 × 工具链 | `SYSTEM` 模式支持 | `PORTABLE` 模式支持 | 关键工程依据与约束 |
-|---|---|---|---|
-| **Linux GCC** | **SUPPORTED** | **SUPPORTED** | `SYSTEM` 通过 `PkgConfig` + `FindLibArchive` 离线发现系统共享库（如 Arch `libarchive 3.8.11-2` / Ubuntu `libarchive-dev`，需 `L2` 动态探测实际运行版本）；`PORTABLE` 消费离线预构建静态前缀。 |
-| **Linux Clang** *(含 ASan/UBSan/TSan)* | **SUPPORTED** | **SUPPORTED** | 注意：**TSan 验证 `libarchive` 内部符号时（例如 `T-BM-13`、`OPEN-02` 复测）必须使用 `-fsanitize=thread` 插桩的 `PORTABLE` / 专用 TSan 源码构建**，否则系统无插桩 `.so` 会遗漏内部同步分析。 |
-| **Windows MSVC (`cl`)** | **`UNSUPPORTED`** *(显式 `FATAL_ERROR`)* | **SUPPORTED** | 与 `utf8proc` 规则完全一致：Windows 无标准化发行版共享包 ABI，禁止假定系统路径存在 `archive.dll`；通过离线准备脚本 + SHA-256 校验构建静态依赖前缀并声明 `LIBARCHIVE_STATIC`。 |
-| **Windows LLVM Clang (`clang`)** | **`UNSUPPORTED`** *(显式 `FATAL_ERROR`)* | **SUPPORTED** | 与 MSVC 共用同一 Windows 静态 ABI（VS STL / MSVC CRT）；必须确保 `CMake` 对第三方依赖子构建强制传递完全一致的 `CMAKE_C_COMPILER`、`CMAKE_CXX_COMPILER` 与 CRT 运行库设置（`/MD` vs `/MT` 统一）。 |
-| **macOS** | `DEFERRED` *(保留 `OPEN-03`)* | `DEFERRED` *(保留 `OPEN-03`)* | 本阶段不宣称 macOS 实机或 CI 验证。 |
-
----
-
-## 3. `PORTABLE` 静态构建配置、编码器/加密开关与诚实 `UNAVAILABLE` 原则
-
-### 3.1 `libarchive 3.8.11` 静态裁剪核心 CMake 开关
-
-为避免引入 CLI 二进制、XML 外部解析器、系统 ACL 或 POSIX/PCRE 额外依赖，所有 `PORTABLE` 构建**统一强制关闭非必要面**：
-
+经直接核验 `libarchive` 官方 `v3.8.11` 上游 `libarchive/CMakeLists.txt:266-294`：
 ```cmake
--DBUILD_SHARED_LIBS=OFF
--DENABLE_TEST=OFF
--DENABLE_TAR=OFF -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF
--DENABLE_WERROR=OFF                    # 避免第三方上游新编译器告警中断 ARCX /WX/-Werror
--DENABLE_LIBXML2=OFF -DENABLE_EXPAT=OFF
--DENABLE_PCREPOSIX=OFF -DENABLE_PCRE2POSIX=OFF
--DENABLE_LIBB2=OFF -DENABLE_ICONV=OFF  # Windows 原生使用 Win32 CP_UTF8/UTF-16 转换；Linux P1-03 L4 探针仅 ASCII 样本且 0.1 禁跨 locale 转码依赖
--DENABLE_ACL=OFF -DENABLE_XATTR=OFF
+ADD_LIBRARY(archive_static STATIC ${libarchive_SOURCES} ${include_HEADERS})
+...
+SET_TARGET_PROPERTIES(archive_static PROPERTIES COMPILE_DEFINITIONS LIBARCHIVE_STATIC)
+IF(NOT WIN32 OR CYGWIN OR NOT BUILD_SHARED_LIBS)
+  SET_TARGET_PROPERTIES(archive_static PROPERTIES OUTPUT_NAME archive)
+ENDIF(NOT WIN32 OR CYGWIN OR NOT BUILD_SHARED_LIBS)
 ```
 
-- **符号隔离与导出防护：**
-  - ARCX 内部编解码目标在编译引入 `archive.h` 时定义 **`LIBARCHIVE_STATIC`**（避免 Windows 下生成 `__declspec(dllimport)` 链接错）；
-  - ARCX 共享库（`libarcx.so` / `arcx.dll`）与导出测试继续通过 `C_VISIBILITY_PRESET hidden`、`-Wl,--exclude-libs,ALL`（Linux ELF）及 `libarcx.map` 保证 **零 `archive_*` / 零 `zlib` / 零 `zstd` / 零 `lzma` 内部符号泄漏到公共 ABI**！
+由此修正 R1 文档中的产物命名误差：
+1. **CMake 构建目标名：** `archive_static`（ARCX `ArcxDependencies.cmake` 中以 `Arcx::LibArchive` `STATIC IMPORTED` 封装）。
+2. **实际磁盘静态库文件名（当显式传 `-DBUILD_SHARED_LIBS=OFF` 时）：** 因 `NOT BUILD_SHARED_LIBS` 为真，`OUTPUT_NAME` 被上游脚本设为 `archive`：
+   - **Linux `PORTABLE`：** `${CMAKE_INSTALL_LIBDIR}/libarchive.a`
+   - **Windows MSVC / Clang `PORTABLE`：** **`${CMAKE_INSTALL_LIBDIR}/archive.lib`**（**不是** `archive_static.lib`！仅当 `WIN32` 且 `BUILD_SHARED_LIBS=ON` 时才同时产出共享库 `archive.dll` 与静态库 `archive_static.lib`）。
+3. **CRT 一致性：** 上游 `MSVC_USE_STATIC_CRT` 默认 `OFF`（`/MD` / `MultiThreadedDLL`），与 ARCX 默认动态 CRT 一致；R2 强制显式 `-DMSVC_USE_STATIC_CRT=OFF`。
+4. **消费侧编译定义：** ARCX `libarcx` 编译链接静态 `libarchive` 内部翻译单元时必须加 `LIBARCHIVE_STATIC`（禁止暴露至公共 `include/arcx/`）。
 
-### 3.2 压缩与加密传递依赖评估（`zlib` / `zstd` / `xz` / `bzip2` / `lz4` / `OpenSSL` / `WinCNG`）
+---
 
-1. **为什么 `PORTABLE` 模式不能只下载单一 `libarchive` 源码包而不解决底层 Codec？**
-   - `libarchive` 自身**不内嵌** `deflate` / `zstd` / `lzma2` / `bzip2` / `lz4` 算法实现！若关闭或缺失上述原生库，L2 `archive_*_version()` 将返回 `NULL`，注册写过滤器将退回外部命令路径（返回 `ARCHIVE_WARN` 或 `ARCHIVE_FATAL`）。
-   - **强制诚实原则（绝不假设存在）：** **无论在 `SYSTEM` 还是 `PORTABLE` 构建中，凡某个底层库未被实际编译链接进当前构建产物，L2 + L4 必须如实将该过滤器/加密能力报告为 `UNAVAILABLE`（`reason = "Underlying native library not linked in this build"`）！**
+## 2. 上游 `libarchive 3.8.11` 全量可选 CMake 开关审查表
 
-2. **`P1-03` 首版 `PORTABLE` 传递依赖两层方案对比与选型：**
+不允许依赖上游默认 `ON` 或隐式 `FIND_PACKAGE()` 自动探测。`PORTABLE` 构建必须**显式传入**以下全量配置（所有开关名已按 `v3.8.11/CMakeLists.txt:221-259` 大小写逐字核正）：
 
-| 传递依赖 | 源码构建复杂度（Linux / Windows MSVC & Clang） | 上游许可证 | `P1-03` `PORTABLE` 推荐开关与落地方案 |
+| CMake 开关（精确拼写） | 上游默认值 (`v3.8.11`) | 选项存在 | Linux PORTABLE 设定 | Windows MSVC PORTABLE 设定 | Windows Clang PORTABLE 设定 | 是否引入额外依赖 / 许可证 & 能力报告影响 |
+|---|---:|:---:|---|---|---|---|
+| **`BUILD_SHARED_LIBS`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 无；使 `archive_static` 输出 `libarchive.a` / `archive.lib` |
+| **`ENABLE_WERROR`** | `ON`(Debug)/`OFF` | 是 | `OFF` | `OFF` | `OFF` | 避免上游源码随新编译器产生无关告警阻塞构建 |
+| **`ENABLE_ZLIB`** | `ON` | 是 | `ON` | `ON` | `ON` | 链接 `zlib 1.4` (`Zlib`)；缺失则 `gzip`/`zip(deflate)` 标 **`UNAVAILABLE`** |
+| **`ENABLE_ZSTD`** | `ON` | 是 | `ON` | `ON` | `ON` | 链接 `zstd 1.5.7` (`BSD-3-Clause`)；缺失则 `zstd`/`zip_zstd` 标 **`UNAVAILABLE`** |
+| **`ENABLE_LZMA`** | `ON` | 是 | `ON` | `ON` | `ON` | 链接 `xz 5.8.5` (`0BSD`)；缺失则 `xz`/`lzma`/`7zip` LZMA 标 **`UNAVAILABLE`** |
+| **`ENABLE_LZ4`** | `ON` | 是 | `ON` | `ON` | `ON` | 链接 `lz4 1.10.0` (`BSD-2-Clause`)；缺失则 `lz4` 标 **`UNAVAILABLE`** |
+| **`ENABLE_BZip2`** *(注意大小写)* | `ON` | 是 | `ON` | `ON` *(或阶段开关 `OFF`)* | `ON` *(或阶段开关 `OFF`)* | 链接 `bzip2 1.0.8`；若不制备直接显式 `OFF`，L2 必报 **`bzip2 = UNAVAILABLE`** |
+| **`ENABLE_LZO`** | `OFF` | 是 | `OFF` | `OFF` | `OFF` | 无 GPL `liblzo2` 引入；`lzo`/`lzop` 恒报 **`UNAVAILABLE`** |
+| **`ENABLE_OPENSSL`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | `0.1 PORTABLE` 不自编 OpenSSL（避开 Perl+NASM 及 Apache-2.0 庞大加密体积）；Linux PORTABLE 下 AES 加密读**诚实报 `UNAVAILABLE`**（Linux `SYSTEM` 若链宿主 OpenSSL 按实探报告） |
+| **`ENABLE_CNG`** | `ON` | 是 | `OFF` *(非 Win32)* | **`ON`** *(链接系统 `bcrypt.lib`)* | **`ON`** *(链接系统 `bcrypt.lib`)* | 无额外源码；`v3.8.11` 注释标注 CNG 用于 Windows ZIP 加解密，是否支撑 AES-128/256 读待 `P1-03-01` 实测（**`TO_VALIDATE`**），失败或不支持则报 **`UNAVAILABLE`/`UNSUPPORTED`** |
+| **`ENABLE_MBEDTLS`** | `OFF` | 是 | `OFF` | `OFF` | `OFF` | 不引入 |
+| **`ENABLE_NETTLE`** | `OFF` | 是 | `OFF` | `OFF` | `OFF` | 不引入（避开 LGPL/GPLv2+ 传染风险） |
+| **`ENABLE_MD`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 显式禁止 POSIX 下隐式探测 FreeBSD `libmd` |
+| **`ENABLE_LIBB2`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 显式禁止隐式抓取系统 `libb2`（BLAKE2） |
+| **`ENABLE_LIBXML2`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 显式禁止 `libxml2`（MIT）外部 XML 解析依赖 |
+| **`ENABLE_BSDXML`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 显式禁止系统 `bsdxml` 隐式依赖（`xar` XML 解析停用/`UNAVAILABLE`） |
+| **`ENABLE_EXPAT`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 显式禁止 `expat` 隐式依赖 |
+| **`ENABLE_WIN32_XMLLITE`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 显式禁止 Windows 链接 `xmllite.lib` / `uuid.lib` |
+| **`ENABLE_PCREPOSIX`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 显式禁止 `pcreposix` |
+| **`ENABLE_PCRE2POSIX`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 显式禁止 `pcre2posix` |
+| **`ENABLE_LIBGCC`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 仅与 PCRE 联动，关闭 PCRE 后置 `OFF` 防异常（`CMakeLists.txt:1354`） |
+| **`ENABLE_ACL`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | `0.1` 不落盘亦无 `libacl` 依赖 |
+| **`ENABLE_XATTR`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 禁止系统 `libattr` 渗入 |
+| **`ENABLE_ICONV`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | Windows 原生用 Win32 CP_UTF8/UTF-16；`P1-03` L4 探针仅 ASCII 样本，无 `libiconv` 许可证传染问题 |
+| **`ENABLE_TAR` / `_CPIO` / `_CAT` / `_UNZIP` / `_TEST`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 仅编纯静态库，零 `libarchive` CLI/测试产物 |
+| **`MSVC_USE_STATIC_CRT`** | `OFF` | 是 | — | `OFF` | `OFF` | 统一使用动态 CRT `/MD`，对齐 ARCX 主工程 |
+
+---
+
+## 3. 精确锁定的官方上游源码、URL、SHA-256 与许可证清单
+
+严守“绝不推测或凑数 SHA-256”原则——下表每一行均直接核对自各项目官方 Release 页面、`.sha256` 清单或 `sha512.sum`：
+
+| 依赖组件 | 精确锁定版本 | 官方权威下载 URL | 校验算法与官方可追溯检验值 | 校验值官方来源 | 许可证 |
+|---|---|---|---|---|---|
+| **`libarchive`** | **`3.8.11`** (`3008011`) | `https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz` | `SHA-256`: **`a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2`** *(另有 `.tar.gz`: `900fe9fc7237c2b04f090f3c3648de8fe597525771f5035016537ce2d667d12b`)* | `libarchive/libarchive` GitHub `v3.8.11` Release + 仓内 `P0-12` [`prepare_libarchive.sh`](../../phase0/p0_12_quality_pipeline/prepare_libarchive.sh) | `BSD-2-Clause` |
+| **`zlib`** | **`1.4`** | `https://zlib.net/zlib-1.4.tar.xz` | `SHA-256`: **`4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c`** *(另有 `.tar.gz`: `02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584`)* | 官方主页 `https://zlib.net/` 公布哈希（附 `.asc` GPG 签名）及 GitHub `madler/zlib` `v1.4` | `Zlib` |
+| **`zstd`** | **`1.5.7`** | `https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz` | `SHA-256`: **`eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3`** | 官方发布清单 `https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz.sha256` | `BSD-3-Clause` |
+| **`xz` (`liblzma`)** | **`5.8.5`** | `https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz` | `SHA-256`: **`753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2`** *(另有 `.tar.gz`: `7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789`)* | `tukaani-project/xz` GitHub `v5.8.5` Release Asset 摘要（附 `.sig` 签名） | `0BSD` |
+| **`lz4`** | **`1.10.0`** | `https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz` | `SHA-256`: **`537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b`** | 官方发布清单 `https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz.sha256` | `BSD-2-Clause` |
+| **`bzip2`** | **`1.0.8`** | `https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz` | **`SHA-256`: `UNRESOLVED`**（上游未发布官方 `.sha256`）<br>**官方 `SHA-512`：** `083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3` | `https://sourceware.org/pub/bzip2/sha512.sum`（附 `.sig` GPG 签名） | `bzip2-1.0.6` |
+
+> **`bzip2` 校验决策：** 绝不从第三方镜像猜测填补 `SHA-256`。`P1-03-01` 离线准备脚本对 `bzip2-1.0.8.tar.gz` 强制使用官方 **`SHA-512`** 验证（或支持 `ENABLE_BZip2=OFF` 显式裁剪开关，此时 L2 诚实报 `bzip2 = UNAVAILABLE`）。
+
+---
+
+## 4. 双平台依赖模式、离线制备、链接顺序与 SBOM / 许可证归档
+
+### 4.1 `SYSTEM` vs `PORTABLE` 支持范围
+
+| 平台 × 工具链 | `SYSTEM` 模式 | `PORTABLE` 模式 | 落地关键约束 |
 |---|---|---|---|
-| **`zlib`** (如 `1.3.1` 稳定纯 CMake) | **极低**（纯 C，原生 `CMakeLists.txt`，无外部工具链） | `zlib License` | **必选 `ENABLE_ZLIB=ON`**（支撑 `gzip` 与 `zip(deflate)` 基础能力） |
-| **`libzstd`** (如 `1.5.x`/`1.6.x` `build/cmake`) | **极低**（纯 C，`CMakeLists.txt`，`ZSTD_LEGACY_SUPPORT=OFF`, `ZSTD_BUILD_PROGRAMS=OFF`, `ZSTD_MULTITHREAD_SUPPORT=ON`） | `BSD-3-Clause` | **必选 `ENABLE_ZSTD=ON`**（支撑 `zstd` 与 `zip_zstd` 关键 L4 惰性/多线程用例） |
-| **`xz` / `liblzma`** (`5.x` 原生 `CMakeLists.txt`) | **低**（纯 C，支持 Windows MSVC/Clang CMake 构建及 `lzma_stream_encoder_mt`） | `0BSD` / Public Domain | **必选 `ENABLE_LZMA=ON`**（支撑 `xz`、`lzma`、`7zip` 与 L3/L4 `HIGH_MEMORY_MULTIPLIER` / `codec_memory_limit` 验证） |
-| **`lz4`** (`1.10.0` `build/cmake`) | **极低**（纯 C，几秒编完） | `BSD-2-Clause` | **建议 `ENABLE_LZ4=ON`**（极轻量，完整对齐 Tier-1 矩阵） |
-| **`bzip2`** (`1.0.8` 7 个 `.c` 文件 + CMake 目标) | **极低**（官方无现代 CMake，可用固定 15 行 SHA-256 校验静态包装脚本或从系统可选） | `bzip2-1.0.6` (BSD-like) | **推荐 `ENABLE_BZIP2=ON`**；若构建开关显式置 `OFF`，L2 诚实报 `bzip2 = UNAVAILABLE` |
-| **`OpenSSL`** vs **`Windows CNG`** | **OpenSSL 极高**（Windows 编译需 **Perl + NASM**、耗时长、引入 Apache-2.0 庞大密码包）；**Windows CNG 零外部源码**（直链系统 `bcrypt.lib`） | `OpenSSL`: `Apache-2.0`; `WinCNG`: 系统组件 | **选型决策：** `P1-03` `PORTABLE` **默认设 `ENABLE_OPENSSL=OFF`**（不在 Windows CI 现场编译 OpenSSL！）。在 **Windows `PORTABLE`** 开启 **`-DENABLE_CNG=ON`**（链接系统 `bcrypt.lib`），并在 `P1-03-01` 实测 `archive_cng_version()` 与 L4 `zip aes256` 读/写能力（实测前 `AES` 在 Win32 上标 `TO_VALIDATE`，若 CNG 不支撑特定 ZIP AES 原语则诚实标 `UNAVAILABLE`！）。在 **Linux `PORTABLE`** 不自编 OpenSSL（若未开启 `ENABLE_OPENSSL` 链接系统 `libcrypto`，则 `AES` 诚实报 **`UNAVAILABLE`**；`Linux SYSTEM` 构建随宿主 `libarchive` 链 `OpenSSL` 时按 L2+L4 实探如实报告）。 |
+| **Linux GCC / Clang** | **SUPPORTED** | **SUPPORTED** | `SYSTEM` 仅离线查找（`pkg-config`/`FindLibArchive`）；TSan 深入检验 `libarchive` 内部时须用 `-fsanitize=thread` 插桩源码编译前缀。 |
+| **Windows MSVC / LLVM Clang** | **`UNSUPPORTED`** *(CMake `FATAL_ERROR`)* | **SUPPORTED** | 与 `utf8proc` 一致。`msvc` 与 `clang` 各自编译至独立前缀（`third_party/staged/win-msvc` 与 `third_party/staged/win-clang`），防止工具链/CRT 混用。 |
+| **macOS** | `DEFERRED` (`OPEN-03`) | `DEFERRED` (`OPEN-03`) | 本阶段不作实机验证宣称。 |
 
-> **关键核查点：** 在 `P1-03-01` 提交实际 `prepare_libarchive_deps.{sh,ps1}` 前，所有拟引入的传递源码包（`zlib`、`zstd`、`xz`、`lz4`、`bzip2`）均**必须先锁定精确版本号、官方 Release 下载 URL 与官方已验证 SHA-256 校验值**（严禁未核校验和直接从网络或 `FetchContent` 拉取；GitHub Actions 仅通过前置显式准备脚本下载、SHA-256 检验后编译至本地受控缓存目录，随后 `ARCX` 主工程 `CMake configure` 阶段在 `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` 离线条件下读取该受控目录！）。
+### 4.2 Windows 静态产物、链接顺序与符号隐藏
 
----
+- **安装目录结构（以 `third_party/staged/win-msvc` 为例）：**
+  - `include/`：`archive.h`, `archive_entry.h`, `zlib.h`, `zstd.h`, `lzma.h`, `lz4.h`（如有 `bzip2` 则加 `bzlib.h`；**仅对 `libarcx` 私有目标可见**）
+  - `lib/`：
+    - `archive.lib` *(注意：`-DBUILD_SHARED_LIBS=OFF` 下是 **`archive.lib`**，而非 `archive_static.lib`)*
+    - `zlibstatic.lib` *(或 `zlib` `PORTABLE` 静态名，视 `zlib 1.4` `CMakeLists.txt` 实测固定后写入校验表，目前构建产物名标 **`TO_VALIDATE` @ `P1-03-01`**)*
+    - `zstd_static.lib` / `zstd.lib`（`libzstd` CMake `ZSTD_BUILD_STATIC=ON, ZSTD_BUILD_SHARED=OFF` 产物，名称以 **`TO_VALIDATE` @ `P1-03-01`** 实编确认为准）
+    - `liblzma.lib`、`lz4.lib`、`bz2.lib`（同上，实编后写入 `.arcx_deps_manifest.sha256`）
+- **Windows MSVC / Clang 链接顺序（`ArcxDependencies.cmake`）：**
+  `archive.lib` -> `zstd` -> `liblzma` -> `lz4` -> `bz2`（若启用）-> `zlib` -> `bcrypt`（当 `ENABLE_CNG=ON`）
+  （Linux PORTABLE：`libarchive.a` -> `libzstd.a` -> `liblzma.a` -> `liblz4.a` -> `libbz2.a` -> `libz.a` -> `-lpthread`，叠加 `-Wl,--exclude-libs,ALL` 阻断底层符号进入 `libarcx.so`。）
+- **防虚假信任：** 校验 `staged` 前缀不依赖单个易篡改 `.stamp` 文件，而是检验包含静态库及关键头文件哈希的 **`staged/.arcx_deps_manifest.sha256`** 与 `ARCHIVE_VERSION_NUMBER == 3008011`。
 
-## 4. 离线准备流水线、Windows 构建产物与许可证 / SBOM 归档契约
+### 4.3 许可证与 SPDX SBOM 计划
 
-### 4.1 两阶段离线工作流（Zero Network in `CMake configure`）
-
-1. **阶段 A — 前置离线准备脚本（`scripts/prepare_libarchive.{sh,ps1}`，允许在离线缓存目录复用或在线首次获取并强校验）：**
-   - 检查本地缓存归档包或外部 `ARCX_DEPS_CACHE_DIR` 离线 tarball；
-   - **解压前强制计算每个归档包 SHA-256**，任一 mismatch 立刻 `exit 1`；
-   - 解压并生成只读源码完整性清单（逐关键文件 SHA-256），按工具链隔离路径（如 `third_party/staged/libarchive-<os>-<cc>-<cfg>/`）调用 `CMake + Ninja` 静态编译 `zlib` -> `zstd` -> `liblzma` -> `lz4` -> `bzip2` -> `libarchive_static` 并 `cmake --install` 到受控 `prefix`；
-   - 将每个源码包许可证复制归档至 `third_party/licenses/`，并校验头文件版本宏（`ARCHIVE_VERSION_NUMBER == 3008011`）。
-2. **阶段 B — `ARCX` 主工程配置与编译（`ARCX` 自身永不联网）：**
-   - `cmake/ArcxDependencies.cmake` 在 `ARCX_ENABLE_LIBARCHIVE=ON` 且 `ARCX_DEPENDENCY_MODE=PORTABLE` 时：
-     - 校验 `staged prefix` 存在且 `.arcx_deps_manifest.sha256`（含静态库与 `archive.h` 逐文件哈希，而非单一 `.stamp`）匹配；
-     - 注入 `IMPORTED` 静态目标与传递依赖链接序（`archive` -> `zstd`/`lzma`/`bz2`/`lz4`/`z` + Windows `bcrypt` / POSIX `-lpthread`）；
-     - 若文件缺失或哈希不符，立刻 `FATAL_ERROR` 并给出 `prepare_libarchive` 指引。
-
-### 4.2 Windows 构建产物与 CRT / 符号安全要求
-
-- **产物目录隔离：** Windows 本地及 CI 必须按 `msvc` 与 `clang` 分设独立已安装前缀（例如 `third_party/staged/win-msvc` 与 `third_party/staged/win-clang`），防止不同编译器或 `/MT` vs `/MD` CRT 模型混用导致 `LNK2038`（`RuntimeLibrary` mismatch）。
-- **静态产物（不分发散落 `.dll`）：** `zlibstatic.lib`、`zstd.lib`、`liblzma.lib`、`lz4.lib`、`bz2.lib`、`archive_static.lib`（外加系统 `bcrypt.lib` 若开启 `CNG`）全部仅被 `libarcx` 内部静态吸收：
-  - 对 `arcx.dll`：仅导出精确批准白名单中的公共 `arcx_*` 符号，**零** `archive_*` / `ZSTD_*` / `lzma_*` PE 导出；
-  - 对 `arcx_static.lib`：安装时的 `arcxConfig.cmake` 仅在 `PORTABLE` 模式记录必要的私有链接依赖（禁止向外部消费者传播 `<archive.h>` include 路径！）。
-
-### 4.3 许可证与 SPDX SBOM 扩展计划
-
-进入 `P1-03-01` 时必须同步扩展 [`third_party/sbom/arcx-dependencies.spdx.json`](../../../third_party/sbom/arcx-dependencies.spdx.json) 与 `third_party/licenses/`：
-1. `third_party/licenses/libarchive-3.8.11-COPYING`（`BSD-2-Clause`）
-2. `third_party/licenses/zlib-<ver>-LICENSE`（`Zlib`）
-3. `third_party/licenses/zstd-<ver>-LICENSE`（`BSD-3-Clause`）
-4. `third_party/licenses/xz-<ver>-COPYING`（`0BSD`）
-5. `third_party/licenses/lz4-<ver>-LICENSE`（`BSD-2-Clause`）
-6. `third_party/licenses/bzip2-<ver>-LICENSE`（`bzip2-1.0.6`）
-7. 若 `Linux SYSTEM` 下通过共享库间接引入 `OpenSSL`，`doc`/`doctor`/`backends` 诊断如实说明运行期系统分发责任归属；静态 `PORTABLE` 若未来启用任何额外加密库，必须先经许可证与体积独立审批并补入 SPDX `2.3` SBOM。
+- `P1-03-01` 接入编码时同步扩充 [`third_party/sbom/arcx-dependencies.spdx.json`](../../../third_party/sbom/arcx-dependencies.spdx.json)（升级包记录覆盖 `libarchive`、`zlib`、`zstd`、`xz`、`lz4` 及 `bzip2` 的 `downloadLocation`、哈希与 SPDX License Expression），并将全部上游 `LICENSE`/`COPYING` 文本归档至 `third_party/licenses/`。
+- **未构建必报 `UNAVAILABLE` 红线：** 任何未在当次构建启用的组件（如 `PORTABLE` Linux 未链接 `OpenSSL` -> `AES` 加密读；`ENABLE_BZip2=OFF` -> `bzip2`；`ENABLE_CNG=ON` 若 L4 实测不支持 WinZip AES -> `AES`）必须报告 **`UNAVAILABLE` / `UNSUPPORTED`**，严禁假设存在。
 
 ---
 
-## 5. `OPEN-P103-01` 与 `OPEN-P103-02` 设计期审查结论
+## 5. `OPEN-P103-01` 与 `OPEN-P103-02` 当前真实状态声明
 
-- **`OPEN-P103-01`（策略与开关界定）：** 已明确 `LIBARCHIVE_STATIC` 静态裁剪开关、排除 `libxml2`/`expat`/`pcre`/`acl`/`xattr`/`iconv`/`OpenSSL`（`0.1 PORTABLE` 默认关闭 OpenSSL，Windows 测试 `ENABLE_CNG=ON` + `bcrypt.lib`，缺库必报 `UNAVAILABLE`）与无头泄露构建原则。**`P1-03-01` 编码前仅待补全各小版本传递压缩库（`zlib`/`zstd`/`xz`/`lz4`/`bzip2`）的精准 SHA-256 锁定表并实跑脚本。**
-- **`OPEN-P103-02`（Windows 离线制备与 MSVC/Clang 双通道）：** 已明确 `Windows SYSTEM = UNSUPPORTED` 与分编译器前缀隔离的离线制备流水线，与 `P1-02B` 供应链审计标准完全对齐。
+- **`OPEN-P103-01` & `OPEN-P103-02` 状态：`DESIGN_SPECIFIED / NOT_BUILT_YET`（`TO_VALIDATE` @ `P1-03-01`）**
+  - 当前阶段**仅形成经过上游 `CMakeLists.txt` 与官方哈希清单核验的完整工程设计方案**；
+  - **尚未运行实际的 `libarchive 3.8.11` Windows MSVC/Clang 或 Linux `PORTABLE` 静态构建**（`zlib`/`zstd`/`xz`/`lz4`/`bzip2` 具体生成的 `.lib` 文件名、`ENABLE_CNG` 对 ZIP AES 的实际行为均标 **`TO_VALIDATE`**，待 `P1-03-01` 获批后通过真实 CI 实跑闭环）。

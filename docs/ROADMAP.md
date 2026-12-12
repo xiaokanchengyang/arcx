@@ -21,11 +21,11 @@
 
 **退出条件与当前进展：** Linux + Windows 核心原型、`P0-07` 风险方案与 [`0.1 Core Skeleton` 模块预设计](01-architecture/CORE_SKELETON_DESIGN.md)（`0.1` 不支持多 Context 并发 ZIP 头部操作）均已对齐 v1.0.5，macOS APFS 实卷正式延期（`DEFERRED`）。Phase 0 未解决事项追踪见 [`PHASE0_OPEN_ISSUES.md`](../PHASE0_OPEN_ISSUES.md)（`OPEN-01`–`OPEN-04`），Phase 1 详细任务拆分见 [`PHASE1_IMPLEMENTATION_PLAN.md`](../PHASE1_IMPLEMENTATION_PLAN.md)（`P1-01`–`P1-06`），等待外部独立复审确认是否准许进入 Phase 1（`0.1`）。
 
-## Phase 1 — `0.1` Core Skeleton（`P1-01A` / `P1-02A` / `P1-02B` 已验收 `PASS`，`P1-03-00-R1` `DESIGN REVIEW REQUIRED`，`P1-04`–`P1-06` `PLANNED`，详见 [`PHASE1_IMPLEMENTATION_PLAN.md`](../PHASE1_IMPLEMENTATION_PLAN.md)）
+## Phase 1 — `0.1` Core Skeleton（`P1-01A` / `P1-02A` / `P1-02B` 已验收 `PASS`，`P1-03-00-R2` `DESIGN REVIEW REQUIRED`，`P1-04`–`P1-06` `PLANNED`，详见 [`PHASE1_IMPLEMENTATION_PLAN.md`](../PHASE1_IMPLEMENTATION_PLAN.md)）
 
 - [x] `P1-01`：`CMake + Ninja` 构建体系、静态/动态库、符号隐藏与版本导出模型。（*`P1-01A` `PASS` — Run `47485478667`*）
 - [x] `P1-02`：`arcx_context` 生命周期（单线程使用，仅 `request_cancel` 跨线程；禁止多 Context 并发 ZIP 头部）、`arcx_path` / `collision_key` 路径碰撞引擎（`utf8proc 2.12.0`）、错误模型与未冻结 C11 公共 API 草案。（*`P1-02A` `PASS` — Run `47509815775`；`P1-02B` `ACCEPTED / PASS` — Run `48932776888` & `48933248657`，macOS `APFS`/`.dylib` 继续 `DEFERRED`*）
-- [ ] `P1-03`：`Backend Manager` 静态注册表与四层能力探测框架（含可信度、`UNKNOWN`/`LIMITED`/`UNSUPPORTED`，禁止 `archive_write_disk`/`format_all`/`*_program`）。（*当前完成 `P1-03-00-R1` 设计复审修订待审：**`DESIGN REVIEW REQUIRED`** — 见 [`P1_03_BACKEND_MANAGER_DESIGN.md`](../P1_03_BACKEND_MANAGER_DESIGN.md)、[`ADR-0012` Rev.1](decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../tests/phase1/p1_03_design/DECISION_LOG.md) 与 [`DEPENDENCY_FEASIBILITY.md`](../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)，尚未开始 C 编码*）
+- [ ] `P1-03`：`Backend Manager` 静态注册表与四层能力探测框架（含可信度、`UNKNOWN`/`LIMITED`/`UNSUPPORTED`，禁止 `archive_write_disk`/`format_all`/`*_program`）。（*当前完成 `P1-03-00-R2` 最终设计修订待审：**`DESIGN REVIEW REQUIRED`** — 见 [`P1_03_BACKEND_MANAGER_DESIGN.md`](../P1_03_BACKEND_MANAGER_DESIGN.md)、[`ADR-0012` Rev.2](decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../tests/phase1/p1_03_design/DECISION_LOG.md) `D-BM-01`–`D-BM-13` 与 [`DEPENDENCY_FEASIBILITY.md`](../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)，尚未开始 C 编码*）
 - [ ] `P1-04`：`doctor`、`backends`、`formats` 基础诊断接口实现。
 - [ ] `P1-05`：零第三方依赖流式严格转义 JSON writer。
 - [ ] `P1-06`：单元测试、C11/C++17 消费者示例、ASan/UBSan 与 CI。
