@@ -1,0 +1,39 @@
+=== ARCX P1-03-01 Linux Verification ===
+2026-12-12T17:00:09+08:00
+100% tests passed out of 11
+12: C2_03_bytes_per_block_0 set=0 open=0 err=none
+100% tests passed out of 13
+ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
+LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
+LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
+LINUX_LINUX-GCC_PORTABLE=PASS
+100% tests passed out of 11
+12: C2_03_bytes_per_block_0 set=0 open=0 err=none
+100% tests passed out of 13
+ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
+LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
+LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
+LINUX_LINUX-CLANG_PORTABLE=PASS
+--- 5. BZip2=OFF Build Toggle Test (linux-gcc in isolated prefix) ---
+12: codec_bzlib=(null)
+The following tests passed:
+100% tests passed out of 2
+BZIP2_OFF_TOGGLE=PASS
+--- 6. SYSTEM Mode Offline Discovery Check ---
+-- ARCX deps [libarchive]: SYSTEM offline verified (ver=3008011, inc=/usr/include, lib=/usr/lib/libarchive.so)
+12: C2_03_bytes_per_block_0 set=0 open=0 err=none
+The following tests passed:
+100% tests passed out of 2
+LINUX_SYSTEM_OFFLINE=PASS
+--- 7. Negative Policy & Integrity Tests ---
+NEGATIVE_TEST_PASS [cross_toolchain_prefix] (rc=1, matched='cross-contamination')
+NEGATIVE_TEST_PASS [missing_staged_prefix] (rc=1, matched='Missing offline verified libarchive staged prefix')
+NEGATIVE_TEST_PASS [corrupted_staged_archive_sha256] (rc=1, matched='Staged dependency SHA-256 integrity mismatch')
+NEGATIVE_TEST_PASS [corrupted_cached_tarball_sha256] (rc=1, matched='Hash mismatch')
+ALL_LINUX_P1_03_01_CHECKS=PASS

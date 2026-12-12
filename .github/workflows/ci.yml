@@ -1,4 +1,4 @@
-name: ARCX P1-02B Path Engine & Build CI
+name: ARCX Phase 1 CI (P1-02B Path Engine & P1-03-01 Dependencies)
 
 on:
   push:
@@ -445,3 +445,311 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke_static\smoke_cpp17_default.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  p1_03_01_linux:
+    name: P1-03-01 Linux Deps (${{ matrix.cc }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cc: gcc
+            cxx: g++
+            tc: linux-gcc
+          - cc: clang
+            cxx: clang++
+            tc: linux-clang
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Build Tools, pkg-config, and Clang (when selected)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config libutf8proc-dev
+          if [ "${{ matrix.cc }}" = "clang" ]; then
+            sudo apt-get install -y clang binutils
+          fi
+          ${{ matrix.cc }} --version
+          ${{ matrix.cxx }} --version
+
+      - name: Stage & Hash-Verify Offline Dependency Tarballs (No Build Yet)
+        run: |
+          ./scripts/prepare_utf8proc.sh
+          ./scripts/prepare_archive_deps.sh --download --skip-build
+
+      - name: Compile Offline Static Codec Stack + libarchive 3.8.11 (${{ matrix.tc }})
+        run: |
+          ./scripts/prepare_archive_deps.sh --offline --toolchain "${{ matrix.tc }}"
+          cat "third_party/staged/${{ matrix.tc }}/.arcx_deps_provenance.json"
+
+      - name: Negative Checks (Missing Prefix, Corrupted Staged SHA-256, Disallowed Network)
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          if cmake -S . -B build_neg_missing -G Ninja \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DARCX_ENABLE_LIBARCHIVE=ON \
+            -DARCX_ARCHIVE_PREFIX="$PWD/does_not_exist" 2>&1; then
+            echo "ERROR: Missing staged prefix unexpectedly accepted!"
+            exit 1
+          fi
+          if cmake -S . -B build_neg_net -G Ninja \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DARCX_ENABLE_LIBARCHIVE=ON \
+            -DFETCHCONTENT_FULLY_DISCONNECTED=OFF 2>&1; then
+            echo "ERROR: FETCHCONTENT_FULLY_DISCONNECTED=OFF unexpectedly accepted!"
+            exit 1
+          fi
+          cp -a "third_party/staged/${{ matrix.tc }}" "$PWD/staged_corrupt"
+          chmod +w "$PWD/staged_corrupt/lib/libarchive.a"
+          printf 'CORRUPT' >> "$PWD/staged_corrupt/lib/libarchive.a"
+          if cmake -S . -B build_neg_corrupt -G Ninja \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DARCX_ENABLE_LIBARCHIVE=ON \
+            -DARCX_ARCHIVE_PREFIX="$PWD/staged_corrupt" 2>&1; then
+            echo "ERROR: Corrupted staged libarchive.a unexpectedly accepted!"
+            exit 1
+          fi
+          echo "P1_03_01_NEGATIVE_CHECKS=PASS"
+
+      - name: Configure, Build & CTest (PORTABLE Offline + ARCX_ENABLE_LIBARCHIVE=ON)
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DARCX_ENABLE_LIBARCHIVE=ON \
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+            -DARCX_BUILD_SHARED=ON \
+            -DARCX_BUILD_STATIC=ON \
+            -DARCX_BUILD_CLI=ON \
+            -DARCX_BUILD_TESTS=ON \
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure -V
+
+      - name: Audit Exact 30-Symbol ELF Whitelist & Static Codec Isolation
+        run: |
+          expected=$'arcx_abi_is_frozen\narcx_context_check_checkpoint\narcx_context_create\narcx_context_destroy\narcx_context_get_limits\narcx_context_is_cancelled\narcx_context_monotonic_now_ns\narcx_context_options_init\narcx_context_request_cancel\narcx_context_reset_cancel\narcx_error_attach_cause\narcx_error_category_name\narcx_error_create\narcx_error_free\narcx_error_get_category\narcx_error_get_cause\narcx_error_get_code\narcx_error_get_detail\narcx_error_get_message\narcx_error_get_os_code\narcx_error_get_os_domain\narcx_error_get_source\narcx_error_get_stage\narcx_get_version_info\narcx_global_init\narcx_os_error_domain_name\narcx_resource_limits_init\narcx_result_status_name\narcx_version_numbers\narcx_version_string'
+          for so in build/libarcx.so build/libtest_export_visibility.so build/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so; do
+            echo "=== Auditing $so ==="
+            if nm -D --defined-only "$so" | grep -qE 'arcx_internal_build_marker|utf8proc_|arcx_prepared_path|arcx_collision_|arcx_siphash|arcx_plat_|archive_|ZSTD_|lzma_|LZ4_|BZ2_|deflate|inflate'; then
+              echo "ERROR: hidden or third-party symbol leaked into $so"
+              exit 1
+            fi
+            actual=$(nm -D --defined-only "$so" | awk '$2=="T" {sub(/@@.*/, "", $3); print $3}' | sort)
+            diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
+          done
+          for bin in build/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so build/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11 build/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17; do
+            if ldd "$bin" | grep -qE 'libarchive\.so|libzstd\.so|liblzma\.so|liblz4\.so|libbz2\.so|libz\.so|libutf8proc\.so'; then
+              echo "ERROR: unexpected dynamic codec dependency in $bin"
+              ldd "$bin"
+              exit 1
+            fi
+          done
+          echo "P1_03_01_ELF_AND_LDD_AUDIT=PASS"
+
+      - name: Verify ENABLE_BZIP2=OFF Toggle (Zero Silent Fallback)
+        if: ${{ matrix.cc == 'gcc' }}
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          ARCX_ARCHIVE_STAGED_PREFIX="$PWD/staged_nobz2" ./scripts/prepare_archive_deps.sh --offline --toolchain linux-gcc --enable-bzip2 OFF
+          cmake -S . -B build_nobz2 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DARCX_ENABLE_LIBARCHIVE=ON \
+            -DARCX_ARCHIVE_PREFIX="$PWD/staged_nobz2" \
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+            -DARCX_BUILD_TESTS=ON \
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          cmake --build build_nobz2
+          ctest --test-dir build_nobz2 -R "P1_03_01_DepSmoke" --output-on-failure -V
+
+      - name: Linux Clang Sanitizers (ASan+UBSan with ARCX_ENABLE_LIBARCHIVE=ON)
+        if: ${{ matrix.cc == 'clang' }}
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S . -B build_asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DARCX_DEPENDENCY_MODE=PORTABLE \
+            -DARCX_ENABLE_LIBARCHIVE=ON \
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+            -DARCX_SANITIZER=ASAN_UBSAN \
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          cmake --build build_asan
+          ASAN_OPTIONS="detect_leaks=1:halt_on_error=1" \
+          UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+          ctest --test-dir build_asan --output-on-failure
+
+  p1_03_01_windows:
+    name: P1-03-01 Windows Deps (${{ matrix.compiler }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: msvc
+            cc: cl
+            cxx: cl
+            tc: win-msvc
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+            tc: win-clang
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC / VS Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Pinned LLVM (Clang >= 22 for VS STL compatibility)
+        if: ${{ matrix.compiler == 'clang' }}
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $llvmRoot = "C:\arcx-llvm"
+          if (Test-Path $llvmRoot) { Remove-Item -Recurse -Force $llvmRoot }
+          $installed = $false
+          foreach ($ver in @("23.1.4", "22.1.8")) {
+            $exeUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$ver/LLVM-$ver-win64.exe"
+            $exePath = Join-Path $env:RUNNER_TEMP "LLVM-$ver-win64.exe"
+            try {
+              Write-Host "Downloading LLVM $ver from $exeUrl ..."
+              Invoke-WebRequest -Uri $exeUrl -OutFile $exePath -UseBasicParsing
+              $proc = Start-Process -FilePath $exePath -ArgumentList "/S", "/D=$llvmRoot" -Wait -PassThru
+              if ($proc.ExitCode -eq 0 -and (Test-Path "$llvmRoot\bin\clang.exe") -and (Test-Path "$llvmRoot\bin\clang++.exe")) {
+                Write-Host "Installed pinned LLVM $ver at $llvmRoot"
+                $installed = $true
+                break
+              }
+            } catch {
+              Write-Warning "LLVM $ver fetch/install failed: $($_.Exception.Message)"
+            } finally {
+              Remove-Item -Path $exePath -Force -ErrorAction SilentlyContinue
+            }
+          }
+          if (-not $installed) { throw "Failed to install pinned LLVM 23.1.4 (or 22.1.8 fallback)." }
+          "$llvmRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Print Toolchain Versions & Enforce Single LLVM 22+ Install
+        if: ${{ matrix.compiler == 'clang' }}
+        shell: pwsh
+        run: |
+          $clangCmd = (Get-Command clang).Source
+          $clangxxCmd = (Get-Command clang++).Source
+          if ((Split-Path -Parent $clangCmd) -ne (Split-Path -Parent $clangxxCmd)) { throw "clang/clang++ dir mismatch" }
+          if ((Split-Path -Parent $clangCmd) -ne "C:\arcx-llvm\bin") { throw "Expected C:\arcx-llvm\bin" }
+          & clang --version
+          & clang++ --version
+
+      - name: Stage & Hash-Verify Offline Tarballs + Compile Static Dependencies (${{ matrix.tc }})
+        shell: pwsh
+        run: |
+          & .\scripts\prepare_utf8proc.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\scripts\prepare_archive_deps.ps1 -Mode download -SkipBuild
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $ccPath = (Get-Command "${{ matrix.cc }}" -ErrorAction Stop).Source
+          $cxxPath = (Get-Command "${{ matrix.cxx }}" -ErrorAction Stop).Source
+          $env:CC = $ccPath
+          $env:CXX = $cxxPath
+          & .\scripts\prepare_archive_deps.ps1 -Mode offline -Toolchain "${{ matrix.tc }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content "third_party\staged\${{ matrix.tc }}\.arcx_deps_provenance.json"
+
+      - name: Verify Windows SYSTEM + ARCX_ENABLE_LIBARCHIVE=ON Fails Explicitly (UNSUPPORTED)
+        shell: pwsh
+        run: |
+          $cmakeExe = (Get-Command cmake -ErrorAction Stop).Source
+          $ccPath = (Get-Command "${{ matrix.cc }}" -ErrorAction Stop).Source
+          $cxxPath = (Get-Command "${{ matrix.cxx }}" -ErrorAction Stop).Source
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          try {
+            $raw = & $cmakeExe -S . -B build_sys_reject -G Ninja `
+              "-DCMAKE_C_COMPILER:FILEPATH=$ccPath" `
+              "-DCMAKE_CXX_COMPILER:FILEPATH=$cxxPath" `
+              "-DARCX_DEPENDENCY_MODE=SYSTEM" `
+              "-DARCX_ENABLE_UTF8PROC=ON" `
+              "-DARCX_ENABLE_LIBARCHIVE=ON" 2>&1
+            $rc = $LASTEXITCODE
+            $global:LASTEXITCODE = 0
+            $combined = (($raw | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { "$_" } }) -join "`n")
+          } finally {
+            $ErrorActionPreference = $prevEap
+          }
+          Write-Host $combined
+          if ($rc -eq 0 -or $combined -notmatch 'UNSUPPORTED') {
+            throw "Expected Windows SYSTEM + ARCX_ENABLE_LIBARCHIVE=ON to fail with UNSUPPORTED (rc=$rc)"
+          }
+          Write-Host "WIN_LIBARCHIVE_SYSTEM_REJECT=PASS"
+
+      - name: Configure, Build & CTest (PORTABLE Offline + ARCX_ENABLE_LIBARCHIVE=ON)
+        shell: pwsh
+        run: |
+          $ccPath = (Get-Command "${{ matrix.cc }}" -ErrorAction Stop).Source
+          $cxxPath = (Get-Command "${{ matrix.cxx }}" -ErrorAction Stop).Source
+          $env:CC = $ccPath
+          $env:CXX = $cxxPath
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
+            -DCMAKE_CXX_COMPILER:FILEPATH="$cxxPath" `
+            -DARCX_DEPENDENCY_MODE=PORTABLE `
+            -DARCX_ENABLE_LIBARCHIVE=ON `
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON `
+            -DARCX_BUILD_SHARED=ON `
+            -DARCX_BUILD_STATIC=ON `
+            -DARCX_BUILD_CLI=ON `
+            -DARCX_BUILD_TESTS=ON `
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake --build build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($art in @("build/arcx.dll", "build/arcx_static.lib", "build/test_export_visibility.dll", "build/tests/phase1/p1_03_01_dependencies/test_p1_03_01_dep_visibility.dll")) {
+            if (-not (Test-Path $art)) { throw "Missing artifact: $art" }
+          }
+          ctest --test-dir build --output-on-failure -V
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Exact 30-Symbol PE Export Whitelist (arcx.dll, fixture, dep probe)
+        shell: pwsh
+        run: |
+          & .\scripts\verify_pe_exports.ps1 -DllPath "build/arcx.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\scripts\verify_pe_exports.ps1 -DllPath "build/test_export_visibility.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\scripts\verify_pe_exports.ps1 -DllPath "build/tests/phase1/p1_03_01_dependencies/test_p1_03_01_dep_visibility.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install & Test Standalone Consumer (find_package public API)
+        shell: pwsh
+        run: |
+          $ccPath = (Get-Command "${{ matrix.cc }}" -ErrorAction Stop).Source
+          $cxxPath = (Get-Command "${{ matrix.cxx }}" -ErrorAction Stop).Source
+          $prefix = Join-Path $PWD "install_prefix"
+          cmake --install build --prefix $prefix
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake -S tests/consumer_smoke -B build_smoke -G Ninja `
+            -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
+            -DCMAKE_CXX_COMPILER:FILEPATH="$cxxPath" `
+            -DCMAKE_PREFIX_PATH="$prefix"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build_smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($exe in @("smoke_c11_default.exe", "smoke_cpp17_default.exe", "smoke_c11_shared.exe", "smoke_cpp17_shared.exe", "smoke_c11_static.exe", "smoke_cpp17_static.exe")) {
+            & ".\build_smoke\$exe"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

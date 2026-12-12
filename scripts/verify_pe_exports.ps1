@@ -79,7 +79,7 @@ try {
     }
 
     $sortedActual = @($actual | Sort-Object -Unique)
-    if (($rawLines -join "`n") -match 'arcx_internal_build_marker|utf8proc_|arcx_prepared_path|arcx_collision_|arcx_siphash|arcx_plat_' -or ($sortedActual -contains 'arcx_internal_build_marker')) {
+    if (($rawLines -join "`n") -match 'arcx_internal_build_marker|utf8proc_|arcx_prepared_path|arcx_collision_|arcx_siphash|arcx_plat_|archive_|ZSTD_|lzma_|LZ4_|BZ2_|deflate|inflate' -or ($sortedActual -contains 'arcx_internal_build_marker')) {
         throw "FAIL: hidden internal or third-party symbol leaked into PE exports of $DllPath"
     }
 

@@ -2,29 +2,33 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "arcx-0.1.0-dev-p1-02b-dependencies",
-  "documentNamespace": "https://github.com/xiaokanchengyang/arcx/spdx/arcx-0.1.0-dev-p1-02b",
+  "name": "arcx-third-party-dependencies",
+  "documentNamespace": "https://github.com/xiaokanchengyang/arcx/spdx/p1-03-01-dependencies",
   "creationInfo": {
-    "created": "2026-12-11T18:15:00Z",
+    "created": "2026-12-12T00:00:00Z",
     "creators": [
-      "Organization: ARCX Project"
-    ]
+      "Organization: ARCX Project",
+      "Tool: scripts/prepare_utf8proc + scripts/prepare_archive_deps (P1-03-01)"
+    ],
+    "comment": "Static offline-staged dependency SBOM for ARCX Phase 1 (P1-02B utf8proc + P1-03-01 libarchive static codec stack)."
   },
   "packages": [
     {
-      "name": "arcx",
       "SPDXID": "SPDXRef-Package-arcx",
+      "name": "arcx",
       "versionInfo": "0.1.0-dev",
       "downloadLocation": "https://github.com/xiaokanchengyang/arcx",
       "filesAnalyzed": false,
       "licenseConcluded": "NOASSERTION",
-      "licenseDeclared": "NOASSERTION"
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "ARCX Security-first Cross-platform Archive Engine (P1-03-01 keeps ARCX_API_FROZEN=0 and ARCX_ENABLE_LIBARCHIVE=OFF by default)."
     },
     {
-      "name": "utf8proc",
       "SPDXID": "SPDXRef-Package-utf8proc",
+      "name": "utf8proc",
       "versionInfo": "2.12.0",
-      "downloadLocation": "https://github.com/JuliaStrings/utf8proc/releases/download/v2.12.0/utf8proc-2.12.0.tar.gz",
+      "downloadLocation": "https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz",
       "filesAnalyzed": false,
       "checksums": [
         {
@@ -32,23 +36,156 @@
           "checksumValue": "a393fbef160835fb315bc3e91ba8d86f7a73a7cec9e6198b6c60b848b498bfeb"
         }
       ],
-      "externalRefs": [
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "licenseComments": "Archived verbatim at third_party/licenses/utf8proc-2.12.0-LICENSE.md (Unicode 18.0.0 tables).",
+      "copyrightText": "Copyright (c) 2014-2026 by JuliaStrings / Public Software Group"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-libarchive",
+      "name": "libarchive",
+      "versionInfo": "3.8.11",
+      "downloadLocation": "https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz",
+      "filesAnalyzed": false,
+      "checksums": [
         {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:github/JuliaStrings/utf8proc@79cdd5ab40c79afa559f689ffc13b76812dee1ac"
+          "algorithm": "SHA256",
+          "checksumValue": "a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2"
         }
       ],
-      "licenseConcluded": "MIT AND Unicode-DFS-2016",
-      "licenseDeclared": "MIT AND Unicode-DFS-2016",
-      "comment": "Unicode 18.0.0 data (utf8proc_data.c); static embedded builds use -DUTF8PROC_STATIC and archived license third_party/licenses/utf8proc-2.12.0-LICENSE.md."
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "licenseComments": "Archived verbatim at third_party/licenses/libarchive-3.8.11-COPYING. Built as static library with XML/OpenSSL/ext-progs disabled; Windows uses OS CNG (bcrypt).",
+      "copyrightText": "Copyright (c) Tim Kientzle and contributors"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-zlib",
+      "name": "zlib",
+      "versionInfo": "1.4",
+      "downloadLocation": "https://zlib.net/zlib-1.4.tar.xz",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"
+        }
+      ],
+      "licenseConcluded": "Zlib",
+      "licenseDeclared": "Zlib",
+      "licenseComments": "Archived verbatim at third_party/licenses/zlib-1.4-LICENSE.",
+      "copyrightText": "Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-zstd",
+      "name": "zstd",
+      "versionInfo": "1.5.7",
+      "downloadLocation": "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+        }
+      ],
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "licenseComments": "Archived verbatim at third_party/licenses/zstd-1.5.7-LICENSE.",
+      "copyrightText": "Copyright (c) Meta Platforms, Inc. and affiliates."
+    },
+    {
+      "SPDXID": "SPDXRef-Package-xz",
+      "name": "xz",
+      "versionInfo": "5.8.5",
+      "downloadLocation": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"
+        }
+      ],
+      "licenseConcluded": "0BSD",
+      "licenseDeclared": "0BSD",
+      "licenseComments": "Archived verbatim at third_party/licenses/xz-5.8.5-COPYING and third_party/licenses/xz-5.8.5-COPYING.0BSD (liblzma statically linked under 0BSD).",
+      "copyrightText": "Copyright (C) The XZ Utils authors and contributors"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-lz4",
+      "name": "lz4",
+      "versionInfo": "1.10.0",
+      "downloadLocation": "https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b"
+        }
+      ],
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "licenseComments": "Archived verbatim at third_party/licenses/lz4-1.10.0-LICENSE.",
+      "copyrightText": "Copyright (c) 2011-present, Yann Collet"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-bzip2",
+      "name": "bzip2",
+      "versionInfo": "1.0.8",
+      "downloadLocation": "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3"
+        }
+      ],
+      "licenseConcluded": "bzip2-1.0.6",
+      "licenseDeclared": "bzip2-1.0.6",
+      "licenseComments": "Archived verbatim at third_party/licenses/bzip2-1.0.8-LICENSE. Build controlled via ENABLE_BZIP2=ON/OFF (default ON).",
+      "comment": "Official upstream SHA-256 checksum = UNRESOLVED; tarball integrity strictly verified against official upstream sourceware.org SHA-512 checksum.",
+      "copyrightText": "Copyright (C) 1996-2010 Julian R Seward"
     }
   ],
   "relationships": [
     {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-arcx"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-arcx",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-utf8proc"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-arcx",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-libarchive"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libarchive",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-zlib"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libarchive",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-zstd"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libarchive",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-xz"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libarchive",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-lz4"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-bzip2",
+      "relationshipType": "OPTIONAL_DEPENDENCY_OF",
+      "relatedSpdxElement": "SPDXRef-Package-libarchive",
+      "comment": "Enabled by default; cleanly disabled when -DENABLE_BZIP2=OFF / -EnableBZip2 OFF."
     }
   ]
 }

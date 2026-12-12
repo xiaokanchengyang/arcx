@@ -2,7 +2,7 @@
 
 - **状态：** `Proposed`（**`P1-03-00-R2 DESIGN REVIEW REQUIRED`** — 冻结并批准前不得启动 `P1-03-01` C 代码实现）
 - **日期：** 2026-12-12
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · **R2-C1 `086d08dcad09e78339f8fd05355cc08b7dede935` (`48941701765`)**（注：云端 CI 仅验证既有构建与 `P1-02B`，不代表未编写的 `Backend Manager`）
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 前基线 `086d08d` (`48941701765`) · **R2-C1 提交 `df91476f8462844b246a5db754d5c205cdfbee48` (`48944499124`)**（注：上述云端 CI 仅验证既有构建与 `P1-02B`，不代表 `Backend Manager` 或 `libarchive` 集成）
 - **决策追踪：** [`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（保留 `D-BM-01`–`D-BM-13`，新增 R2-C1 **`D-BM-14`–`D-BM-17`**）
 - **关联 ADR：** `ADR-0001`、`ADR-0002`、`ADR-0003`、`ADR-0004`、`ADR-0006`、`ADR-0007`、`ADR-0010`（及保留暂缓的 `ADR-0011` 研究提案）
 
@@ -31,7 +31,7 @@
 2. **`COMPRESSION_LEVEL` 三层证据模型：** `OPTION_ACCEPTED`、`EFFECTIVE_COMPRESSION_PARAMETER`、`UNABLE_TO_VERIFY`。因 `libarchive` 无通用参数回读 API 且微样本无法分辨等级差异，未运行有效压缩流实测对比前一律只标 **`LIMITED`（`OPTION_ACCEPTED / UNABLE_TO_VERIFY`）**，禁止虚标 `SUPPORTED + HIGH`。
 3. **`STREAM_READ` / `STREAM_WRITE` 非可寻址回调（`D-BM-13`, `D-BM-16`）：**
    - `STREAM_READ` 必须走 `seek_cb = NULL, skip_cb = NULL` 自定义读回调；
-   - `STREAM_WRITE` 必须走 `archive_write_open()` 自定义 `write_cb`/`close_cb`（零 seek/skip），依据 `libarchive 3.8.11` `archive_write.c` 全部 4 条写入分支（`buffer_size==0` 与直接块写均缺上游 overrun 检查；仅缓冲刷出与 `close` 含 overrun 检查）规定 **`ARCX` 自有 `write_cb` 主动钳制并断言 `0 <= ret <= length`**，覆盖多块尺寸、短写循环续写、`0`/`-1` 立刻 `ARCHIVE_FATAL`（零死循环）及 `close_cb` 错误传播。
+   - `STREAM_WRITE` 必须走 `archive_write_open()` 自定义 `write_cb`/`close_cb`（零 seek/skip），依据 `libarchive 3.8.11` `archive_write.c` 全部 4 条写入分支（`buffer_size==0` 调 `malloc(0)` 且与直接块写均缺上游 overrun 检查；仅缓冲刷出与 `close` 含 overrun 检查）规定 **严格失败关闭语义：`ret > length` 视为内部契约违规立即设错并拒绝继续写入（严禁把非法 overrun 截断为合法短写）**，`0`/`-1` 立即失败无死循环，并在四工具链验证 `bytes_per_block=0` 路径稳定性。
 4. **`L3` 版本作用域与 `UNKNOWN` 诚实保留：** `LIBARCHIVE_IMPL` 规则限定 `[3008000, 3008011]`；超出范围时不假设未实证缺陷已修或未修；`LARGE_FILE`、未启用专属 L4 探针的特性及超界无法自证特性一律保持 **`UNKNOWN (LOW)`**。
 
 ### 决策 C：三分资源与缓存隔离模型及 Probe Budget 真实保证边界（`D-BM-10`, `D-BM-14`, `D-BM-15`）
@@ -39,7 +39,7 @@
    - **`Backend Intrinsic Capability`**（进程级共享缓存，`entry.state`）：缓存键严格由 **`(backend_id, format_id, filter_id, operation, feature, runtime_fingerprint_digest, probe_protocol_version)`** 构成，**绝不纳入任何 Context 资源限制，亦永不因调用方 Context 而修改 `state` 为 `UNKNOWN`**；提交前必检 `start_epoch == global_epoch`，过时探针直接丢弃；
    - **`Context Execution Constraints`**（`entry.eligibility` + `eligibility_reason`，与 `capability_state` 正交分离）：构造私有 `arcx_capability_report` 时独立评估 `ctx->limits` 产出 `ELIGIBLE` / `REJECTED_RESOURCE_LIMIT` / `NOT_EVALUATED`，保持 `capability_state != execution_eligibility`，绝不新增公共导出函数；
    - **`Probe Resource Budget`**（探针独立协作预留池 — **明确不提供 OS 级硬 RSS 上限**）：`Probe Output <= 1 MiB`（初 `64 KiB`）、单次探针编码估算上限 `<= 16 MiB`（每项须具出处；高内存或不可估界如 `xz -T4` 直接拒跑 L4 保留 `UNKNOWN`）、**ZIP 与非 ZIP 共同计入全局并发预留池 `<= 32 MiB`**，全退出路径严格成对释放，跳过/取消结果严禁写入缓存。
-2. **同步调用不可抢占红线与 `ARCHIVE_WARN` 分因守卫：** 协同取消仅在等待间隙和探针循环间隙生效；任一 `ARCHIVE_WARN` 立即 `archive_*_free()` 并按具体诱因区分 `UNAVAILABLE`（外部回退阻断）vs `UNSUPPORTED`/`LIMITED`；Windows 追加 **Win32 Job Object (`ActiveProcessLimit=1`) + Canary `PATH`** 实测证明 0 子进程。
+2. **同步调用不可抢占红线与 `ARCHIVE_WARN` 统一处理（`C2-01`）：** 协同取消仅在等待间隙和探针循环间隙生效；任一 `ARCHIVE_WARN` 立即 `archive_*_free()` 并**一律保存真实错误信息**，严格区分：缺失原生依赖/外部程序回退 -> **`UNAVAILABLE`**；选项不支持/配置/功能告警 -> **`UNSUPPORTED` 或 `LIMITED`**（绝不把所有 WARN 一律标 `UNAVAILABLE`）；Windows 追加 **Win32 Job Object (`ActiveProcessLimit=1`) + Canary `PATH`** 实测证明 0 子进程。
 
 ### 决策 D：可取消 ZIP 探针执行门（`D-BM-11`）、8 符号收敛与上游构建纠偏（`D-BM-12`）
 1. **可取消 `arcx_zip_probe_gate`：** 采用基于 `platform/` `mutex + cond_timedwait`（`<= 5 ms` 定时唤醒，零 CPU 空转，零 `pthread_barrier_t`，与 `cache_mutex` 严格非嵌套解耦）的二元状态门串行化所有 `ARCX_FMT_ZIP` 探针：等待期间随时响应 `arcx_context_request_cancel(ctx)`，及时清理 `in_flight` 与预算预留并返 `ARCX_STATUS_CANCELLED`；**`OPEN-02` 原样保留（`0.1` 依然严禁多 Context 并发用户 ZIP 头部读写）**。
@@ -48,9 +48,7 @@
 
 ---
 
-## 3. 退出与冻结条件（`P1-03-00-R2` -> `P1-03-01`）
+## 3. 分阶段退出与准入条件（`C2-05` 明确拆分 `P1-03-01` vs `P1-03-02`）
 
-只有满足以下全部条件，才允许批准本 ADR 并启动 `P1-03-01` 编码：
-1. 外部独立审查批准 R2-C1 全套交付文档（含 `DECISION_LOG.md` `D-BM-01`–`D-BM-17` 与 `DEPENDENCY_FEASIBILITY.md`）；
-2. 明确批复收敛后的 **8 个** `include/arcx/capability.h` 拟议公共导出符号（当前 `ARCX_API_FROZEN == 0` 仍未修改白名单）；
-3. 原样保留 `OPEN-01`–`OPEN-04`、`OPEN-CI-01` 及 `OPEN-P103-01`–`OPEN-P103-05` 的真实 `TO_VALIDATE` / `NOT_BUILT_YET` 状态。
+1. **`P1-03-01` 准入（仅依赖工程 — 本轮执行）：** 只进行 `libarchive 3.8.11` 与传递依赖的离线准备、静态构建、安装前缀校验、`Arcx::*` Imported Target 集成及纯版本/符号 smoke test；**不创建 `include/arcx/capability.h` 或新增任何导出符号（8 个拟议 API 最终批复不作为 `P1-03-01` 开工条件）**，严格维持 `ARCX_API_FROZEN == 0` 与 30 符号白名单。
+2. **`P1-03-02` 准入（Backend Manager 编码与公开 API 扩展门槛）：** 在创建 `include/arcx/capability.h` 与对应公共 API 之前，**必须重新提交 8 个拟议符号的完整接口方案并获得明确批准**，且不得修改 `OPEN-01`–`OPEN-04` 与 `OPEN-CI-01` 真实状态。

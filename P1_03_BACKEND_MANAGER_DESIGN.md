@@ -5,7 +5,9 @@
 - **基线：** 分支 `phase1-p1-02b-path-engine`
   - **R1 历史基线：** `7e11d34` · GitHub Actions Run [`48936765730`](https://github.com/xiaokanchengyang/arcx/actions/runs/48936765730)（4/4 PASS）
   - **R2 初审基线：** `0f8debb` · GitHub Actions Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（4/4 PASS）
-  - **R2-C1 终审基线：** **`086d08dcad09e78339f8fd05355cc08b7dede935`** · 最新 CI Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)（仅证明既有构建与 `P1-02B` 流水线通过，**不代表尚未实施的 Backend Manager**）
+  - **R2-C1 修订前基线：** `086d08dcad09e78339f8fd05355cc08b7dede935` · Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)（4/4 PASS）
+  - **R2-C1 最终一致性提交：** **`df91476f8462844b246a5db754d5c205cdfbee48`** · Run [`48944499124`](https://github.com/xiaokanchengyang/arcx/actions/runs/48944499124)（**仅验证既有 `P1-01A`/`P1-02A`/`P1-02B` 构建与流水线，不代表尚未实施的 Backend Manager 或 `libarchive` 集成**）
+  - **当前任务阶段：** **`P1-03-01`（`libarchive` 依赖工程与跨平台静态集成，不含 `Backend Manager` C 业务及新增导出符号）**
 - **公共 C API 状态：** **`ARCX_API_FROZEN == 0`**，当前保持 **30/30** 精确公开导出符号不变
 - **关联设计与决策：** [`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
 
@@ -36,7 +38,9 @@
 
 ### 3.1 `ARCHIVE_WARN` 分因处置与禁用 API
 - **零调用禁止列表：** `archive_write_disk_*`、`archive_read_disk_*`、`archive_read_extract*`、`archive_read_support_format_all`、`archive_read_support_filter_all`、`*_by_name`、`*_by_ext`、`*_program`、`lrzip`、`grzip`、`setlocale`。
-- 任何注册/选项返回 **`ARCHIVE_WARN` (`!= ARCHIVE_OK`)** 立即 `archive_*_free()` 销毁句柄，并严格区分诱因：`UNAVAILABLE`（缺失原生库外部回退警告）vs `UNSUPPORTED`/`LIMITED`（选项或特性告警，保留 `archive_error_string()`，严禁一律错写为“外部进程回退”）。
+- 任何注册/选项返回 **`ARCHIVE_WARN` (`!= ARCHIVE_OK`)** 立即 `archive_*_free()` 销毁句柄，**保留真实 `archive_error_string()`**，并严格按统一规则分类（绝不把所有 `ARCHIVE_WARN` 一律标为 `UNAVAILABLE`）：
+  - 缺失原生依赖或确认发生外部程序回退警告 -> **`UNAVAILABLE`**；
+  - 选项不支持、配置告警或其他功能警告 -> 依原因映射为 **`UNSUPPORTED`** 或 **`LIMITED`**。
 
 ### 3.2 三分资源模型、独立 Probe Resource Budget 真实边界与 `execution_eligibility`（`D-BM-10`, `D-BM-14`, `D-BM-15`）
 
@@ -50,7 +54,7 @@
      - `lz4`：`4 MiB`（level=1 微块 `<= 8 MiB` `P0-03`）；
      - `bzip2`：`8 MiB`（900 KiB 块编码态 `P0-03`）；
      - `zstd -T2 level=1`：`8 MiB`（`ZSTD_WINDOWLOG` + 2 线程低预设保守乘数 `P0-03`）；
-     - `xz -T1 level=1`：`12 MiB`（preset 1 小字典估计）；
+     - `xz -T1 level=1`：`12 MiB`（**`C2-04` 可追溯来源，仅为 API 编码器内存估算而非实测 RSS：** `libarchive 3.8.11 archive_write_add_filter_xz.c:341` 调用 `lzma_lzma_preset(&opt, 1)` [dict = `1 MiB` (`1 << 20`), `LZMA_MODE_FAST`, `LZMA_MF_HC4`]；实测 `liblzma 5.8.5` `lzma_easy_encoder_memusage(1) == 9,015,815 B` [~`8.60 MiB`] + `64 KiB` `xz->compressed` 缓冲 [`302-312` 行] + `~128 KiB` `archive` 状态 + 约 `3.2 MiB` [`~1.37x`] 分配器/库余量 ≈ `12 MiB <= 16 MiB` 准入上限；**若目标版本 `liblzma` 无法证明 `<= 16 MiB`，必须拒跑该 L4 探针并保留 `UNKNOWN`**）；
      - **高内存或不可事前估算的编解码器（如 `xz -T4` 实测 `~191 MiB`，以及 `libarchive` 不暴露内部 `lzma_mt` 块分配的任意不可估界/超限配置）：直接拒绝运行 L4 探针并保留 `UNKNOWN`（`xz MT` 在 `[3.8.11]` 依赖 L3 `P0-03` 实证保持 `LIMITED`，不跑 `xz -T4` 探针！）**；
    - **3) Global Concurrent Probe Budget Pool（ZIP 与非 ZIP 共享 `<= 32 MiB` 预留上限）：** **ZIP 探针与非 ZIP 探针共享同一全局预留总额 `active_probe_budget_bytes <= 32 MiB`**（因 ZIP 与非 ZIP 可并行同时运行，必须共同计入）。**明确声明：该 `32 MiB` 仅为内部协作预留准入限额，不提供 OS 级 `RLIMIT`/Job 硬 RSS 上限保证，不得宣称进程总 RSS 必定不超过 `32 MiB`！**
    - **4) Backend Internal State：** 单句柄 ~16–128 KiB，同步作用域结束前释放；
@@ -65,7 +69,7 @@
 | **`COMPRESSION_LEVEL`** **`[D-BM-09]`** | 必须区分三层：<br>1) **`OPTION_ACCEPTED`**：`set_options("compression-level=...") == ARCHIVE_OK` + 闭环无错；<br>2) **`EFFECTIVE_COMPRESSION_PARAMETER`**：在不引入外部进程的前提下，能实际观测流头标志或可压缩样本压缩比随等级变化而改变；<br>3) **`UNABLE_TO_VERIFY`**：`libarchive` **无**通用只读参数回读接口（不存在 `archive_write_get_compression_level`），微样本也无法分辨各等级编码差别。 | - 若仅运行参数接受 + 微样本闭环（`0.1` 默认模式）：**一律标为 `LIMITED`（`reason: OPTION_ACCEPTED; libarchive provides no generic verification API for effective compression level`）**，**绝不靠 `ARCHIVE_OK` 标 `SUPPORTED + HIGH`**！ |
 | **`CORE_OP`: `READ` / `WRITE`** | `WRITE`：显式开关 + `16B` 样本写入 `== ARCHIVE_OK`（零 `WARN`）；`READ`：使用 `.rodata` 内置独立微样本（及闭环对照样本）调 `archive_read_open_memory` 逐字节校验读回 | `tar_ustar` -> **`LIMITED`**（L3 100/155B 限制）；任一步错 -> **`UNSUPPORTED`** / 缺库 -> **`UNAVAILABLE`** |
 | **`CORE_OP`: `STREAM_READ`** | 必走 `archive_read_open()` 自定义分块读回调，**`seek_cb = NULL` 且 `skip_cb = NULL`**（严禁 `open_memory` 替代） | `zip` 必验 `size_is_set()==0` -> **`LIMITED`**；`7zip` 报 `Seek error` -> **`UNSUPPORTED`** |
-| **`CORE_OP`: `STREAM_WRITE`** **`[D-BM-13, D-BM-16]`** | 严禁仅靠 `archive_write_open_memory()` 替代非可寻址流写入契约！必须使用 **`archive_write_open(a, &sink, open_cb, write_cb, close_cb)`（无 seek/skip 回调）**，覆盖 `libarchive 3.8.11` `archive_write.c` 全部 4 条写入分支：<br>1) **Branch 1 (`buffer_size == 0`, `430-440`)** 与 **Branch 3 (直接整块写, `475-483`)**：均无上游 overrun 检查；**必须由 ARCX 自有 `write_cb` 边界主动断言并钳制 `0 <= ret <= length`**，绝不依赖 `libarchive` 全部路径自检！<br>2) **Branch 2 (缓冲刷出, `443-473`)** 与 **Branch 4 (`archive_write_client_close()`, `522-581`)**：均检查 `bytes_written > to_write` 并对 `<= 0` 返回 `ARCHIVE_FATAL`；<br>3) **验证短写 (`1 B`/`7 B`/`64 B`/`512 B`)、`0`/`-1` 零死循环立刻退出、`close_cb` 错误传播及多块 (`>= 16 KiB`) 读回逐字节还原。** | 正常短写与多块四分支全写出还原通过（且无 L3 路径限制如 `tar_ustar`）-> **`SUPPORTED + HIGH`**；回调注入故障精准传播并 0 泄漏 |
+| **`CORE_OP`: `STREAM_WRITE`** **`[D-BM-13, D-BM-16]`** | 严禁仅靠 `archive_write_open_memory()` 替代非可寻址流写入契约！必须使用 **`archive_write_open(a, &sink, open_cb, write_cb, close_cb)`（无 seek/skip 回调）**，覆盖 `libarchive 3.8.11` `archive_write.c` 全部 4 条写入分支：<br>1) **Branch 1 (`buffer_size == 0`, `archive_write_client_open() 389-399` 调用 `malloc(0)`, `write 430-440`)** 与 **Branch 3 (直接整块写, `475-483`)**：均无上游 overrun 检查，且 **`C2-03` 注意：C 标准不保证 `malloc(0)` 恒非空**，必须在 Linux GCC/Clang 与 Windows MSVC/Clang 实测 `bytes_per_block=0` 能否稳定进入，未覆盖工具链标 `TO_VALIDATE` 且不得篡改上游源码；<br>2) **Branch 2 (缓冲刷出, `443-473`)** 与 **Branch 4 (`archive_write_client_close()`, `522-581`)**：含上游 `bytes_written > to_write` overrun 检查；<br>3) **`C2-02` 严格失败关闭回调契约：** `0 < ret <= len` 正常短写继续提交；`ret == 0` 立即失败禁止无限循环；`ret < 0` 置错失败；**内部返回 `ret > len` 视为内部适配器契约违规，立刻设错拒绝继续写入并传播失败销毁句柄（严禁把非法 overrun 截断成合法短写！）**。 | 四分支正常写还原通过（且无 L3 路径限制如 `tar_ustar`）-> **`SUPPORTED + HIGH`**（若某平台 `malloc(0)==NULL` 无法稳入 Branch 1，仅能保守按实际可测路径报告，不虚宣全平台覆盖 Branch 1）；回调违规/故障精准传播且 0 泄漏 |
 | **`ENCRYPTION_READ` / `WRITE`** | `READ`：必用内置加密微样本跑通 `add_passphrase` + **`archive_read_data_block()` 解密比对** + 错密/无密拒读 | 缺 OpenSSL/CNG -> **`UNAVAILABLE`**；`ZipCrypto WRITE` 永久 **`DISABLED`**；`0.1` `AES WRITE` **`DISABLED`** |
 | **`CODEC_MEMORY_LIMIT`** | 算法自身天然有界 `<= 8 MiB`（`gzip`/`bzip2`/`lz4`）-> **`SUPPORTED`** | `zstd` -> **`LIMITED (128 MiB)`**；`xz`/`lzma`/`lzip`/`7z`/`zipx` (`[3008000, 3008011]`) -> **`UNSUPPORTED`**（超 `3.8.11` 无超限拒绝证据 -> **`UNKNOWN`**） |
 | **`LARGE_FILE` / 未测扩展** | 未运行对应内存往返探针的 `SPARSE_FILES`/`SYMLINK`/`HARDLINK`/`RANDOM_ACCESS`（非 `tar`），或不可靠微测的 **`LARGE_FILE`** | 一律诚实保留 **`UNKNOWN` (`LOW`)**；`tar` 顺序容器 `RANDOM_ACCESS` -> **`UNSUPPORTED`** |
@@ -112,7 +116,7 @@
 1. **`OPEN-P103-01` & `OPEN-P103-02`（当前状态：`DESIGN_SPECIFIED / NOT_BUILT_YET`，待 `P1-03-01` 实建验证）：**
    - 已核对上游 `libarchive 3.8.11` 全部显式开关（含 **`ENABLE_BZip2`**、**`ENABLE_WERROR`** Debug 默认 `ON` 须显式 `OFF`、**`ENABLE_*_SHARED`**/**`COVERAGE`**/**`CLANG_TIDY`**/**`INSTALL`**）与 Windows 静态输出 **`archive.lib`**，以及 `zlib 1.4` 静态目标 **`zlibstatic`** (`ZLIB::ZLIBSTATIC`) 与 Windows Release 实名 **`libzs.lib`**；
    - 已锁定 `libarchive 3.8.11`、`zlib 1.4`、`zstd 1.5.7`、`xz 5.8.5`、`lz4 1.10.0` 官方 URL/SHA-256 与许可证，**`bzip2 1.0.8` 诚实标注官方仅发 `SHA-512`、官方 `SHA-256 = UNRESOLVED`**（详见 [`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)）；
-   - 尚未执行实际构建验证（严禁把 R2-C1 基线 CI `48941701765` 冒充已建 `libarchive`）。
+   - 尚未执行全部四平台真实依赖集成构建验证（`Run 48944499124` 仅验证了 `df91476` 时的既有 `P1-02B` 流水线，不代表 `P1-03-01` 已通过）。
 2. **既有开放项原样保留：**
    - `OPEN-01` (`PARTIAL`)：Linux 缺 `en_US.UTF-8` locale；
    - `OPEN-02` (`PARTIAL` / `TO_VALIDATE`)：`libarchive 3.8.11` ZIP `mktime`/`localtime_r` `libc` TSan 竞态；

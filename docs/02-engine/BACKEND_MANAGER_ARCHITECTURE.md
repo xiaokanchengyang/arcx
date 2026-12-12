@@ -1,7 +1,8 @@
 # ARCX `Backend Manager` 与四层能力探测架构规范（`P1-03-00-R2`）
 
 - **状态：** `PROPOSED_FOR_REVIEW`（**`P1-03-00-R2 DESIGN REVIEW REQUIRED`** — 本阶段**仅设计终审修订**，未实现任何 C 代码）
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · **R2-C1 基线 `086d08dcad09e78339f8fd05355cc08b7dede935` · CI Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)**（仅验证既有构建，不代表未实现模块）
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 前基线 `086d08d` (`48941701765`) · **R2-C1 修订提交 `df91476f8462844b246a5db754d5c205cdfbee48` (`48944499124`)**（注：上述 CI Run 仅验证既有构建与 `P1-02B`，不代表 `Backend Manager` 或 `libarchive` 已通过测试）
+- **阶段边界（`C2-05`）：** **`P1-03-01`** 仅实施依赖准备、静态构建、安装前缀与纯版本链接测试（**零公共 API/零导出变更，不需要 8 个新符号先行获批**）；进入 **`P1-03-02`** 创建 `include/arcx/capability.h` 前须先重新提交并获批 8 个拟议导出符号。
 - **关联文档：** [`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
 
 ---

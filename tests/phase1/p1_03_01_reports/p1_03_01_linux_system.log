@@ -1,0 +1,154 @@
+-- The C compiler identification is GNU 16.2.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- ARCX deps [utf8proc]: SYSTEM mode verified (2.12.0, inc=/usr/include, lib=/usr/lib/libutf8proc.so)
+-- ARCX deps [libarchive]: SYSTEM offline verified (ver=3008011, inc=/usr/include, lib=/usr/lib/libarchive.so)
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- The CXX compiler identification is GNU 16.2.1
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/g++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.9s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_system
+[1/87] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/version.c.o
+[2/87] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/version.c.o
+[3/87] Building C object CMakeFiles/arcx_cli.dir/src/cli/main.c.o
+[4/87] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/version.c.o
+[5/87] Building C object CMakeFiles/test_version_shared.dir/tests/unit/test_version_build.c.o
+[6/87] Building C object CMakeFiles/test_export_visibility_shared.dir/tests/unit/hidden_symbol_fixture.c.o
+[7/87] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/version.c.o
+[8/87] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/platform/platform_posix.c.o
+[9/87] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/platform/platform_posix.c.o
+[10/87] Building C object CMakeFiles/test_version_static.dir/tests/unit/test_version_build.c.o
+[11/87] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/error.c.o
+[12/87] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/platform/platform_posix.c.o
+[13/87] Building C object CMakeFiles/test_tsan_cancel.dir/tests/unit/test_tsan_cancel.c.o
+[14/87] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/error.c.o
+[15/87] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/error.c.o
+[16/87] Building C object CMakeFiles/test_context_cancel.dir/tests/unit/test_context_cancel.c.o
+[17/87] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/core/context.c.o
+[18/87] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/core/context.c.o
+[19/87] Building C object CMakeFiles/test_error_model.dir/tests/unit/test_error_model.c.o
+[20/87] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/core/version.c.o
+[21/87] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/core/context.c.o
+[22/87] Building C object CMakeFiles/test_clock_fault.dir/tests/unit/test_clock_fault.c.o
+[23/87] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/error.c.o
+[24/87] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/core/version.c.o
+[25/87] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/platform/platform_posix.c.o
+[26/87] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/core/context.c.o
+[27/87] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/platform/platform_posix.c.o
+[28/87] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/core/version.c.o
+[29/87] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/core/error.c.o
+[30/87] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/core/context.c.o
+[31/87] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/core/error.c.o
+[32/87] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/core/context.c.o
+[33/87] Building C object CMakeFiles/test_path_parser.dir/tests/unit/test_path_parser.c.o
+[34/87] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/platform/platform_posix.c.o
+[35/87] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/core/version.c.o
+[36/87] Building C object CMakeFiles/test_path_matrix_20x4.dir/tests/unit/test_path_matrix_20x4.c.o
+[37/87] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/core/error.c.o
+[38/87] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/path/collision_key.c.o
+[39/87] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/path/collision_key.c.o
+[40/87] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/path/collision_key.c.o
+[41/87] Building C object CMakeFiles/test_path_collision.dir/tests/unit/test_path_collision.c.o
+[42/87] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/core/context.c.o
+[43/87] Building C object CMakeFiles/libarcx_shared.dir/src/libarcx/path/arcx_path.c.o
+[44/87] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/platform/platform_posix.c.o
+[45/87] Building C object CMakeFiles/libarcx_static.dir/src/libarcx/path/arcx_path.c.o
+[46/87] Building C object tests/phase1/p1_03_01_dependencies/CMakeFiles/p1_03_01_visibility_probe.dir/__/__/__/src/libarcx/core/version.c.o
+[47/87] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/core/error.c.o
+[48/87] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/core/context.c.o
+[49/87] Building C object tests/phase1/p1_03_01_dependencies/CMakeFiles/p1_03_01_visibility_probe.dir/visibility_probe.c.o
+[50/87] Building CXX object tests/phase1/p1_03_01_dependencies/CMakeFiles/p1_03_01_dep_smoke_cpp17.dir/smoke_cpp17.cpp.o
+[51/87] Building C object tests/phase1/p1_03_01_dependencies/CMakeFiles/p1_03_01_dep_smoke_c11.dir/smoke.c.o
+[52/87] Linking C shared library libarcx.so.0.1.0
+[53/87] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/platform/platform_posix.c.o
+[54/87] Building C object CMakeFiles/test_export_visibility_shared.dir/src/libarcx/path/arcx_path.c.o
+[55/87] Creating library symlink libarcx.so.0.1 libarcx.so
+[56/87] Linking C shared library libtest_export_visibility.so
+[57/87] Linking C static library libarcx.a
+[58/87] Linking C executable test_version_shared
+[59/87] Linking C executable test_error_model
+[60/87] Linking C executable arcx
+[61/87] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/path/collision_key.c.o
+[62/87] Linking C executable test_context_cancel
+[63/87] Linking C executable test_tsan_cancel
+[64/87] Linking C executable test_version_static
+[65/87] Building C object tests/phase1/p1_03_01_dependencies/CMakeFiles/p1_03_01_visibility_probe.dir/__/__/__/src/libarcx/platform/platform_posix.c.o
+[66/87] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/path/arcx_path.c.o
+[67/87] Building C object tests/phase1/p1_03_01_dependencies/CMakeFiles/p1_03_01_visibility_probe.dir/__/__/__/src/libarcx/core/error.c.o
+[68/87] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/path/arcx_path.c.o
+[69/87] Building C object tests/phase1/p1_03_01_dependencies/CMakeFiles/p1_03_01_visibility_probe.dir/__/__/__/src/libarcx/core/context.c.o
+[70/87] Building C object CMakeFiles/test_clock_fault.dir/src/libarcx/path/collision_key.c.o
+[71/87] Building C object CMakeFiles/test_path_parser.dir/src/libarcx/path/arcx_path.c.o
+[72/87] Building C object CMakeFiles/test_path_collision.dir/src/libarcx/path/collision_key.c.o
+[73/87] Linking C executable test_clock_fault
+[74/87] Linking C executable test_path_parser
+[75/87] Building C object CMakeFiles/test_path_security_fuzz.dir/tests/unit/test_path_security_fuzz.c.o
+[76/87] Linking C executable test_path_collision
+[77/87] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/path/collision_key.c.o
+[78/87] Linking C executable tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11
+[79/87] Linking CXX executable tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17
+[80/87] Building C object CMakeFiles/test_path_matrix_20x4.dir/src/libarcx/path/arcx_path.c.o
+[81/87] Linking C executable test_path_matrix_20x4
+[82/87] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/path/collision_key.c.o
+[83/87] Building C object CMakeFiles/test_path_security_fuzz.dir/src/libarcx/path/arcx_path.c.o
+[84/87] Linking C executable test_path_security_fuzz
+[85/87] Building C object tests/phase1/p1_03_01_dependencies/CMakeFiles/p1_03_01_visibility_probe.dir/__/__/__/src/libarcx/path/collision_key.c.o
+[86/87] Building C object tests/phase1/p1_03_01_dependencies/CMakeFiles/p1_03_01_visibility_probe.dir/__/__/__/src/libarcx/path/arcx_path.c.o
+[87/87] Linking C shared library tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so
+UpdateCTestConfiguration  from :/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_system/DartConfiguration.tcl
+Parse Config file:/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_system/DartConfiguration.tcl
+Test project /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_system
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 12
+    Start 12: P1_03_01_DepSmokeC11
+
+12: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_system/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11
+12: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_system/tests/phase1/p1_03_01_dependencies
+12: Test timeout computed to be: 1500
+12: ARCX_DEP_TEST_MODE=SYSTEM
+12: compile_ARCHIVE_VERSION_NUMBER=3008011
+12: runtime_archive_version_number=3008011
+12: archive_version_string=libarchive 3.8.11
+12: archive_version_details=libarchive 3.8.11 zlib/1.4 liblzma/5.8.5 bz2lib/1.0.8 liblz4/1.11.1 libzstd/1.6.0 libxml2/2.15.4 openssl/4.1.0 libb2/bundled libacl/2.4.0
+12: codec_zlib=1.4
+12: codec_zstd=1.6.0
+12: codec_liblzma=5.8.5
+12: codec_liblz4=1.11.1
+12: codec_bzlib=1.0.8, 13-Jul-2019
+12: crypto_openssl=4.1.0
+12: crypto_cng=(null)
+12: codec_lzo2=(null)
+12: C2_03_bytes_per_block_0 set=0 open=0 err=none
+1/2 Test #12: P1_03_01_DepSmokeC11 .............   Passed    0.01 sec
+test 13
+    Start 13: P1_03_01_DepSmokeCpp17
+
+13: Test command: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_system/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17
+13: Working Directory: /home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_system/tests/phase1/p1_03_01_dependencies
+13: Test timeout computed to be: 1500
+13: CPP17_DEP_SMOKE_OK mode=SYSTEM ver=3008011
+2/2 Test #13: P1_03_01_DepSmokeCpp17 ...........   Passed    0.01 sec
+
+The following tests passed:
+	P1_03_01_DepSmokeC11
+	P1_03_01_DepSmokeCpp17
+
+100% tests passed out of 2
+
+Total Test time (real) =   0.02 sec
+LINUX_SYSTEM_OFFLINE=PASS

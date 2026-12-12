@@ -1,7 +1,7 @@
 # ARCX `P1-03` 依赖工程可行性与供应链审查（`OPEN-P103-01` & `OPEN-P103-02`，R2 核正版）
 
 - **状态：** **`P1-03-00-R2 DESIGN REVIEW REQUIRED`**（设计方案已收敛形成 — **尚未构建或接入 `CMakeLists.txt`，未进行 `libarchive` 实际编译验证**）
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` · R2 `0f8debb` · **R2-C1 `086d08dcad09e78339f8fd05355cc08b7dede935` · CI Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)**（仅验证既有构建/P1-02B）
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` · R2 `0f8debb` · R2-C1 前基线 `086d08d` (`48941701765`) · **R2-C1 提交 `df91476f8462844b246a5db754d5c205cdfbee48` · CI Run [`48944499124`](https://github.com/xiaokanchengyang/arcx/actions/runs/48944499124)**（仅验证既有构建/P1-02B）
 - **上游核查依据：** [`libarchive v3.8.11 CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/CMakeLists.txt)、[`libarchive v3.8.11 libarchive/CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/libarchive/CMakeLists.txt)、[`zlib v1.4 CMakeLists.txt`](https://github.com/madler/zlib/blob/v1.4/CMakeLists.txt)、[`cmake/ArcxDependencies.cmake`](../../../cmake/ArcxDependencies.cmake)、[`prepare_libarchive.sh`](../../phase0/p0_12_quality_pipeline/prepare_libarchive.sh)
 
 ---

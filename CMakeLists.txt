@@ -316,6 +316,10 @@ if(ARCX_BUILD_TESTS)
     arcx_add_p1_02b_internal_test(test_path_security_fuzz P1_02B_PathSecurityFuzz "tests/unit/test_path_security_fuzz.c")
 endif()
 
+if(ARCX_ENABLE_LIBARCHIVE AND BUILD_TESTING)
+    add_subdirectory(tests/phase1/p1_03_01_dependencies)
+endif()
+
 # Install rules & package config
 install(TARGETS ${ARCX_EXPORT_TARGETS}
     EXPORT arcxTargets

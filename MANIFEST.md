@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-02b-path-engine + P1-03-00-R2-C1 Design Review）
+# 文件清单（phase1-p1-02b-path-engine + P1-03-01 LibArchive Dependency Integration）
 
-本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 代码基线 `f87a0c4` Run `48932776888`、R1 `7e11d34` Run `48936765730`、R2 `0f8debb` Run `48938921392` 及 R2-C1 基线 `086d08d` Run `48941701765` 四平台 `PASS`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-00-R2` Backend Manager 终审一致性修订**（[`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)；**未启动 `P1-03-01` 编码，零 `Backend` C 源码与零 `libarchive` 引入**）。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **438 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **438 个** 受控文件及 `MANIFEST.md` 自身（共 **439 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 代码基线 `f87a0c4` Run `48932776888`、最终验收 Run `48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计基线 `df91476` Run `48944499124`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-01` LibArchive 3.8.11 与传递静态依赖工程集成**（[`P1_03_01_DEPENDENCY_REPORT.md`](P1_03_01_DEPENDENCY_REPORT.md) `IMPLEMENTED / VALIDATION REQUIRED`：Linux GCC/Clang 与 Windows MSVC/LLVM Clang 23.1.4 本机四工具链离线实测 `PASS`，云端 GitHub Actions CI `p1_03_01_{linux,windows}` `TO_VALIDATE`；**未启动 `P1-03-02` 编码，零 `Backend Manager` C 源码与零新增导出符号**）。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **463 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **463 个** 受控文件及 `MANIFEST.md` 自身（共 **464 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -14,6 +14,7 @@
 - `P1_02A_COMPLETION_REPORT.md`
 - `P1_02B_COMPLETION_REPORT.md`
 - `P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`
+- `P1_03_01_DEPENDENCY_REPORT.md`
 - `P1_03_BACKEND_MANAGER_DESIGN.md`
 - `PHASE0_BATCH2_REPORT.md`
 - `PHASE0_BATCH3_REPORT.md`
@@ -86,6 +87,9 @@
 - `include/arcx/export.h`
 - `include/arcx/types.h`
 - `include/arcx/version.h`
+- `scripts/cmake/bzip2_1.0.8_CMakeLists.txt`
+- `scripts/prepare_archive_deps.ps1`
+- `scripts/prepare_archive_deps.sh`
 - `scripts/prepare_utf8proc.ps1`
 - `scripts/prepare_utf8proc.sh`
 - `scripts/verify_p1_01a_linux.sh`
@@ -94,6 +98,8 @@
 - `scripts/verify_p1_02a_windows.ps1`
 - `scripts/verify_p1_02b_linux.sh`
 - `scripts/verify_p1_02b_windows.ps1`
+- `scripts/verify_p1_03_01_linux.sh`
+- `scripts/verify_p1_03_01_windows.ps1`
 - `scripts/verify_pe_exports.ps1`
 - `src/cli/main.c`
 - `src/libarcx/core/context.c`
@@ -426,6 +432,18 @@
 - `tests/phase1/p1_02b_reports/p1_02b_win_clang.log`
 - `tests/phase1/p1_02b_reports/p1_02b_win_msvc.log`
 - `tests/phase1/p1_02b_reports/p1_02b_win_summary.log`
+- `tests/phase1/p1_03_01_dependencies/CMakeLists.txt`
+- `tests/phase1/p1_03_01_dependencies/smoke.c`
+- `tests/phase1/p1_03_01_dependencies/smoke_cpp17.cpp`
+- `tests/phase1/p1_03_01_dependencies/visibility_probe.c`
+- `tests/phase1/p1_03_01_reports/p1_03_01_linux_linux-clang_portable.log`
+- `tests/phase1/p1_03_01_reports/p1_03_01_linux_linux-gcc_portable.log`
+- `tests/phase1/p1_03_01_reports/p1_03_01_linux_nobzip2.log`
+- `tests/phase1/p1_03_01_reports/p1_03_01_linux_summary.log`
+- `tests/phase1/p1_03_01_reports/p1_03_01_linux_system.log`
+- `tests/phase1/p1_03_01_reports/p1_03_01_win_clang.log`
+- `tests/phase1/p1_03_01_reports/p1_03_01_win_msvc.log`
+- `tests/phase1/p1_03_01_reports/p1_03_01_win_summary.log`
 - `tests/phase1/p1_03_design/DECISION_LOG.md`
 - `tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md`
 - `tests/phase1/p1_03_design/TEST_MATRIX.md`
@@ -439,5 +457,12 @@
 - `tests/unit/test_path_security_fuzz.c`
 - `tests/unit/test_tsan_cancel.c`
 - `tests/unit/test_version_build.c`
+- `third_party/licenses/bzip2-1.0.8-LICENSE`
+- `third_party/licenses/libarchive-3.8.11-COPYING`
+- `third_party/licenses/lz4-1.10.0-LICENSE`
 - `third_party/licenses/utf8proc-2.12.0-LICENSE.md`
+- `third_party/licenses/xz-5.8.5-COPYING`
+- `third_party/licenses/xz-5.8.5-COPYING.0BSD`
+- `third_party/licenses/zlib-1.4-LICENSE`
+- `third_party/licenses/zstd-1.5.7-LICENSE`
 - `third_party/sbom/arcx-dependencies.spdx.json`

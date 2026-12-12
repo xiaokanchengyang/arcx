@@ -9,6 +9,10 @@ win_logs/
 tests/phase0/*/build/
 tests/phase0/*/build_*/
 third_party/utf8proc/
+third_party/cache/
+third_party/src/
+third_party/build/
+third_party/staged/
 
 # Compiled objects, binaries, libraries & debug symbols
 *.o

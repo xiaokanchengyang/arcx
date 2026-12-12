@@ -1,0 +1,49 @@
+﻿=== ARCX P1-03-01 Windows Verification (MSVC + LLVM Clang, Offline Static LibArchive + Codec Stack) ===
+Root: C:\arcx-design-pack
+OS: Microsoft Windows NT 10.0.26300.0
+TIMESTAMP=2026-12-12T18:39:31+08:00
+FOUND cmake -> C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe
+VERSION cmake -> cmake version 4.3.1-msvc1
+FOUND ninja -> C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe
+FOUND cl -> C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\bin\HostX64\x64\cl.exe
+FOUND clang -> D:\change\LLVM\bin\clang.exe
+VERSION clang -> clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)
+FOUND clang++ -> D:\change\LLVM\bin\clang++.exe
+VERSION clang++ -> clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)
+FOUND llvm-readobj -> D:\change\LLVM\bin\llvm-readobj.exe
+FOUND dumpbin -> C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\bin\HostX64\x64\dumpbin.exe
+msvc_WIN_SYSTEM_REJECT=PASS (rc=1)
+msvc_CONFIGURE_RC=0
+msvc_BUILD_RC=0
+msvc_CTEST_RC=0
+msvc_PE_EXPORT_RC=0
+msvc_OVERALL=PASS
+CLANG_LANE_VERSION=clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)
+clang_WIN_SYSTEM_REJECT=PASS (rc=1)
+clang_CONFIGURE_RC=0
+clang_BUILD_RC=0
+clang_CTEST_RC=0
+clang_PE_EXPORT_RC=0
+clang_OVERALL=PASS
+
+--- 6. Negative Check: Cross-Toolchain Prefix Rejection (msvc pointed at win-clang staged) ---
+-- The C compiler identification is MSVC 19.52.37029.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.52.37025/bin/HostX64/x64/cl.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- ARCX deps [utf8proc]: PORTABLE offline verified (2.12.0, Unicode 18.0.0, UTF8PROC_STATIC, dir=C:/arcx-design-pack/third_party/utf8proc)
+CMake Error at cmake/ArcxDependencies.cmake:94 (message):
+  Toolchain prefix cross-contamination detected!
+System.Management.Automation.RemoteException
+  Current compiler expects staged toolchain 'win-msvc', but
+  'C:/arcx-design-pack/third_party/staged/win-clang/.arcx_deps_provenance.json'
+  belongs to 'win-clang'.
+Call Stack (most recent call first):
+  cmake/ArcxDependencies.cmake:425 (_arcx_configure_libarchive_portable)
+  CMakeLists.txt:50 (arcx_configure_dependencies)
+System.Management.Automation.RemoteException
+System.Management.Automation.RemoteException
+-- Configuring incomplete, errors occurred!
+WIN_CROSS_TOOLCHAIN_REJECT=PASS (rc=1)
