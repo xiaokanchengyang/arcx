@@ -1,8 +1,8 @@
 # ARCX `Backend Manager` 与四层能力探测架构规范（`P1-03-00-R2`）
 
-- **状态：** `PROPOSED_FOR_REVIEW`（**`P1-03-00-R2 DESIGN REVIEW REQUIRED`** — 本阶段**仅设计最终修订**，未实现任何 C 代码）
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 基线 `7e11d34` · **R2 基线 `0f8debb1123cf75a05eb8dfa4b651b2d3ebca368` · CI Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)**（仅验证既有构建，不代表未实现模块）
-- **关联文档：** [`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
+- **状态：** `PROPOSED_FOR_REVIEW`（**`P1-03-00-R2 DESIGN REVIEW REQUIRED`** — 本阶段**仅设计终审修订**，未实现任何 C 代码）
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · **R2-C1 基线 `086d08dcad09e78339f8fd05355cc08b7dede935` · CI Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)**（仅验证既有构建，不代表未实现模块）
+- **关联文档：** [`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
 
 ---
 
@@ -11,7 +11,7 @@
 `Backend Manager` 是 ARCX `0.1 Core Skeleton` 中连接核心执行环境（`core/`）与底层归档编解码依赖（`libarchive`）的唯一隔离控制面。其职责**严格收口为四项**：
 1. 维护编译期只读静态后端注册表（Static Backend Registry），严格隔离元数据与运行态；
 2. 在安全门禁、可取消 ZIP 执行门（`arcx_zip_probe_gate`）、全局探针预留预算与 Single-Flight 守卫下执行 L1–L4 固有能力探测；
-3. 管理**纯固有能力、与 Context 资源限额解耦**的有界进程级缓存，并在返回快照时按调用方 `arcx_context *` 执行只读资格叠加；
+3. 管理**纯固有能力、与 Context 资源限额解耦**的有界进程级缓存，并在返回快照时独立计算 **`execution_eligibility`**（**绝不修改固有 `capability_state`**）；
 4. 为后续 `P1-04` 诊断接口（`doctor`/`backends`/`formats`）和未来 `Policy Engine` 提供诚实证据分层（区分 `THREAD_OPTION_ACCEPTED` vs `MULTITHREAD_EXECUTION`）的不可变 `arcx_capability_report *`。
 
 **严格禁止边界：** `Backend Manager` 在 `P1-03` 中**不**提供归档解压、压缩、条目列表执行入口，**不**接触磁盘写盘路径，**不**依赖 `src/libarcx/path/`，且在 `include/arcx/` 中**绝对不暴露 `<archive.h>` 或平台原生句柄**。
@@ -67,18 +67,21 @@ arcx_result_status (*probe_micro_l4)(
 
 ### 2.2 精确缓存键、三分隔离模型与 `probe_epoch` 生命周期
 
-1. **三类概念绝对解耦（`D-BM-10`）：**
+1. **三类概念绝对解耦（`D-BM-10` & `D-BM-14` & `D-BM-15`）：**
    - **`Backend Intrinsic Capability`（全局共享缓存）：** 记录后端客观固有能力，严格归属于唯一缓存键：
      `cache_key = (backend_id, format_id, filter_id, operation, feature, runtime_fingerprint_digest, probe_protocol_version)`
      **`arcx_context` 的 `max_codec_memory_bytes` / `max_total_size_bytes` / `max_elapsed_ms` 绝不参与该缓存键！**
-   - **`Context Execution Constraints`（per-Context 非缓存资格叠加）：** 在 `arcx_capability_query_run(ctx, ...)` 构造**本次私有** `arcx_capability_report` 时，对 `ctx->limits`（尤其 `max_codec_memory_bytes`）做后置**Context Eligibility Overlay** 检查：
-     - 若某固有能力所需保守解码/编码器内存高于 `ctx->limits.max_codec_memory_bytes`（如 `Context A = 256 KiB` 查询 `xz MT`），或 `ctx` 要求强限制而底层 `libarchive` 无可限能力，只在 Context A **本次私有 `report`** 内将其标为受上下文预算排斥（例如 `UNKNOWN` / `RESOURCE_LIMIT` 资格不足说明，`evidence_source = "CTX:budget_gate(req>ctx_limit)"`），**绝不写入、绝不覆写全局缓存**；
-     - 同一时间点前后紧接查询的 `Context B (max_codec_memory_bytes = 512 MiB)` 仍准确读到未被污染的 `Backend Intrinsic Capability`（而 `A` 在 `B` 跑完之后再次查询，也依旧因自身 Overlay 拦截而**不会误获超额执行资格**！）。
-   - **`Probe Resource Budget`（独立全局并发探针资源池）：**
+   - **`Context Execution Constraints` 与独立 `execution_eligibility`（per-Context 非缓存字段）：** `capability_state != execution_eligibility`！在 `arcx_capability_query_run(ctx, ...)` 构造**本次私有** `arcx_capability_report` 时，**`entry.state` 始终保持真实的后端固有能力状态（例如 `xz MT` 保持 `LIMITED`，绝不因 Context A 预算不足而被篡改为 `UNKNOWN`）**；同时针对 `ctx->limits` 独立评估 **`entry.eligibility`**：
+     - `ARCX_CAP_ELIG_NOT_EVALUATED (0)`：固有能力自身处于 `UNKNOWN`/`UNSUPPORTED`/`DISABLED`/`UNAVAILABLE` 时置位；
+     - `ARCX_CAP_ELIG_ELIGIBLE (1)`：当前 `ctx->limits` 允许执行该能力；
+     - `ARCX_CAP_ELIG_REJECTED_RESOURCE_LIMIT (2)`：后端具备该能力，但 `ctx->limits`（如 `max_codec_memory_bytes = 256 KiB` < 所需估算下限或要求强限而 `libarchive` 无可限能力）拒绝执行，`eligibility_reason` 注明拒绝原因。
+     因此 Context A（`256 KiB`）与 Context B（`512 MiB`）在交错执行后读到的固有 `state` 完全一致，各按自身 `limits` 独立获得正确的 `eligibility`！
+   - **`Probe Resource Budget`（独立协作预留池 — 非 OS 级硬 RSS 沙箱）：**
      - `probe_output_buffer_max = 1 MiB`（初配 `64 KiB`）；
-     - `probe_single_codec_max = 16 MiB`（所有 L4 写探针限低内存参数如 `level=1, threads=2`；若单个未知/高消耗探针估算需求高于 `16 MiB` 或不可界定，直接跳过并返回瞬时 `UNKNOWN`）；
-     - **全局并发预留池 `global_active_probe_budget_cap = 32 MiB`**：任何并行跑起的非 ZIP L4 探针必须在启动前向管理器借用预算份额（`active_probe_budget_bytes += est_probe_bytes`），归还前若总占将超 `32 MiB`，则在 `cache_mutex` + `probe_cond` 上做**可取消定时等待**（`<= 5 ms` 唤醒检查取消），保证多格式探针并行时不致出现多倍高内存探针齐发打爆进程 RSS！
-     - **禁止持久化跳过状态：** 因探针预算暂时受限跳过、因预算不足拒跑、或被 `ctx` 取消中止的探针，**绝不允许**作为永久能力结论写入全局缓存！
+     - `probe_single_codec_max = 16 MiB`（所有 L4 探针必须有明确 `est_probe_bytes` 出处；对于高内存、内部堆不可事前估界或无法证明 `<= 16 MiB` 安全边界的编码器配置，例如 `xz -T4` 或无上限 MT 默认块分配，**直接拒绝执行 L4 探针并保留 `UNKNOWN`**）；
+     - **全局并发预留池 `global_active_probe_budget_cap = 32 MiB`**：**ZIP 探针与非 ZIP 探针共用同一全局预算池**（`zip_probe_gate` 之外的 ZIP 探针仍可与非 ZIP 探针同时运行，故必须共同计入 `active_probe_budget_bytes` 预留总额！）。预算不足时在 `cache_mutex` + `probe_cond` 做可取消 `<= 5 ms` 定时等待或跳过；
+     - **真实保证范围红线（`D-BM-14`）：** `32 MiB` 仅为对已知可估算编解码器的协作式内部预留上限，**不是 OS 级强制作业（`RLIMIT` / Job Memory Limit）保证，不能保证实际 OS 进程总 RSS 不超过 `32 MiB`**；
+     - **全路径成对释放 & 禁入缓存：** 无论正常提交、OOM、探测报错、锁等待取消、`BudgetPool` 等待取消还是过时 `epoch`，均必须严格成对归还 `active_probe_budget_bytes`；任何因资源不足跳过或取消的探针结果**绝不写入全局缓存**。
 
 2. **精确运行态指纹与 `probe_epoch` 过时丢弃契约：**
    - `arcx_runtime_fingerprint` 包含：`abi_magic`、`probe_protocol_version`、`dependency_mode` (`SYSTEM`/`PORTABLE`)、`compile_version_num`、`runtime_version_num`、`details_siphash`（含 `archive_version_details()` 与全量 `archive_*_version()` 子库串）与 `probe_epoch`。
@@ -102,7 +105,7 @@ stateDiagram-v2
     IN_FLIGHT_PROBE --> RUN_L4_PROBE: "Non-ZIP Parallel Execution"
     RUN_L4_PROBE --> COMMIT_CHECK: "Release Zip Gate (if ZIP) & Budget Reservation -> Lock cache_mutex"
     COMMIT_CHECK --> CONTEXT_OVERLAY: "If start_epoch == state.probe_epoch -> Commit Intrinsic Cache (never skips/errors), else Discard Stale"
-    CONTEXT_OVERLAY --> [*]: "Apply Non-Cached Per-Context Limits Overlay -> Return Caller-Owned Snapshot"
+    CONTEXT_OVERLAY --> [*]: "Evaluate Per-Context execution_eligibility (state unchanged) -> Return Snapshot"
     CACHED_QUERY --> REPROBING: "FORCE_REPROBE OR L2 Fingerprint Changed"
     REPROBING --> L2_L3_READY: "probe_epoch++, Clear Cache, Broadcast probe_cond"
 ```
@@ -123,11 +126,31 @@ stateDiagram-v2
 - **`arcx_cap_confidence`：** `NONE=0`, `LOW=1`, `MEDIUM=2`, `HIGH=3`
 - **`arcx_cap_probe_mode`（全仓唯一命名）：** `UNSPECIFIED=0`, `SHALLOW=1`, `LAZY=2`, `FULL=3`, `FORCE_REPROBE=4`
 - **`arcx_backend_status`：** `UNAVAILABLE=0`, `READY=1`, `DEFERRED=2`
-- **`arcx_cap_enum_kind`：** `FORMAT=1`, `FILTER=2`, `OPERATION=3`, `FEATURE=4`, `STATE=5`, `CONFIDENCE=6`, `PROBE_MODE=7`, `BACKEND_STATUS=8`
+- **`arcx_cap_enum_kind`：** `FORMAT=1`, `FILTER=2`, `OPERATION=3`, `FEATURE=4`, `STATE=5`, `CONFIDENCE=6`, `PROBE_MODE=7`, `BACKEND_STATUS=8`, **`ELIGIBILITY=9`**
+- **`arcx_cap_eligibility`：** `NOT_EVALUATED=0`, `ELIGIBLE=1`, `REJECTED_RESOURCE_LIMIT=2`（**与 `arcx_cap_state` 正交分离：`capability_state != execution_eligibility`**）
 
-### 3.2 状态约束优先级与诚实分层原则
+### 3.2 状态约束优先级、诚实分层与 `execution_eligibility` 独立输出契约
 `DISABLED` > `UNAVAILABLE` > `UNSUPPORTED` > `UNKNOWN` > `LIMITED` > `SUPPORTED`。
 针对 `MULTITHREAD`（最高实证为 `THREAD_OPTION_ACCEPTED` -> **`LIMITED`**）与 `COMPRESSION_LEVEL`（无通用参数生效回读机制 -> **`LIMITED`**），全文严格禁止将“选项返回 `ARCHIVE_OK`”误报告为 `SUPPORTED + HIGH`。
+
+```c
+/* include/arcx/capability.h 条目结构体草案（PROPOSED_NOT_IN_WHITELIST，保持 8 个拟议符号不变） */
+typedef struct arcx_capability_entry {
+    uint32_t struct_size;
+    uint32_t version;
+    const char *backend_id;          /* Owned by immutable report snapshot */
+    arcx_format_id format_id;
+    arcx_filter_id filter_id;
+    arcx_cap_operation operation;
+    arcx_cap_feature feature;
+    arcx_cap_state state;              /* 纯后端固有能力（永不被 Context 预算篡改） */
+    arcx_cap_confidence confidence;    /* state 的置信度 */
+    arcx_cap_eligibility eligibility;  /* Context 执行资格：NOT_EVALUATED / ELIGIBLE / REJECTED_RESOURCE_LIMIT */
+    const char *evidence_source;     /* Owned by immutable report snapshot */
+    const char *reason;              /* Owned by immutable report snapshot */
+    const char *eligibility_reason;  /* Context 拒绝具体原因（ELIGIBLE/NOT_EVALUATED 时为 ""） */
+} arcx_capability_entry;
+```
 
 ---
 

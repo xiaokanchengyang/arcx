@@ -1,12 +1,13 @@
-# ARCX `P1-03-00-R2` Backend Manager 设计最终修订交付包
+# ARCX `P1-03-00-R2` Backend Manager 设计终审最终交付包
 
-- **文档状态：** **`P1-03-00-R2 DESIGN REVIEW REQUIRED`**（设计最终修订阶段 — **未生成任何 `src/libarcx/backend/`、`src/libarcx/capability/` 或 `include/arcx/capability.h` 代码**）
+- **文档状态：** **`P1-03-00-R2 DESIGN REVIEW REQUIRED`**（设计终审一致性修订 — **未生成任何 `src/libarcx/backend/`、`src/libarcx/capability/` 或 `include/arcx/capability.h` 代码**）
 - **仓库：** `https://github.com/xiaokanchengyang/arcx`
 - **基线：** 分支 `phase1-p1-02b-path-engine`
   - **R1 历史基线：** `7e11d34` · GitHub Actions Run [`48936765730`](https://github.com/xiaokanchengyang/arcx/actions/runs/48936765730)（4/4 PASS）
-  - **R2 修订基线：** **`0f8debb1123cf75a05eb8dfa4b651b2d3ebca368`** · 最近 CI Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（仅证明既有构建与 `P1-02B` 流水线通过，**不代表尚未实施的 Backend Manager**）
+  - **R2 初审基线：** `0f8debb` · GitHub Actions Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（4/4 PASS）
+  - **R2-C1 终审基线：** **`086d08dcad09e78339f8fd05355cc08b7dede935`** · 最新 CI Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)（仅证明既有构建与 `P1-02B` 流水线通过，**不代表尚未实施的 Backend Manager**）
 - **公共 C API 状态：** **`ARCX_API_FROZEN == 0`**，当前保持 **30/30** 精确公开导出符号不变
-- **关联设计与决策：** [`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-13`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
+- **关联设计与决策：** [`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
 
 ---
 
@@ -14,7 +15,7 @@
 
 详细模块化拓扑、缓存键与三分资源解耦状态机及可取消 ZIP 执行门时序见 [`docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)。核心架构铁律：
 1. **静态只读注册表：** `static const arcx_backend_descriptor * const k_static_backends[]` 永驻只读区，仅登记 `"libarchive"`（内置候选）与 `"external_process"`（`DEFERRED` 占位）。
-2. **三分模型与进程级固有缓存（`D-BM-10`）：** `Backend Intrinsic Capability`（共享只读缓存）与 `Context Execution Constraints`（per-Context 只读资格叠加）、`Probe Resource Budget`（独立全局并发预留上限 `<= 32 MiB`）彻底解耦；对呼叫方只交付独占不可变 `arcx_capability_report *`，即使全局缓存后续失效已返回报告仍保持有效。
+2. **三分模型、`execution_eligibility` 与进程级固有缓存（`D-BM-10` & `D-BM-14` & `D-BM-15`）：** `Backend Intrinsic Capability`（共享只读缓存，`entry.state`）与 `Context Execution Constraints`（独立 `entry.eligibility` + `eligibility_reason`，**绝不篡改固有 `state` 为 `UNKNOWN`**）和 `Probe Resource Budget`（独立全局并发预留池 `<= 32 MiB`，**非 OS 硬 RSS 沙箱**）彻底解耦；对呼叫方只交付独占不可变 `arcx_capability_report *`。
 3. **两级锁、Single-Flight 与可取消 ZIP 执行门（`D-BM-11`）：** `cache_mutex` 仅微秒级读写缓存；非 ZIP 探针可并行（受全局 `32 MiB` 预算预留约束）；所有 `ARCX_FMT_ZIP` 探针受基于 `platform/` `mutex + 5ms cond_timedwait` 的可取消 **`arcx_zip_probe_gate`** 串行保护，等待时随时响应 `arcx_context_request_cancel(ctx)` 并干净清理 `in_flight`；**绝不将同步第三方 CPU 调用宣称为可强行中断**。
 
 ---
@@ -37,18 +38,24 @@
 - **零调用禁止列表：** `archive_write_disk_*`、`archive_read_disk_*`、`archive_read_extract*`、`archive_read_support_format_all`、`archive_read_support_filter_all`、`*_by_name`、`*_by_ext`、`*_program`、`lrzip`、`grzip`、`setlocale`。
 - 任何注册/选项返回 **`ARCHIVE_WARN` (`!= ARCHIVE_OK`)** 立即 `archive_*_free()` 销毁句柄，并严格区分诱因：`UNAVAILABLE`（缺失原生库外部回退警告）vs `UNSUPPORTED`/`LIMITED`（选项或特性告警，保留 `archive_error_string()`，严禁一律错写为“外部进程回退”）。
 
-### 3.2 三分资源模型与独立 Probe Resource Budget（`D-BM-10`）
+### 3.2 三分资源模型、独立 Probe Resource Budget 真实边界与 `execution_eligibility`（`D-BM-10`, `D-BM-14`, `D-BM-15`）
 
-1. **`Backend Intrinsic Capability` vs `Context Execution Constraints`：**
+1. **`Backend Intrinsic Capability` vs `Context Execution Constraints`（`capability_state != execution_eligibility`）：**
    - **缓存键：** `(backend_id, format_id, filter_id, operation, feature, runtime_fingerprint_digest, probe_protocol_version)`，校验 `start_epoch == state.probe_epoch`。**`ctx->limits.max_codec_memory_bytes` 严禁入键！**
-   - Low-budget Context（如 `Context A: 256 KiB`）与 High-budget Context（`Context B: 512 MiB`）**均共享客观固有能力结论**；`A` 的限制通过 **per-Context Eligibility Overlay** 仅施加在返回给 `A` 的私有 `report` 上，既不会把 `A` 的跳过结论写成 `UNKNOWN` 污染 `B`，也不会让 `A` 因 `B` 曾探通过而获得超额执行资格！
-2. **五域分离的独立 Probe Resource Budget：**
+   - Low-budget Context（如 `Context A: 256 KiB`）与 High-budget Context（`Context B: 512 MiB`）读取到的固有 **`entry.state` 始终客观一致（如 `xz MT` 保持 `LIMITED`，绝不因 `Context A` 改写成 `UNKNOWN`）**；各自预算约束仅独立计算在私有 `report` 的 **`entry.eligibility`**（`ELIGIBLE` / `REJECTED_RESOURCE_LIMIT` / `NOT_EVALUATED`）与 **`entry.eligibility_reason`** 中！
+2. **五域分离的 Probe Resource Budget（明确非 OS 硬 RSS 限制）：**
    - **1) Probe Output Buffer：** 初始 `64 KiB`，硬上限 `<= 1 MiB`；
-   - **2) Codec Internal Memory：** `MULTITHREAD` L4 写探针强约束最低配置（`threads=2, level=1`），估算编码需求 **`<= 16 MiB`**；超出 `16 MiB` 或无法估界的高消耗探针直接跳过；
-   - **3) Global Concurrent Probe Budget Pool（并发预留总额控制）：** 全进程所有同时处于运行态的 L4 探针须向 `active_probe_budget_bytes` 借用配额，**并发总预留硬上限 `<= 32 MiB`**（如 `tar+xz MT`、`tar+zstd MT` 并行发起时不至总 RSS 暴涨），额满时新探针通过 `probe_cond` 做可取消定时等待或跳过；
+   - **2) Codec Internal Memory & 可追溯 `est_probe_bytes`：** 单探针编码估算上限 **`<= 16 MiB`**，**禁止任意拍脑袋估算**，各算法须具明确来源（保守估算 = 算法理论/默认工作状态上界 × 安全余量）：
+     - `gzip`：`512 KiB`（RFC 1951 32 KiB 窗口 + zlib deflate 状态 `P0-03`）；
+     - `lz4`：`4 MiB`（level=1 微块 `<= 8 MiB` `P0-03`）；
+     - `bzip2`：`8 MiB`（900 KiB 块编码态 `P0-03`）；
+     - `zstd -T2 level=1`：`8 MiB`（`ZSTD_WINDOWLOG` + 2 线程低预设保守乘数 `P0-03`）；
+     - `xz -T1 level=1`：`12 MiB`（preset 1 小字典估计）；
+     - **高内存或不可事前估算的编解码器（如 `xz -T4` 实测 `~191 MiB`，以及 `libarchive` 不暴露内部 `lzma_mt` 块分配的任意不可估界/超限配置）：直接拒绝运行 L4 探针并保留 `UNKNOWN`（`xz MT` 在 `[3.8.11]` 依赖 L3 `P0-03` 实证保持 `LIMITED`，不跑 `xz -T4` 探针！）**；
+   - **3) Global Concurrent Probe Budget Pool（ZIP 与非 ZIP 共享 `<= 32 MiB` 预留上限）：** **ZIP 探针与非 ZIP 探针共享同一全局预留总额 `active_probe_budget_bytes <= 32 MiB`**（因 ZIP 与非 ZIP 可并行同时运行，必须共同计入）。**明确声明：该 `32 MiB` 仅为内部协作预留准入限额，不提供 OS 级 `RLIMIT`/Job 硬 RSS 上限保证，不得宣称进程总 RSS 必定不超过 `32 MiB`！**
    - **4) Backend Internal State：** 单句柄 ~16–128 KiB，同步作用域结束前释放；
    - **5) Probe Cache Memory：** `<= 512` 条 / `<= 256 KiB`；
-   - **跳过不入缓存铁律：** 因 `Probe Resource Budget` 暂跳过/拒绝，或被 `ctx` 取消中止的探针结果**绝不写入全局缓存**。
+   - **成对释放与跳过禁入缓存：** 在**所有退出路径**（正常提交、OOM、探测报错、`BudgetPool` 等待取消、`zip_gate` 等待取消及 `start_epoch != state.probe_epoch` 过时丢弃）严格成对释放 `active_probe_budget_bytes`；因预算不足拒绝/跳过或取消的中止结果**绝不写入全局缓存**。
 
 ### 3.3 R2 修订版：能力证据分层与逐特性证明标准（重点修订 `MULTITHREAD`、`COMPRESSION_LEVEL`、`STREAM_WRITE`）
 
@@ -58,7 +65,7 @@
 | **`COMPRESSION_LEVEL`** **`[D-BM-09]`** | 必须区分三层：<br>1) **`OPTION_ACCEPTED`**：`set_options("compression-level=...") == ARCHIVE_OK` + 闭环无错；<br>2) **`EFFECTIVE_COMPRESSION_PARAMETER`**：在不引入外部进程的前提下，能实际观测流头标志或可压缩样本压缩比随等级变化而改变；<br>3) **`UNABLE_TO_VERIFY`**：`libarchive` **无**通用只读参数回读接口（不存在 `archive_write_get_compression_level`），微样本也无法分辨各等级编码差别。 | - 若仅运行参数接受 + 微样本闭环（`0.1` 默认模式）：**一律标为 `LIMITED`（`reason: OPTION_ACCEPTED; libarchive provides no generic verification API for effective compression level`）**，**绝不靠 `ARCHIVE_OK` 标 `SUPPORTED + HIGH`**！ |
 | **`CORE_OP`: `READ` / `WRITE`** | `WRITE`：显式开关 + `16B` 样本写入 `== ARCHIVE_OK`（零 `WARN`）；`READ`：使用 `.rodata` 内置独立微样本（及闭环对照样本）调 `archive_read_open_memory` 逐字节校验读回 | `tar_ustar` -> **`LIMITED`**（L3 100/155B 限制）；任一步错 -> **`UNSUPPORTED`** / 缺库 -> **`UNAVAILABLE`** |
 | **`CORE_OP`: `STREAM_READ`** | 必走 `archive_read_open()` 自定义分块读回调，**`seek_cb = NULL` 且 `skip_cb = NULL`**（严禁 `open_memory` 替代） | `zip` 必验 `size_is_set()==0` -> **`LIMITED`**；`7zip` 报 `Seek error` -> **`UNSUPPORTED`** |
-| **`CORE_OP`: `STREAM_WRITE`** **`[D-BM-13]`** | 严禁仅靠 `archive_write_open_memory()` 替代非可寻址流写入契约！必须使用 **`archive_write_open(a, &sink, open_cb, write_cb, close_cb)`（无 seek/skip 回调）**并实测 `libarchive 3.8.11` `archive_write.c:430-491, 521-581` 真实契约：<br>1) **多块尺寸 + 短写重试（`0 < ret <= length`）**：分 `1 B`/`7 B`/`64 B`/`512 B` 上限短写接收 `>= 8 KiB` 多块流，验证库内循环续写完整性且对应 `READ`/`STREAM_READ` 100% 字节还原；<br>2) **`ret == 0` 与 `ret == -1` 零死循环中止**：依据 `archive_write.c:434,460,479,558` (`if (bytes_written <= 0) return ARCHIVE_FATAL`)，验证返回 `0` 与返回 `-1`（置 `archive_set_error()`）均立刻返回 `ARCHIVE_FATAL`；<br>3) **`close_cb` 错误传播**：验证 `close_cb` 返回 `ARCHIVE_FAILED`/`ARCHIVE_FATAL` 精确传出 `archive_write_close()`（`archive_write.c:574`）且 `archive_write_free()` 零泄漏。 | 若在测试注入回调错时正常传播退出 -> 验证通过；正常非可寻址全写出还原通过（且无 L3 路径受限如 `tar_ustar`）-> **`SUPPORTED + HIGH`** |
+| **`CORE_OP`: `STREAM_WRITE`** **`[D-BM-13, D-BM-16]`** | 严禁仅靠 `archive_write_open_memory()` 替代非可寻址流写入契约！必须使用 **`archive_write_open(a, &sink, open_cb, write_cb, close_cb)`（无 seek/skip 回调）**，覆盖 `libarchive 3.8.11` `archive_write.c` 全部 4 条写入分支：<br>1) **Branch 1 (`buffer_size == 0`, `430-440`)** 与 **Branch 3 (直接整块写, `475-483`)**：均无上游 overrun 检查；**必须由 ARCX 自有 `write_cb` 边界主动断言并钳制 `0 <= ret <= length`**，绝不依赖 `libarchive` 全部路径自检！<br>2) **Branch 2 (缓冲刷出, `443-473`)** 与 **Branch 4 (`archive_write_client_close()`, `522-581`)**：均检查 `bytes_written > to_write` 并对 `<= 0` 返回 `ARCHIVE_FATAL`；<br>3) **验证短写 (`1 B`/`7 B`/`64 B`/`512 B`)、`0`/`-1` 零死循环立刻退出、`close_cb` 错误传播及多块 (`>= 16 KiB`) 读回逐字节还原。** | 正常短写与多块四分支全写出还原通过（且无 L3 路径限制如 `tar_ustar`）-> **`SUPPORTED + HIGH`**；回调注入故障精准传播并 0 泄漏 |
 | **`ENCRYPTION_READ` / `WRITE`** | `READ`：必用内置加密微样本跑通 `add_passphrase` + **`archive_read_data_block()` 解密比对** + 错密/无密拒读 | 缺 OpenSSL/CNG -> **`UNAVAILABLE`**；`ZipCrypto WRITE` 永久 **`DISABLED`**；`0.1` `AES WRITE` **`DISABLED`** |
 | **`CODEC_MEMORY_LIMIT`** | 算法自身天然有界 `<= 8 MiB`（`gzip`/`bzip2`/`lz4`）-> **`SUPPORTED`** | `zstd` -> **`LIMITED (128 MiB)`**；`xz`/`lzma`/`lzip`/`7z`/`zipx` (`[3008000, 3008011]`) -> **`UNSUPPORTED`**（超 `3.8.11` 无超限拒绝证据 -> **`UNKNOWN`**） |
 | **`LARGE_FILE` / 未测扩展** | 未运行对应内存往返探针的 `SPARSE_FILES`/`SYMLINK`/`HARDLINK`/`RANDOM_ACCESS`（非 `tar`），或不可靠微测的 **`LARGE_FILE`** | 一律诚实保留 **`UNKNOWN` (`LOW`)**；`tar` 顺序容器 `RANDOM_ACCESS` -> **`UNSUPPORTED`** |
@@ -92,8 +99,9 @@
 
 1. **`arcx_zip_probe_gate` 与零死锁取消：** 见 [`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md) §4。`zip_gate_mutex` 与 `cache_mutex` 永不嵌套；等待 `zip_gate_busy` 期间使用 `5 ms` `cond_timedwait`（零忙等），收到 `arcx_context_request_cancel(ctx)` 后及时清理 `in_flight` 及 `BudgetPool` 预留并返回 `ARCX_STATUS_CANCELLED`；**`OPEN-02`（`0.1` 禁用多 Context 并发 ZIP 头部操作）继续原样保留**。
 2. **结构化指纹：** `abi_magic + probe_protocol_version + dependency_mode + compile_version_num + runtime_version_num + details_siphash + probe_epoch`；包管理器升级通过新进程重建堆缓存，同进程测试重载由 `FORCE_REPROBE` / L2 差异驱动 `probe_epoch++`；旧 `epoch` 并发结果严禁写入新缓存。
-3. **公共 ABI（`include/arcx/capability.h` — 维持收敛后的 **8 个** 拟议符号，`PROPOSED_NOT_IN_WHITELIST`）：**
-   - `arcx_capability_query_init`、`arcx_capability_query_run`、`arcx_capability_report_free`、`arcx_capability_report_get_backend_count`、`arcx_capability_report_get_backend_info`、`arcx_capability_report_get_entry_count`、`arcx_capability_report_get_entry`、`arcx_capability_enum_name`；
+3. **公共 ABI（`include/arcx/capability.h` — 维持收敛后的 **8 个** 拟议符号，`PROPOSED_NOT_IN_WHITELIST`，零新增导出函数）：**
+   - 8 个拟议符号保持不变：`arcx_capability_query_init`、`arcx_capability_query_run`、`arcx_capability_report_free`、`arcx_capability_report_get_backend_count`、`arcx_capability_report_get_backend_info`、`arcx_capability_report_get_entry_count`、`arcx_capability_report_get_entry`、`arcx_capability_enum_name`；
+   - **`arcx_capability_entry` 新增正交资格字段（`D-BM-15`）：** 在结构体内携带 `arcx_cap_state state`（纯固有能力，永不被 Context 预算篡改）以及独立的 `arcx_cap_eligibility eligibility`（`NOT_EVALUATED=0`、`ELIGIBLE=1`、`REJECTED_RESOURCE_LIMIT=2`）与 `const char *eligibility_reason`，同时将 `ARCX_CAP_ENUM_ELIGIBILITY=9` 纳入 `arcx_capability_enum_name`；
    - 统一仅用 `ARCX_CAP_PROBE_*`，`query.backend_id` 为调用期借用 NUL 结尾 ASCII（`NULL` 全选，`""` 拒报 `ARCX_ERR_INVALID_ARGUMENT`）；
    - **完整枚举无冲突（含 `C11 _Static_assert`、`C++17 static_assert` 及运行期域内遍历判重检查）：** 全部数值详见架构文档 §3.1；`*_ANY (0)` 严禁出现在输出 `entry`；`*_INVALID (0x7FFFFFFF)` 严禁作为合法输入或输出。
 
@@ -102,9 +110,9 @@
 ## 6. 依赖状态与未决风险清单（诚实保留）
 
 1. **`OPEN-P103-01` & `OPEN-P103-02`（当前状态：`DESIGN_SPECIFIED / NOT_BUILT_YET`，待 `P1-03-01` 实建验证）：**
-   - 已核对上游 `libarchive 3.8.11` 全部 CMake 选项与输出规则（修正 **`ENABLE_BZip2`** 与 Windows 静态输出 **`archive.lib`**，明确显式关闭无关传递库、`/MD` 一致性、`ENABLE_OPENSSL=OFF` + Win32 `ENABLE_CNG=ON`）；
+   - 已核对上游 `libarchive 3.8.11` 全部显式开关（含 **`ENABLE_BZip2`**、**`ENABLE_WERROR`** Debug 默认 `ON` 须显式 `OFF`、**`ENABLE_*_SHARED`**/**`COVERAGE`**/**`CLANG_TIDY`**/**`INSTALL`**）与 Windows 静态输出 **`archive.lib`**，以及 `zlib 1.4` 静态目标 **`zlibstatic`** (`ZLIB::ZLIBSTATIC`) 与 Windows Release 实名 **`libzs.lib`**；
    - 已锁定 `libarchive 3.8.11`、`zlib 1.4`、`zstd 1.5.7`、`xz 5.8.5`、`lz4 1.10.0` 官方 URL/SHA-256 与许可证，**`bzip2 1.0.8` 诚实标注官方仅发 `SHA-512`、官方 `SHA-256 = UNRESOLVED`**（详见 [`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)）；
-   - 尚未执行实际构建验证（严禁把 R2 基线 CI `48938921392` 冒充已建 `libarchive`）。
+   - 尚未执行实际构建验证（严禁把 R2-C1 基线 CI `48941701765` 冒充已建 `libarchive`）。
 2. **既有开放项原样保留：**
    - `OPEN-01` (`PARTIAL`)：Linux 缺 `en_US.UTF-8` locale；
    - `OPEN-02` (`PARTIAL` / `TO_VALIDATE`)：`libarchive 3.8.11` ZIP `mktime`/`localtime_r` `libc` TSan 竞态；

@@ -1,8 +1,8 @@
 # ARCX `P1-03` 依赖工程可行性与供应链审查（`OPEN-P103-01` & `OPEN-P103-02`，R2 核正版）
 
 - **状态：** **`P1-03-00-R2 DESIGN REVIEW REQUIRED`**（设计方案已收敛形成 — **尚未构建或接入 `CMakeLists.txt`，未进行 `libarchive` 实际编译验证**）
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 基线 `7e11d34` · R2 基线 `0f8debb1123cf75a05eb8dfa4b651b2d3ebca368` · CI Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（仅验证既有构建/P1-02B）
-- **上游核查依据：** [`libarchive v3.8.11 CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/CMakeLists.txt)、[`libarchive v3.8.11 libarchive/CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/libarchive/CMakeLists.txt)、[`cmake/ArcxDependencies.cmake`](../../../cmake/ArcxDependencies.cmake)、[`prepare_libarchive.sh`](../../phase0/p0_12_quality_pipeline/prepare_libarchive.sh)
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` · R2 `0f8debb` · **R2-C1 `086d08dcad09e78339f8fd05355cc08b7dede935` · CI Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)**（仅验证既有构建/P1-02B）
+- **上游核查依据：** [`libarchive v3.8.11 CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/CMakeLists.txt)、[`libarchive v3.8.11 libarchive/CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/libarchive/CMakeLists.txt)、[`zlib v1.4 CMakeLists.txt`](https://github.com/madler/zlib/blob/v1.4/CMakeLists.txt)、[`cmake/ArcxDependencies.cmake`](../../../cmake/ArcxDependencies.cmake)、[`prepare_libarchive.sh`](../../phase0/p0_12_quality_pipeline/prepare_libarchive.sh)
 
 ---
 
@@ -35,7 +35,7 @@ ENDIF(NOT WIN32 OR CYGWIN OR NOT BUILD_SHARED_LIBS)
 | CMake 开关（精确拼写） | 上游默认值 (`v3.8.11`) | 选项存在 | Linux PORTABLE 设定 | Windows MSVC PORTABLE 设定 | Windows Clang PORTABLE 设定 | 是否引入额外依赖 / 许可证 & 能力报告影响 |
 |---|---:|:---:|---|---|---|---|
 | **`BUILD_SHARED_LIBS`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 无；使 `archive_static` 输出 `libarchive.a` / `archive.lib` |
-| **`ENABLE_WERROR`** | `ON`(Debug)/`OFF` | 是 | `OFF` | `OFF` | `OFF` | 避免上游源码随新编译器产生无关告警阻塞构建 |
+| **`ENABLE_WERROR`** | **`ON` (`Debug`) / `OFF` (其他)** *(见 `CMakeLists.txt:109-113`)* | 是 | `OFF` | `OFF` | `OFF` | **必须显式设 `OFF`**：上游在 `Debug` 下默认 `ON`，防止新编译器无害告警破坏 ASan/TSan Debug 构建 |
 | **`ENABLE_ZLIB`** | `ON` | 是 | `ON` | `ON` | `ON` | 链接 `zlib 1.4` (`Zlib`)；缺失则 `gzip`/`zip(deflate)` 标 **`UNAVAILABLE`** |
 | **`ENABLE_ZSTD`** | `ON` | 是 | `ON` | `ON` | `ON` | 链接 `zstd 1.5.7` (`BSD-3-Clause`)；缺失则 `zstd`/`zip_zstd` 标 **`UNAVAILABLE`** |
 | **`ENABLE_LZMA`** | `ON` | 是 | `ON` | `ON` | `ON` | 链接 `xz 5.8.5` (`0BSD`)；缺失则 `xz`/`lzma`/`7zip` LZMA 标 **`UNAVAILABLE`** |
@@ -58,7 +58,12 @@ ENDIF(NOT WIN32 OR CYGWIN OR NOT BUILD_SHARED_LIBS)
 | **`ENABLE_ACL`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | `0.1` 不落盘亦无 `libacl` 依赖 |
 | **`ENABLE_XATTR`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 禁止系统 `libattr` 渗入 |
 | **`ENABLE_ICONV`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | Windows 原生用 Win32 CP_UTF8/UTF-16；`P1-03` L4 探针仅 ASCII 样本，无 `libiconv` 许可证传染问题 |
-| **`ENABLE_TAR` / `_CPIO` / `_CAT` / `_UNZIP` / `_TEST`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 仅编纯静态库，零 `libarchive` CLI/测试产物 |
+| **`ENABLE_TAR` / `_CPIO` / `_CAT` / `_UNZIP`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 仅编纯静态库，零上游 CLI 工具二进制产物 |
+| **`ENABLE_TAR_SHARED` / `_CPIO_SHARED` / `_CAT_SHARED` / `_UNZIP_SHARED`** | `FALSE` (`OFF`) | 是 | `OFF` | `OFF` | `OFF` | 显式禁止任何动态 CLI 变体启用，保证仅静态库链路 |
+| **`ENABLE_TEST`** | `ON` | 是 | `OFF` | `OFF` | `OFF` | 禁用上游测试可执行文件 |
+| **`ENABLE_COVERAGE`** | `FALSE` (`OFF`) *(若 `ON` 会自动开 `ENABLE_TEST`)* | 是 | `OFF` | `OFF` | `OFF` | 严禁触发额外覆盖率插桩与隐式测试启用 |
+| **`ENABLE_INSTALL`** | `ON` | 是 | **`ON`** | **`ON`** | **`ON`** | **显式固定 `ON`**：确保头文件与 `libarchive.a` / `archive.lib` 正确安装至受控 `staged` 前缀 |
+| **`ENABLE_CLANG_TIDY`** | `OFF` | 是 | `OFF` | `OFF` | `OFF` | 代码静态检查由 ARCX 独立质量流水线控制 |
 | **`MSVC_USE_STATIC_CRT`** | `OFF` | 是 | — | `OFF` | `OFF` | 统一使用动态 CRT `/MD`，对齐 ARCX 主工程 |
 
 ---
@@ -90,19 +95,25 @@ ENDIF(NOT WIN32 OR CYGWIN OR NOT BUILD_SHARED_LIBS)
 | **Windows MSVC / LLVM Clang** | **`UNSUPPORTED`** *(CMake `FATAL_ERROR`)* | **SUPPORTED** | 与 `utf8proc` 一致。`msvc` 与 `clang` 各自编译至独立前缀（`third_party/staged/win-msvc` 与 `third_party/staged/win-clang`），防止工具链/CRT 混用。 |
 | **macOS** | `DEFERRED` (`OPEN-03`) | `DEFERRED` (`OPEN-03`) | 本阶段不作实机验证宣称。 |
 
-### 4.2 Windows 静态产物、链接顺序与符号隐藏
+### 4.2 `zlib 1.4` CMake 构建配置、Windows 静态产物 `libzs.lib` 及链接契约
 
-- **安装目录结构（以 `third_party/staged/win-msvc` 为例）：**
-  - `include/`：`archive.h`, `archive_entry.h`, `zlib.h`, `zstd.h`, `lzma.h`, `lz4.h`（如有 `bzip2` 则加 `bzlib.h`；**仅对 `libarcx` 私有目标可见**）
+经核验 [`zlib v1.4 CMakeLists.txt`](https://github.com/madler/zlib/blob/v1.4/CMakeLists.txt)（`22-25, 236-239, 301-338, 368-382` 行）：
+- **显式 `zlib 1.4` PORTABLE 构建开关：** `-DZLIB_BUILD_TESTING=OFF -DZLIB_BUILD_SHARED=OFF -DZLIB_BUILD_STATIC=ON -DZLIB_INSTALL=ON`；
+- **实际输出目标与产物名称：** 目标 `zlibstatic`（导出 `ZLIB::ZLIBSTATIC` 于 `lib/cmake/zlib/ZLIB-static.cmake`）：
+  - 在 `WIN32` 上游设 `zlib_static_suffix = "s"`（Debug 后缀 `"d"`），且 **`if(MSVC)`** 设 `ARCHIVE_OUTPUT_NAME libzs` -> **Windows MSVC Release 预期安装产物为 `lib/libzs.lib`**（Debug 为 `lib/libzsd.lib`；若 Windows Clang 驱动未置位 `MSVC`，`else(MSVC)` 分支将产出 `zs` 变体，**两者均标 `TO_VALIDATE` @ `P1-03-01` 实测为准！**）；
+  - **Linux：** 预期安装产物为 `lib/libz.a`。
+- **`libarchive` 配置集成：** 配置 `libarchive` 静态子工程时通过 `-DZLIB_INCLUDE_DIR="<staged>/include"` 与 `-DZLIB_LIBRARY="<staged>/lib/<resolved_zlib_static>"`（直接绑定真实产物或 `ZLIB::ZLIBSTATIC`）精确注入，不依赖 `FindZLIB` 模糊搜索。
+- **安装目录结构（以 `third_party/staged/win-msvc` 为例，`TO_VALIDATE`）：**
+  - `include/`：`archive.h`, `archive_entry.h`, `zlib.h`, `zconf.h`, `zstd.h`, `lzma.h`, `lz4.h`（如有 `bzip2` 则加 `bzlib.h`；**仅对 `libarcx` 私有目标可见，绝不传入公开头文件或消费者 `target_include_directories`**）
   - `lib/`：
-    - `archive.lib` *(注意：`-DBUILD_SHARED_LIBS=OFF` 下是 **`archive.lib`**，而非 `archive_static.lib`)*
-    - `zlibstatic.lib` *(或 `zlib` `PORTABLE` 静态名，视 `zlib 1.4` `CMakeLists.txt` 实测固定后写入校验表，目前构建产物名标 **`TO_VALIDATE` @ `P1-03-01`**)*
-    - `zstd_static.lib` / `zstd.lib`（`libzstd` CMake `ZSTD_BUILD_STATIC=ON, ZSTD_BUILD_SHARED=OFF` 产物，名称以 **`TO_VALIDATE` @ `P1-03-01`** 实编确认为准）
-    - `liblzma.lib`、`lz4.lib`、`bz2.lib`（同上，实编后写入 `.arcx_deps_manifest.sha256`）
-- **Windows MSVC / Clang 链接顺序（`ArcxDependencies.cmake`）：**
-  `archive.lib` -> `zstd` -> `liblzma` -> `lz4` -> `bz2`（若启用）-> `zlib` -> `bcrypt`（当 `ENABLE_CNG=ON`）
-  （Linux PORTABLE：`libarchive.a` -> `libzstd.a` -> `liblzma.a` -> `liblz4.a` -> `libbz2.a` -> `libz.a` -> `-lpthread`，叠加 `-Wl,--exclude-libs,ALL` 阻断底层符号进入 `libarcx.so`。）
-- **防虚假信任：** 校验 `staged` 前缀不依赖单个易篡改 `.stamp` 文件，而是检验包含静态库及关键头文件哈希的 **`staged/.arcx_deps_manifest.sha256`** 与 `ARCHIVE_VERSION_NUMBER == 3008011`。
+    - **`archive.lib`**（已由上游 `libarchive/CMakeLists.txt:277` 确认；Debug/Release 一致）
+    - **`libzs.lib`**（已由上游 `zlib 1.4` `CMakeLists.txt:237,327` 确认；`WIN32 Clang` 与 Debug 后缀实际产出 **`TO_VALIDATE` @ `P1-03-01`**）
+    - `zstd` / `lzma` / `lz4` / `bzip2` 静态库（各库实际生成文件名在 `P1-03-01` 首编验证后锁定写入 **`staged/.arcx_deps_manifest.sha256`**，`TO_VALIDATE`）
+- **未来 `ArcxDependencies.cmake` Imported Target 与链接顺序：**
+  - 通过 `add_library(Arcx::LibArchive STATIC IMPORTED)` + `add_library(Arcx::ZlibStatic STATIC IMPORTED)` 绑定受控前缀内通过 `file(SHA256 ...)` 验签的静态产物（并置 `LIBARCHIVE_STATIC` 私有宏，不传播至 `INTERFACE`）；
+  - **Windows MSVC / Clang 链接顺序：** `Arcx::LibArchive` (`archive.lib`) -> `zstd` -> `liblzma` -> `lz4` -> `bz2`（若启用）-> **`Arcx::ZlibStatic` (`libzs.lib`)** -> `bcrypt`（当 `ENABLE_CNG=ON`）
+  - **Linux `PORTABLE` 链接顺序：** `libarchive.a` -> `libzstd.a` -> `liblzma.a` -> `liblz4.a` -> `libbz2.a` -> **`libz.a`** -> `-lpthread`（叠加 `-Wl,--exclude-libs,ALL` 阻断底层符号进入 `libarcx.so`）。
+- **防虚假信任：** 校验 `staged` 前缀不依赖单个易篡改 `.stamp` 文件，而是逐文件检验包含 `archive.lib`/`libarchive.a`、`libzs.lib`/`libz.a` 及关键头文件的 **`staged/.arcx_deps_manifest.sha256`**，并核对 `ARCHIVE_VERSION_NUMBER == 3008011`。
 
 ### 4.3 许可证与 SPDX SBOM 计划
 
