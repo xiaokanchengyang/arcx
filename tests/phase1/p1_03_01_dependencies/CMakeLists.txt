@@ -75,15 +75,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(WIN32 AND ARCX_BUILD_SHARED AND ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED")
+    add_dependencies(p1_03_01_dep_smoke_c11 libarcx_shared)
+    add_dependencies(p1_03_01_dep_smoke_cpp17 libarcx_shared p1_03_01_dep_smoke_c11)
     add_custom_command(TARGET p1_03_01_dep_smoke_c11 POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "$<TARGET_FILE_DIR:p1_03_01_dep_smoke_c11>"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "$<TARGET_FILE:libarcx_shared>"
-            "$<TARGET_FILE_DIR:p1_03_01_dep_smoke_c11>"
+            "$<TARGET_FILE_DIR:p1_03_01_dep_smoke_c11>/$<TARGET_FILE_NAME:libarcx_shared>"
+        VERBATIM
     )
     add_custom_command(TARGET p1_03_01_dep_smoke_cpp17 POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "$<TARGET_FILE_DIR:p1_03_01_dep_smoke_cpp17>"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "$<TARGET_FILE:libarcx_shared>"
-            "$<TARGET_FILE_DIR:p1_03_01_dep_smoke_cpp17>"
+            "$<TARGET_FILE_DIR:p1_03_01_dep_smoke_cpp17>/$<TARGET_FILE_NAME:libarcx_shared>"
+        VERBATIM
     )
 endif()
 

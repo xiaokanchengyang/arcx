@@ -293,6 +293,10 @@ function(arcx_configure_dependencies)
         message(FATAL_ERROR "Network FetchContent is forbidden by ARCX dependency policy.")
     endif()
 
+    if(ARCX_ENABLE_LIBARCHIVE AND WIN32 AND ARCX_DEPENDENCY_MODE STREQUAL "SYSTEM")
+        _arcx_configure_libarchive_system()
+    endif()
+
     if(NOT ARCX_ENABLE_UTF8PROC)
         message(FATAL_ERROR "ARCX_ENABLE_UTF8PROC=ON is required in P1-02B+ (Path Engine depends on utf8proc 2.12.0).")
     endif()

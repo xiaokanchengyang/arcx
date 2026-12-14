@@ -124,7 +124,7 @@ run_portable_lane() {
         echo "LINUX_${lane^^}_PORTABLE=PASS"
     } >"$log" 2>&1
 
-    grep -E 'C2_03_bytes_per_block_0|tests passed|ELF_EXPORT_AUDIT_OK|LDD_STATIC_ISOLATION_OK|LINUX_.*_PORTABLE=' "$log" | tee -a "$SUMMARY_LOG"
+    grep -E 'C2_03_bytes_per_block_0|C2_03_BYTES_PER_BLOCK_ZERO|tests passed|ELF_EXPORT_AUDIT_OK|LDD_STATIC_ISOLATION_OK|LINUX_.*_PORTABLE=' "$log" | tee -a "$SUMMARY_LOG"
 }
 
 echo "=== ARCX P1-03-01 Linux Verification ===" | tee -a "$SUMMARY_LOG"
@@ -208,5 +208,56 @@ if [ "$tar_rc" -eq 0 ] || ! grep -q "Hash mismatch" "$WORK_ROOT/neg_tar.log"; th
     exit 1
 fi
 echo "NEGATIVE_TEST_PASS [corrupted_cached_tarball_sha256] (rc=$tar_rc, matched='Hash mismatch')" | tee -a "$SUMMARY_LOG"
+
+echo "--- 8. Extracted Source Tree Tamper & Integrity Tests (R1-04) ---" | tee -a "$SUMMARY_LOG"
+TAMPER_SRC_DIR="$WORK_ROOT/tamper_src"
+mkdir -p "$TAMPER_SRC_DIR"
+ARCX_DEPS_SRC_DIR="$TAMPER_SRC_DIR" "$ROOT/scripts/prepare_archive_deps.sh" --offline --skip-build >"$WORK_ROOT/src_init.log" 2>&1
+
+# 8a. Modify non-marker C file -> --fail-on-src-mismatch must reject
+chmod +w "$TAMPER_SRC_DIR/libarchive-3.8.11/libarchive/archive_read.c"
+printf '\n/* ARCX_TAMPER_TEST */\n' >> "$TAMPER_SRC_DIR/libarchive-3.8.11/libarchive/archive_read.c"
+set +e
+ARCX_DEPS_SRC_DIR="$TAMPER_SRC_DIR" "$ROOT/scripts/prepare_archive_deps.sh" --offline --skip-build --fail-on-src-mismatch >"$WORK_ROOT/src_tamper_mod.log" 2>&1
+rc_mod=$?
+set -e
+if [ "$rc_mod" -eq 0 ] || ! grep -q "SOURCE_INTEGRITY_MISMATCH" "$WORK_ROOT/src_tamper_mod.log"; then
+    echo "ERROR: Modified non-marker source file was not rejected!" >&2
+    cat "$WORK_ROOT/src_tamper_mod.log" >&2
+    exit 1
+fi
+echo "NEGATIVE_TEST_PASS [src_tamper_modified_non_marker] (rc=$rc_mod, matched='SOURCE_INTEGRITY_MISMATCH')" | tee -a "$SUMMARY_LOG"
+
+# 8b. Default mode wipes tampered tree & cleanly re-extracts from verified tarball
+ARCX_DEPS_SRC_DIR="$TAMPER_SRC_DIR" "$ROOT/scripts/prepare_archive_deps.sh" --offline --skip-build >"$WORK_ROOT/src_recover.log" 2>&1
+grep -q "SOURCE_EXTRACTED_AND_HASHED name=libarchive" "$WORK_ROOT/src_recover.log"
+echo "RECOVERY_TEST_PASS [src_tamper_reextracted_from_verified_tarball]" | tee -a "$SUMMARY_LOG"
+
+# 8c. Delete non-marker upstream file -> --fail-on-src-mismatch must reject
+rm -f "$TAMPER_SRC_DIR/zlib-1.4/deflate.c"
+set +e
+ARCX_DEPS_SRC_DIR="$TAMPER_SRC_DIR" "$ROOT/scripts/prepare_archive_deps.sh" --offline --skip-build --fail-on-src-mismatch >"$WORK_ROOT/src_tamper_del.log" 2>&1
+rc_del=$?
+set -e
+if [ "$rc_del" -eq 0 ] || ! grep -q "SOURCE_INTEGRITY_MISMATCH" "$WORK_ROOT/src_tamper_del.log"; then
+    echo "ERROR: Deleted non-marker source file was not rejected!" >&2
+    cat "$WORK_ROOT/src_tamper_del.log" >&2
+    exit 1
+fi
+echo "NEGATIVE_TEST_PASS [src_tamper_deleted_non_marker] (rc=$rc_del, matched='SOURCE_INTEGRITY_MISMATCH')" | tee -a "$SUMMARY_LOG"
+
+# 8d. Inject rogue extra file -> rebuild clean tree first, inject extra file, reject
+ARCX_DEPS_SRC_DIR="$TAMPER_SRC_DIR" "$ROOT/scripts/prepare_archive_deps.sh" --offline --skip-build >"$WORK_ROOT/src_recover2.log" 2>&1
+printf 'int rogue(void){return 0;}\n' > "$TAMPER_SRC_DIR/lz4-1.10.0/lib/rogue_injected.c"
+set +e
+ARCX_DEPS_SRC_DIR="$TAMPER_SRC_DIR" "$ROOT/scripts/prepare_archive_deps.sh" --offline --skip-build --fail-on-src-mismatch >"$WORK_ROOT/src_tamper_extra.log" 2>&1
+rc_extra=$?
+set -e
+if [ "$rc_extra" -eq 0 ] || ! grep -q "SOURCE_INTEGRITY_MISMATCH" "$WORK_ROOT/src_tamper_extra.log"; then
+    echo "ERROR: Unexpected extra source file was not rejected!" >&2
+    cat "$WORK_ROOT/src_tamper_extra.log" >&2
+    exit 1
+fi
+echo "NEGATIVE_TEST_PASS [src_tamper_unexpected_extra_file] (rc=$rc_extra, matched='SOURCE_INTEGRITY_MISMATCH')" | tee -a "$SUMMARY_LOG"
 
 echo "ALL_LINUX_P1_03_01_CHECKS=PASS" | tee -a "$SUMMARY_LOG"

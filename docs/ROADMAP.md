@@ -25,7 +25,7 @@
 
 - [x] `P1-01`：`CMake + Ninja` 构建体系、静态/动态库、符号隐藏与版本导出模型。（*`P1-01A` `PASS` — Run `47485478667`*）
 - [x] `P1-02`：`arcx_context` 生命周期（单线程使用，仅 `request_cancel` 跨线程；禁止多 Context 并发 ZIP 头部）、`arcx_path` / `collision_key` 路径碰撞引擎（`utf8proc 2.12.0`）、错误模型与未冻结 C11 公共 API 草案。（*`P1-02A` `PASS` — Run `47509815775`；`P1-02B` `ACCEPTED / PASS` — Run `48932776888` & `48933248657`，macOS `APFS`/`.dylib` 继续 `DEFERRED`*）
-- [~] `P1-03`：`Backend Manager` 静态注册表与四层能力探测框架（含可信度、`UNKNOWN`/`LIMITED`/`UNSUPPORTED`，禁止 `archive_write_disk`/`format_all`/`*_program`）。（*`P1-03-00`–`R2-C1` 设计主体已推送 `df91476` [Run `48944499124` 仅验证 `P1-02B`]；`P1-03-01` 离线依赖工程已实现 [`P1_03_01_DEPENDENCY_REPORT.md`](../P1_03_01_DEPENDENCY_REPORT.md) `IMPLEMENTED / VALIDATION REQUIRED` [Linux GCC/Clang 与 Windows MSVC/LLVM Clang 23.1.4 本机 `PASS`，云端 CI `TO_VALIDATE`]，尚未启动 `P1-03-02` Backend 业务编码或新增导出符号*）
+- [~] `P1-03`：`Backend Manager` 静态注册表与四层能力探测框架（含可信度、`UNKNOWN`/`LIMITED`/`UNSUPPORTED`，禁止 `archive_write_disk`/`format_all`/`*_program`）。（*`P1-03-00`–`R2-C1` 设计主体已推送 `df91476` [Run `48944499124` 仅验证 `P1-02B`]；`P1-03-01` 已完成 `P1-03-01-R1` 修复 [`P1_03_01_DEPENDENCY_REPORT.md`](../P1_03_01_DEPENDENCY_REPORT.md) `IMPLEMENTED / VALIDATION REQUIRED` [Linux GCC/Clang 与 Windows MSVC/LLVM Clang 23.1.4 本机 R1 全量 `PASS`，云端 CI `TO_VALIDATE`]，尚未启动 `P1-03-02` Backend 业务编码或新增导出符号*）
 - [ ] `P1-04`：`doctor`、`backends`、`formats` 基础诊断接口实现。
 - [ ] `P1-05`：零第三方依赖流式严格转义 JSON writer。
 - [ ] `P1-06`：单元测试、C11/C++17 消费者示例、ASan/UBSan 与 CI。

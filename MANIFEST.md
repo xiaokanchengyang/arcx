@@ -1,6 +1,6 @@
-# 文件清单（phase1-p1-02b-path-engine + P1-03-01 LibArchive Dependency Integration）
+# 文件清单（phase1-p1-02b-path-engine + P1-03-01-R1 LibArchive Dependency Integration）
 
-本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 代码基线 `f87a0c4` Run `48932776888`、最终验收 Run `48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计基线 `df91476` Run `48944499124`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-01` LibArchive 3.8.11 与传递静态依赖工程集成**（[`P1_03_01_DEPENDENCY_REPORT.md`](P1_03_01_DEPENDENCY_REPORT.md) `IMPLEMENTED / VALIDATION REQUIRED`：Linux GCC/Clang 与 Windows MSVC/LLVM Clang 23.1.4 本机四工具链离线实测 `PASS`，云端 GitHub Actions CI `p1_03_01_{linux,windows}` `TO_VALIDATE`；**未启动 `P1-03-02` 编码，零 `Backend Manager` C 源码与零新增导出符号**）。
+本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 代码基线 `f87a0c4` Run `48932776888` / `48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计基线 `df91476` Run `48944499124`，`P1-03-01` 提交 `f9fc3cc` Run `48966321015`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-01-R1` CI 修订、测试真实性与供应链完整性修正**（[`P1_03_01_DEPENDENCY_REPORT.md`](P1_03_01_DEPENDENCY_REPORT.md) `IMPLEMENTED / VALIDATION REQUIRED`：Linux GCC/Clang 与 Windows MSVC/LLVM Clang 23.1.4 本机四工具链 R1 全量 `PASS`，云端 GitHub Actions CI `p1_03_01_{linux,windows}` 待推送验证 `TO_VALIDATE`；**未启动 `P1-03-02` 编码，零 `Backend Manager` C 源码与零新增导出符号**）。
 下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **463 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **463 个** 受控文件及 `MANIFEST.md` 自身（共 **464 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`

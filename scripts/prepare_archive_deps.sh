@@ -22,16 +22,18 @@ TOOLCHAIN="linux-gcc"
 BUILD_TYPE="Release"
 ENABLE_BZIP2="ON"
 SKIP_BUILD=0
+FAIL_ON_SRC_MISMATCH=0
 
 usage() {
     cat <<'EOF'
 Usage: prepare_archive_deps.sh [OPTIONS]
-  --offline             Use pre-staged cache / tarball env vars only (default; zero network)
-  --download            Explicitly fetch missing official tarballs, then verify before extract
-  --toolchain NAME      linux-gcc (default) | linux-clang
-  --build-type TYPE     Release (default) | Debug | RelWithDebInfo
-  --enable-bzip2 ON|OFF Include bzip2 1.0.8 static build (default: ON)
-  --skip-build          Only verify and extract sources; do not configure/compile
+  --offline               Use pre-staged cache / tarball env vars only (default; zero network)
+  --download              Explicitly fetch missing official tarballs, then verify before extract
+  --toolchain NAME        linux-gcc (default) | linux-clang
+  --build-type TYPE       Release (default) | Debug | RelWithDebInfo
+  --enable-bzip2 ON|OFF   Include bzip2 1.0.8 static build (default: ON)
+  --skip-build            Only verify and extract sources; do not configure/compile
+  --fail-on-src-mismatch  Fail instead of cleanly re-extracting if extracted source tree mismatches manifest
 EOF
 }
 
@@ -43,6 +45,7 @@ while [ "$#" -gt 0 ]; do
         --build-type) shift; BUILD_TYPE="${1:?missing value for --build-type}" ;;
         --enable-bzip2) shift; ENABLE_BZIP2="${1:?missing value for --enable-bzip2}" ;;
         --skip-build) SKIP_BUILD=1 ;;
+        --fail-on-src-mismatch) FAIL_ON_SRC_MISMATCH=1 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "ERROR: Unknown argument '$1'" >&2; usage >&2; exit 2 ;;
     esac
@@ -96,7 +99,120 @@ compute_hash() {
     fi
 }
 
-# Arguments: name version filename url hash_algo expected_hash custom_tarball_env extract_subdir stamp_check_rel
+# Verify complete extracted source tree per-file SHA-256 manifest or generate it cleanly.
+# Prints "<manifest_sha256> <file_count>" on stdout if clean/generated.
+verify_or_generate_src_manifest() {
+    local mode="$1"
+    local dep_name="$2"
+    local out_dir="$3"
+    local wrapper_file="${4:-}"
+    python3 - "$mode" "$dep_name" "$out_dir" "$wrapper_file" <<'PY'
+import hashlib, pathlib, sys
+
+mode, dep_name, out_dir_s, wrapper_s = sys.argv[1:5]
+root = pathlib.Path(out_dir_s)
+manifest_path = root / ".arcx_src_manifest.sha256"
+meta_names = {".arcx_src_hash", ".arcx_src_manifest.sha256"}
+
+def scan_files():
+    items = {}
+    wrapper_present = False
+    for p in root.rglob("*"):
+        if p.is_symlink() or not p.is_file():
+            continue
+        rel = p.relative_to(root).as_posix()
+        if rel in meta_names:
+            continue
+        if dep_name == "bzip2" and rel == "CMakeLists.txt":
+            wrapper_present = True
+            continue
+        h = hashlib.sha256(p.read_bytes()).hexdigest()
+        items[rel] = h
+    return items, wrapper_present
+
+if mode == "generate":
+    items, wrapper_present = scan_files()
+    if wrapper_present:
+        raise SystemExit(f"ERROR: [{dep_name}] Unexpected CMakeLists.txt inside fresh upstream extract")
+    lines = [f"{items[k]}  {k}\n" for k in sorted(items.keys())]
+    manifest_bytes = "".join(lines).encode("utf-8")
+    manifest_path.write_bytes(manifest_bytes)
+    m_hash = hashlib.sha256(manifest_bytes).hexdigest()
+    print(f"{m_hash} {len(items)}")
+elif mode == "verify":
+    if not manifest_path.is_file():
+        raise SystemExit("missing .arcx_src_manifest.sha256")
+    raw_lines = manifest_path.read_text(encoding="utf-8").splitlines()
+    expected = {}
+    for line in raw_lines:
+        if not line.strip():
+            continue
+        parts = line.split("  ", 1)
+        if len(parts) != 2 or len(parts[0]) != 64:
+            raise SystemExit(f"malformed manifest line: {line}")
+        expected[parts[1]] = parts[0]
+    actual, wrapper_present = scan_files()
+    if wrapper_present and dep_name == "bzip2":
+        if not wrapper_s or not pathlib.Path(wrapper_s).is_file():
+            raise SystemExit("missing reference bzip2 wrapper CMakeLists.txt")
+        got_w = hashlib.sha256((root / "CMakeLists.txt").read_bytes()).hexdigest()
+        exp_w = hashlib.sha256(pathlib.Path(wrapper_s).read_bytes()).hexdigest()
+        if got_w != exp_w:
+            raise SystemExit(f"tampered bzip2/CMakeLists.txt (got={got_w}, exp={exp_w})")
+    missing = sorted(set(expected.keys()) - set(actual.keys()))
+    if missing:
+        raise SystemExit(f"missing {len(missing)} upstream file(s), first={missing[0]}")
+    extra = sorted(set(actual.keys()) - set(expected.keys()))
+    if extra:
+        raise SystemExit(f"unexpected {len(extra)} extra file(s), first={extra[0]}")
+    modified = [k for k in sorted(expected.keys()) if actual[k] != expected[k]]
+    if modified:
+        raise SystemExit(f"modified {len(modified)} file(s), first={modified[0]}")
+    m_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    print(f"{m_hash} {len(actual)}")
+else:
+    raise SystemExit(f"unknown mode {mode}")
+PY
+}
+
+PROV_META_JSON="$TOOL_BUILD_DIR/.arcx_dep_inputs.json"
+python3 - <<'PY' "$PROV_META_JSON"
+import json, sys
+open(sys.argv[1], "w", encoding="utf-8").write("{}\n")
+PY
+
+record_dep_input() {
+    local name="$1" ver="$2" url="$3" fname="$4" algo="$5" exp_h="$6" act_h="$7" src_dir="$8" man_h="$9" man_cnt="${10}" lic_id="${11}" lic_file="${12}"
+    python3 - <<'PY' "$PROV_META_JSON" "$ROOT" "$name" "$ver" "$url" "$fname" "$algo" "$exp_h" "$act_h" "$src_dir" "$man_h" "$man_cnt" "$lic_id" "$lic_file"
+import json, pathlib, sys
+meta_p, root_s, name, ver, url, fname, algo, exp_h, act_h, src_s, man_h, man_cnt, lic_id, lic_s = sys.argv[1:15]
+root = pathlib.Path(root_s).resolve()
+def rel_or_norm(p_s):
+    p = pathlib.Path(p_s).resolve()
+    try:
+        return p.relative_to(root).as_posix()
+    except ValueError:
+        return p.as_posix()
+data = json.loads(pathlib.Path(meta_p).read_text(encoding="utf-8"))
+data[name] = {
+    "name": name,
+    "version": ver,
+    "official_download_url": url,
+    "filename": fname,
+    "hash_algorithm": algo.upper(),
+    "expected_hash": exp_h,
+    "actual_hash": act_h,
+    "source_dir": rel_or_norm(src_s),
+    "source_manifest_hash": man_h,
+    "source_file_count": int(man_cnt),
+    "license_identifier": lic_id,
+    "license_file": rel_or_norm(lic_s),
+}
+pathlib.Path(meta_p).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+PY
+}
+
+# Arguments: name ver fname url algo exp_hash custom_path sub_dir check_rel lic_id lic_src_rel lic_dst_name
 fetch_and_verify() {
     local name="$1"
     local ver="$2"
@@ -107,26 +223,28 @@ fetch_and_verify() {
     local custom_path="$7"
     local sub_dir="$8"
     local check_rel="$9"
+    local lic_id="${10}"
+    local lic_src_rel="${11}"
+    local lic_dst_name="${12}"
 
     local target_tar="$CACHE_DIR/$fname"
+    local actual_tar_hash=""
 
     if [ -n "$custom_path" ]; then
         if [ ! -f "$custom_path" ]; then
             echo "ERROR: [$name] Provided tarball path does not exist: $custom_path" >&2
             exit 1
         fi
-        local got_custom
-        got_custom="$(compute_hash "$algo" "$custom_path")"
-        if [ "$got_custom" != "$exp_hash" ]; then
-            echo "ERROR: [$name] Hash mismatch for user-supplied tarball '$custom_path' ($algo=$got_custom, expected=$exp_hash). Refusing to overwrite or proceed." >&2
+        actual_tar_hash="$(compute_hash "$algo" "$custom_path")"
+        if [ "$actual_tar_hash" != "$exp_hash" ]; then
+            echo "ERROR: [$name] Hash mismatch for user-supplied tarball '$custom_path' ($algo=$actual_tar_hash, expected=$exp_hash). Refusing to overwrite or proceed." >&2
             exit 1
         fi
         cp "$custom_path" "$target_tar"
     elif [ -f "$target_tar" ]; then
-        local got_cached
-        got_cached="$(compute_hash "$algo" "$target_tar")"
-        if [ "$got_cached" != "$exp_hash" ]; then
-            echo "ERROR: [$name] Hash mismatch for existing cached tarball '$target_tar' ($algo=$got_cached, expected=$exp_hash). Refusing to overwrite corrupted file." >&2
+        actual_tar_hash="$(compute_hash "$algo" "$target_tar")"
+        if [ "$actual_tar_hash" != "$exp_hash" ]; then
+            echo "ERROR: [$name] Hash mismatch for existing cached tarball '$target_tar' ($algo=$actual_tar_hash, expected=$exp_hash). Refusing to overwrite corrupted file." >&2
             exit 1
         fi
     else
@@ -145,35 +263,72 @@ fetch_and_verify() {
             echo "ERROR: Need curl or wget for --download mode." >&2
             exit 1
         fi
-        local got_dl
-        got_dl="$(compute_hash "$algo" "$tmp_dl")"
-        if [ "$got_dl" != "$exp_hash" ]; then
+        actual_tar_hash="$(compute_hash "$algo" "$tmp_dl")"
+        if [ "$actual_tar_hash" != "$exp_hash" ]; then
             rm -f "$tmp_dl"
-            echo "ERROR: [$name] Downloaded archive FAILED $algo verification (got=$got_dl, expected=$exp_hash). Aborted before extraction." >&2
+            echo "ERROR: [$name] Downloaded archive FAILED $algo verification (got=$actual_tar_hash, expected=$exp_hash). Aborted before extraction." >&2
             exit 1
         fi
         mv "$tmp_dl" "$target_tar"
     fi
 
-    echo "DEP_VERIFIED name=$name version=$ver url=$url algo=${algo^^} hash=$exp_hash cache=$target_tar"
+    echo "DEP_VERIFIED name=$name version=$ver url=$url algo=${algo^^} hash=$actual_tar_hash cache=$target_tar"
 
     local out_dir="$SRC_BASE/$sub_dir"
     local stamp_file="$out_dir/.arcx_src_hash"
-    if [ -f "$stamp_file" ] && [ "$(cat "$stamp_file" 2>/dev/null || true)" = "${algo}:${exp_hash}" ] && [ -f "$out_dir/$check_rel" ]; then
-        return 0
+    local src_verified=0
+    local man_info=""
+
+    if [ -d "$out_dir" ]; then
+        local err_reason=""
+        if [ ! -f "$stamp_file" ] || [ "$(cat "$stamp_file" 2>/dev/null || true)" != "${algo}:${exp_hash}" ]; then
+            err_reason="tarball stamp mismatch or missing"
+        elif [ ! -f "$out_dir/$check_rel" ]; then
+            err_reason="missing expected source marker '$check_rel'"
+        else
+            set +e
+            man_info="$(verify_or_generate_src_manifest "verify" "$name" "$out_dir" "$BZIP2_CMAKE" 2>&1)"
+            local vrc=$?
+            set -e
+            if [ "$vrc" -eq 0 ]; then
+                src_verified=1
+            else
+                err_reason="$man_info"
+            fi
+        fi
+
+        if [ "$src_verified" -eq 0 ]; then
+            if [ "$FAIL_ON_SRC_MISMATCH" -eq 1 ]; then
+                echo "ERROR: [$name] SOURCE_INTEGRITY_MISMATCH: $err_reason" >&2
+                exit 1
+            fi
+            echo "SOURCE_INTEGRITY_MISMATCH [$name]: $err_reason -> wiping dirty tree and re-extracting cleanly from verified tarball"
+            rm -rf "$out_dir"
+        fi
     fi
 
-    rm -rf "$out_dir"
-    case "$fname" in
-        *.tar.xz) tar -xJf "$target_tar" -C "$SRC_BASE" ;;
-        *.tar.gz) tar -xzf "$target_tar" -C "$SRC_BASE" ;;
-        *) echo "ERROR: Unsupported archive suffix: $fname" >&2; exit 1 ;;
-    esac
-    [ -f "$out_dir/$check_rel" ] || {
-        echo "ERROR: [$name] Missing expected source marker '$out_dir/$check_rel' after extraction." >&2
-        exit 1
-    }
-    printf '%s:%s\n' "$algo" "$exp_hash" > "$stamp_file"
+    if [ "$src_verified" -eq 0 ]; then
+        rm -rf "$out_dir"
+        case "$fname" in
+            *.tar.xz) tar -xJf "$target_tar" -C "$SRC_BASE" ;;
+            *.tar.gz) tar -xzf "$target_tar" -C "$SRC_BASE" ;;
+            *) echo "ERROR: Unsupported archive suffix: $fname" >&2; exit 1 ;;
+        esac
+        [ -f "$out_dir/$check_rel" ] || {
+            echo "ERROR: [$name] Missing expected source marker '$out_dir/$check_rel' after extraction." >&2
+            exit 1
+        }
+        printf '%s:%s\n' "$algo" "$exp_hash" > "$stamp_file"
+        man_info="$(verify_or_generate_src_manifest "generate" "$name" "$out_dir" "$BZIP2_CMAKE")"
+        echo "SOURCE_EXTRACTED_AND_HASHED name=$name files=${man_info#* } manifest_sha256=${man_info%% *}"
+    fi
+
+    local man_sha="${man_info%% *}"
+    local man_cnt="${man_info#* }"
+    echo "SRC_MANIFEST_VERIFIED name=$name files=$man_cnt sha256=$man_sha"
+
+    cp "$out_dir/$lic_src_rel" "$LICENSE_DIR/$lic_dst_name"
+    record_dep_input "$name" "$ver" "$url" "$fname" "$algo" "$exp_hash" "$actual_tar_hash" "$out_dir" "$man_sha" "$man_cnt" "$lic_id" "$LICENSE_DIR/$lic_dst_name"
 }
 
 ZLIB_VER="1.4"
@@ -200,36 +355,28 @@ LA_VER="3.8.11"
 LA_URL="https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz"
 LA_SHA256="a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2"
 
-fetch_and_verify "zlib"       "$ZLIB_VER" "zlib-$ZLIB_VER.tar.xz"         "$ZLIB_URL" "sha256" "$ZLIB_SHA256" "${ARCX_ZLIB_TARBALL:-}"       "zlib-$ZLIB_VER"       "zlib.h"
-fetch_and_verify "zstd"       "$ZSTD_VER" "zstd-$ZSTD_VER.tar.gz"         "$ZSTD_URL" "sha256" "$ZSTD_SHA256" "${ARCX_ZSTD_TARBALL:-}"       "zstd-$ZSTD_VER"       "lib/zstd.h"
-fetch_and_verify "xz"         "$XZ_VER"   "xz-$XZ_VER.tar.xz"             "$XZ_URL"   "sha256" "$XZ_SHA256"   "${ARCX_XZ_TARBALL:-}"         "xz-$XZ_VER"           "src/liblzma/api/lzma.h"
-fetch_and_verify "lz4"        "$LZ4_VER"  "lz4-$LZ4_VER.tar.gz"           "$LZ4_URL"  "sha256" "$LZ4_SHA256"  "${ARCX_LZ4_TARBALL:-}"        "lz4-$LZ4_VER"         "lib/lz4.h"
-if [ "$ENABLE_BZIP2" = "ON" ]; then
-    fetch_and_verify "bzip2"  "$BZ2_VER"  "bzip2-$BZ2_VER.tar.gz"         "$BZ2_URL"  "sha512" "$BZ2_SHA512"  "${ARCX_BZIP2_TARBALL:-}"      "bzip2-$BZ2_VER"       "bzlib.h"
-fi
-fetch_and_verify "libarchive" "$LA_VER"   "libarchive-$LA_VER.tar.xz"     "$LA_URL"   "sha256" "$LA_SHA256"   "${ARCX_LIBARCHIVE_TARBALL:-}" "libarchive-$LA_VER"   "libarchive/archive.h"
-
-# Archive upstream licenses cleanly
-cp "$SRC_BASE/zlib-$ZLIB_VER/LICENSE"                 "$LICENSE_DIR/zlib-$ZLIB_VER-LICENSE"
-cp "$SRC_BASE/zstd-$ZSTD_VER/LICENSE"                 "$LICENSE_DIR/zstd-$ZSTD_VER-LICENSE"
-cp "$SRC_BASE/xz-$XZ_VER/COPYING"                     "$LICENSE_DIR/xz-$XZ_VER-COPYING"
+fetch_and_verify "zlib"       "$ZLIB_VER" "zlib-$ZLIB_VER.tar.xz"     "$ZLIB_URL" "sha256" "$ZLIB_SHA256" "${ARCX_ZLIB_TARBALL:-}"       "zlib-$ZLIB_VER"       "zlib.h"                  "Zlib"         "LICENSE"     "zlib-$ZLIB_VER-LICENSE"
+fetch_and_verify "zstd"       "$ZSTD_VER" "zstd-$ZSTD_VER.tar.gz"     "$ZSTD_URL" "sha256" "$ZSTD_SHA256" "${ARCX_ZSTD_TARBALL:-}"       "zstd-$ZSTD_VER"       "lib/zstd.h"              "BSD-3-Clause" "LICENSE"     "zstd-$ZSTD_VER-LICENSE"
+fetch_and_verify "xz"         "$XZ_VER"   "xz-$XZ_VER.tar.xz"         "$XZ_URL"   "sha256" "$XZ_SHA256"   "${ARCX_XZ_TARBALL:-}"         "xz-$XZ_VER"           "src/liblzma/api/lzma.h"  "0BSD"         "COPYING"     "xz-$XZ_VER-COPYING"
 [ -f "$SRC_BASE/xz-$XZ_VER/COPYING.0BSD" ] && cp "$SRC_BASE/xz-$XZ_VER/COPYING.0BSD" "$LICENSE_DIR/xz-$XZ_VER-COPYING.0BSD"
-cp "$SRC_BASE/lz4-$LZ4_VER/lib/LICENSE"               "$LICENSE_DIR/lz4-$LZ4_VER-LICENSE"
+fetch_and_verify "lz4"        "$LZ4_VER"  "lz4-$LZ4_VER.tar.gz"       "$LZ4_URL"  "sha256" "$LZ4_SHA256"  "${ARCX_LZ4_TARBALL:-}"        "lz4-$LZ4_VER"         "lib/lz4.h"               "BSD-2-Clause" "lib/LICENSE" "lz4-$LZ4_VER-LICENSE"
 if [ "$ENABLE_BZIP2" = "ON" ]; then
-    cp "$SRC_BASE/bzip2-$BZ2_VER/LICENSE"             "$LICENSE_DIR/bzip2-$BZ2_VER-LICENSE"
+    fetch_and_verify "bzip2"  "$BZ2_VER"  "bzip2-$BZ2_VER.tar.gz"     "$BZ2_URL"  "sha512" "$BZ2_SHA512"  "${ARCX_BZIP2_TARBALL:-}"      "bzip2-$BZ2_VER"       "bzlib.h"                 "bzip2-1.0.6"  "LICENSE"     "bzip2-$BZ2_VER-LICENSE"
 fi
-cp "$SRC_BASE/libarchive-$LA_VER/COPYING"             "$LICENSE_DIR/libarchive-$LA_VER-COPYING"
+fetch_and_verify "libarchive" "$LA_VER"   "libarchive-$LA_VER.tar.xz" "$LA_URL"   "sha256" "$LA_SHA256"   "${ARCX_LIBARCHIVE_TARBALL:-}" "libarchive-$LA_VER"   "libarchive/archive.h"    "BSD-2-Clause" "COPYING"     "libarchive-$LA_VER-COPYING"
 
 if [ "$SKIP_BUILD" -eq 1 ]; then
-    echo "SKIP_BUILD=1 requested; sources & licenses verified."
+    echo "SKIP_BUILD=1 requested; full source manifests & licenses verified."
     exit 0
 fi
 
 CC_RESOLVED="$(command -v "$CC_BIN")"
 CXX_RESOLVED="$(command -v "$CXX_BIN")"
 NINJA_RESOLVED="$(command -v ninja)"
+CMAKE_VERSION_STR="$(cmake --version | head -n 1)"
+NINJA_VERSION_STR="$("$NINJA_RESOLVED" --version)"
 CC_VERSION_STR="$("$CC_RESOLVED" --version | head -n 1)"
-echo "BUILDING_TOOLCHAIN=$TOOLCHAIN CC=$CC_RESOLVED ($CC_VERSION_STR) NINJA=$NINJA_RESOLVED BUILD_TYPE=$BUILD_TYPE STAGED_PREFIX=$STAGED_PREFIX"
+echo "BUILDING_TOOLCHAIN=$TOOLCHAIN CC=$CC_RESOLVED ($CC_VERSION_STR) CMAKE=$CMAKE_VERSION_STR NINJA=$NINJA_RESOLVED ($NINJA_VERSION_STR) BUILD_TYPE=$BUILD_TYPE STAGED_PREFIX=$STAGED_PREFIX"
 
 COMMON_CMAKE_ARGS=(
     -G Ninja
@@ -264,14 +411,12 @@ build_cmake_dep() {
     }
 }
 
-# 1. zlib 1.4
 build_cmake_dep "zlib" "$SRC_BASE/zlib-$ZLIB_VER" \
     -DZLIB_BUILD_TESTING=OFF \
     -DZLIB_BUILD_SHARED=OFF \
     -DZLIB_BUILD_STATIC=ON \
     -DZLIB_INSTALL=ON
 
-# 2. zstd 1.5.7
 build_cmake_dep "zstd" "$SRC_BASE/zstd-$ZSTD_VER/build/cmake" \
     -DZSTD_BUILD_PROGRAMS=OFF \
     -DZSTD_BUILD_TESTS=OFF \
@@ -282,7 +427,6 @@ build_cmake_dep "zstd" "$SRC_BASE/zstd-$ZSTD_VER/build/cmake" \
     -DZSTD_MULTITHREAD_SUPPORT=ON \
     -DZSTD_USE_STATIC_RUNTIME=OFF
 
-# 3. xz / liblzma 5.8.5
 build_cmake_dep "xz" "$SRC_BASE/xz-$XZ_VER" \
     -DBUILD_SHARED_LIBS=OFF \
     -DBUILD_TESTING=OFF \
@@ -296,16 +440,18 @@ build_cmake_dep "xz" "$SRC_BASE/xz-$XZ_VER" \
     -DXZ_TOOL_SYMLINKS=OFF \
     -DXZ_TOOL_SYMLINKS_LZMA=OFF
 
-# 4. lz4 1.10.0
 build_cmake_dep "lz4" "$SRC_BASE/lz4-$LZ4_VER/build/cmake" \
     -DLZ4_BUILD_CLI=OFF \
     -DBUILD_SHARED_LIBS=OFF \
     -DBUILD_STATIC_LIBS=ON \
     -DLZ4_POSITION_INDEPENDENT_LIB=ON
 
-# 5. bzip2 1.0.8 (if enabled)
 BZ2_LA_FLAGS=()
 if [ "$ENABLE_BZIP2" = "ON" ]; then
+    if grep -q "  CMakeLists.txt$" "$SRC_BASE/bzip2-$BZ2_VER/.arcx_src_manifest.sha256"; then
+        echo "ERROR: bzip2 upstream manifest unexpectedly contains CMakeLists.txt" >&2
+        exit 1
+    fi
     cp "$BZIP2_CMAKE" "$SRC_BASE/bzip2-$BZ2_VER/CMakeLists.txt"
     build_cmake_dep "bzip2" "$SRC_BASE/bzip2-$BZ2_VER"
     BZ2_LIB_PATH="$STAGED_PREFIX/lib/libbz2.a"
@@ -329,7 +475,6 @@ for req in "$ZLIB_LIB_PATH" "$ZSTD_LIB_PATH" "$LZMA_LIB_PATH" "$LZ4_LIB_PATH"; d
     [ -f "$req" ] || { echo "ERROR: Missing staged static dependency '$req'" >&2; exit 1; }
 done
 
-# 6. libarchive 3.8.11 (strictly pinned flags; forbid accidental host system library pickup)
 build_cmake_dep "libarchive" "$SRC_BASE/libarchive-$LA_VER" \
     -DBUILD_SHARED_LIBS=OFF \
     "-DCMAKE_PREFIX_PATH=$STAGED_PREFIX" \
@@ -370,7 +515,6 @@ build_cmake_dep "libarchive" "$SRC_BASE/libarchive-$LA_VER" \
 LA_LIB_PATH="$STAGED_PREFIX/lib/libarchive.a"
 [ -f "$LA_LIB_PATH" ] || { echo "ERROR: Missing expected libarchive static library '$LA_LIB_PATH'" >&2; exit 1; }
 
-# Verify libarchive CMakeCache resolved enabled codecs strictly inside STAGED_PREFIX
 python3 - <<'PY' "$TOOL_BUILD_DIR/libarchive/CMakeCache.txt" "$STAGED_PREFIX" "$ENABLE_BZIP2"
 import pathlib, sys
 cache_txt = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
@@ -400,12 +544,12 @@ if not en_bz2 and vals.get("BZIP2_LIBRARIES", "") not in ("", "BZIP2_LIBRARIES-N
 print("LIBARCHIVE_CMAKECACHE_AUDIT=PASS (all enabled codecs strictly resolved in staged prefix)")
 PY
 
-# Generate per-file SHA-256 manifest + provenance JSON for ArcxDependencies.cmake
-python3 - <<'PY' "$STAGED_PREFIX" "$TOOLCHAIN" "$CC_RESOLVED" "$CC_VERSION_STR" "$BUILD_TYPE" "$ENABLE_BZIP2"
+python3 - <<'PY' "$STAGED_PREFIX" "$TOOLCHAIN" "$CC_RESOLVED" "$CC_VERSION_STR" "$CMAKE_VERSION_STR" "$NINJA_VERSION_STR" "$BUILD_TYPE" "$ENABLE_BZIP2" "$PROV_META_JSON"
 import hashlib, json, pathlib, sys
 
 prefix = pathlib.Path(sys.argv[1])
-toolchain, cc_path, cc_ver, build_type, en_bz2 = sys.argv[2:7]
+toolchain, cc_path, cc_ver, cmake_ver, ninja_ver, build_type, en_bz2, meta_p = sys.argv[2:10]
+dep_inputs = json.loads(pathlib.Path(meta_p).read_text(encoding="utf-8"))
 
 req_files = [
     "include/archive.h",
@@ -436,22 +580,89 @@ for rel in sorted(req_files):
 
 (prefix / ".arcx_deps_manifest.sha256").write_text("".join(manifest_lines), encoding="utf-8")
 
+libs = {
+    "libarchive": "lib/libarchive.a",
+    "zlib": "lib/libz.a",
+    "zstd": "lib/libzstd.a",
+    "lzma": "lib/liblzma.a",
+    "lz4": "lib/liblz4.a",
+    "bzip2": "lib/libbz2.a" if en_bz2 == "ON" else None,
+}
+dep_key_map = {
+    "zlib": "zlib",
+    "zstd": "zstd",
+    "xz": "lzma",
+    "lz4": "lz4",
+    "bzip2": "bzip2",
+    "libarchive": "libarchive",
+}
+dependencies_out = {}
+for dep_name, entry in dep_inputs.items():
+    lib_key = dep_key_map[dep_name]
+    rel_lib = libs[lib_key]
+    merged = dict(entry)
+    merged["static_lib_relpath"] = rel_lib
+    merged["static_lib_sha256"] = artifact_hashes[rel_lib] if rel_lib else None
+    dependencies_out[dep_name] = merged
+
 prov = {
+    "schema_version": "p1-03-01-v2",
     "toolchain": toolchain,
     "compiler": cc_path,
     "compiler_version": cc_ver,
+    "cmake_version": cmake_ver,
+    "ninja_version": ninja_ver,
     "build_type": build_type,
+    "dependency_build_config": {
+        "build_shared_libs": False,
+        "position_independent_code": True,
+        "enable_bzip2": en_bz2 == "ON",
+        "msvc_use_static_crt": False,
+        "posix_regex_lib": "LIBC",
+    },
     "enable_bzip2": en_bz2 == "ON",
     "libarchive_version": "3.8.11",
+    "archive_version_number": 3008011,
     "libarchive_version_number": 3008011,
-    "libs": {
-        "libarchive": "lib/libarchive.a",
-        "zlib": "lib/libz.a",
-        "zstd": "lib/libzstd.a",
-        "lzma": "lib/liblzma.a",
-        "lz4": "lib/liblz4.a",
-        "bzip2": "lib/libbz2.a" if en_bz2 == "ON" else None,
+    "libarchive_cmake_options": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH": "OFF",
+        "POSIX_REGEX_LIB": "LIBC",
+        "ENABLE_WERROR": "OFF",
+        "ENABLE_ZLIB": "ON",
+        "ENABLE_ZSTD": "ON",
+        "ENABLE_LZMA": "ON",
+        "ENABLE_LZ4": "ON",
+        "ENABLE_BZip2": en_bz2,
+        "USE_BZIP2_STATIC": "ON" if en_bz2 == "ON" else "OFF",
+        "ENABLE_LZO": "OFF",
+        "ENABLE_OPENSSL": "OFF",
+        "ENABLE_CNG": "OFF",
+        "ENABLE_MBEDTLS": "OFF",
+        "ENABLE_NETTLE": "OFF",
+        "ENABLE_MD": "OFF",
+        "ENABLE_LIBB2": "OFF",
+        "ENABLE_LIBXML2": "OFF",
+        "ENABLE_BSDXML": "OFF",
+        "ENABLE_EXPAT": "OFF",
+        "ENABLE_WIN32_XMLLITE": "OFF",
+        "ENABLE_PCREPOSIX": "OFF",
+        "ENABLE_PCRE2POSIX": "OFF",
+        "ENABLE_LIBGCC": "OFF",
+        "ENABLE_ACL": "OFF",
+        "ENABLE_XATTR": "OFF",
+        "ENABLE_ICONV": "OFF",
+        "ENABLE_TAR": "OFF",
+        "ENABLE_CPIO": "OFF",
+        "ENABLE_CAT": "OFF",
+        "ENABLE_UNZIP": "OFF",
+        "ENABLE_TEST": "OFF",
+        "ENABLE_COVERAGE": "OFF",
+        "ENABLE_CLANG_TIDY": "OFF",
+        "ENABLE_INSTALL": "ON",
     },
+    "dependencies": dependencies_out,
+    "libs": libs,
     "artifact_sha256": artifact_hashes,
 }
 (prefix / ".arcx_deps_provenance.json").write_text(json.dumps(prov, indent=2) + "\n", encoding="utf-8")

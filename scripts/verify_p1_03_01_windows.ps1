@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not (Test-Path (Join-Path $Root "CMakeLists.txt"))) {
@@ -72,7 +72,7 @@ function Invoke-ExpectedCMakeFailure {
     New-Item -ItemType Directory -Force -Path $WorkTempDir | Out-Null
     $res = Invoke-NativeLogged -FilePath "cmake" -ArgumentList $CMakeArgs -LogFile $LogFile
     return [pscustomobject]@{
-        Matched  = ($res.ExitCode -ne 0) -and ($res.Combined -match $ExpectedPattern)
+        Matched  = ($res.ExitCode -ne 0) -and (($res.Combined -replace '\s+', ' ') -match $ExpectedPattern)
         ExitCode = $res.ExitCode
     }
 }
@@ -125,7 +125,23 @@ function Invoke-WinP10301Lane {
         }
 
         if ($laneOk) {
-            Write-LogLine "`n--- 1. Verify Windows SYSTEM + ARCX_ENABLE_LIBARCHIVE=ON Explicitly FATAL_ERRORs ---" $LaneLog
+            Write-LogLine "`n--- 1a. Verify Windows SYSTEM + utf8proc=ON (libarchive=OFF) Fails Explicitly ---" $LaneLog
+            $negUtfRes = Invoke-ExpectedCMakeFailure -CMakeArgs @(
+                "-S", $Root, "-B", "${NegSysDir}_utf8", "-G", "Ninja",
+                "-DCMAKE_C_COMPILER:FILEPATH=$CompilerCPath",
+                "-DCMAKE_CXX_COMPILER:FILEPATH=$CompilerCxxPath",
+                "-DARCX_DEPENDENCY_MODE=SYSTEM",
+                "-DARCX_ENABLE_UTF8PROC=ON",
+                "-DARCX_ENABLE_LIBARCHIVE=OFF"
+            ) -ExpectedPattern 'ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_UTF8PROC=ON is UNSUPPORTED on Windows' -WorkTempDir "${NegLogTmp}_utf8" -LogFile $LaneLog
+            if (-not $negUtfRes.Matched) {
+                Write-LogLine "${LaneName}_WIN_UTF8PROC_SYSTEM_REJECT=FAIL (rc=$($negUtfRes.ExitCode))" $SummaryLog
+                $laneOk = $false
+            } else {
+                Write-LogLine "${LaneName}_WIN_UTF8PROC_SYSTEM_REJECT=PASS (rc=$($negUtfRes.ExitCode))" $SummaryLog
+            }
+
+            Write-LogLine "`n--- 1b. Verify Windows SYSTEM + libarchive=ON Fails Explicitly With LibArchive Attribution ---" $LaneLog
             $negRes = Invoke-ExpectedCMakeFailure -CMakeArgs @(
                 "-S", $Root, "-B", $NegSysDir, "-G", "Ninja",
                 "-DCMAKE_C_COMPILER:FILEPATH=$CompilerCPath",
@@ -133,12 +149,12 @@ function Invoke-WinP10301Lane {
                 "-DARCX_DEPENDENCY_MODE=SYSTEM",
                 "-DARCX_ENABLE_UTF8PROC=ON",
                 "-DARCX_ENABLE_LIBARCHIVE=ON"
-            ) -ExpectedPattern 'UNSUPPORTED' -WorkTempDir $NegLogTmp -LogFile $LaneLog
+            ) -ExpectedPattern 'ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_LIBARCHIVE=ON is UNSUPPORTED on Windows' -WorkTempDir $NegLogTmp -LogFile $LaneLog
             if (-not $negRes.Matched) {
-                Write-LogLine "${LaneName}_WIN_SYSTEM_REJECT=FAIL (rc=$($negRes.ExitCode))" $SummaryLog
+                Write-LogLine "${LaneName}_WIN_LIBARCHIVE_SYSTEM_REJECT=FAIL (rc=$($negRes.ExitCode))" $SummaryLog
                 $laneOk = $false
             } else {
-                Write-LogLine "${LaneName}_WIN_SYSTEM_REJECT=PASS (rc=$($negRes.ExitCode))" $SummaryLog
+                Write-LogLine "${LaneName}_WIN_LIBARCHIVE_SYSTEM_REJECT=PASS (rc=$($negRes.ExitCode))" $SummaryLog
             }
         }
 
@@ -281,6 +297,54 @@ if ($msvcOk -and $clangOk) {
 }
 
 if (-not $msvcOk -or -not $clangOk -or -not $crossOk) {
+    exit 1
+}
+
+Write-LogLine "`n--- 7. Negative Check: Extracted Source Tree Integrity Tamper Detection (R1-04) ---" $SummaryLog
+$tamperSrcDir = Join-Path $WorkDir "tamper_src_test"
+New-Item -ItemType Directory -Force -Path $tamperSrcDir | Out-Null
+$prevSrcEnv = $env:ARCX_DEPS_SRC_DIR
+$env:ARCX_DEPS_SRC_DIR = $tamperSrcDir
+[bool]$srcTamperOk = $true
+try {
+    $initRes = Invoke-NativeLogged -FilePath "powershell" -ArgumentList @(
+        "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\prepare_archive_deps.ps1"),
+        "-Mode", "offline", "-SkipBuild"
+    ) -LogFile $SummaryLog
+    if ($initRes.ExitCode -ne 0) { $srcTamperOk = $false }
+
+    if ($srcTamperOk) {
+        $nonMarkerFile = Join-Path $tamperSrcDir "libarchive-3.8.11\libarchive\archive_read.c"
+        Add-Content -Path $nonMarkerFile -Value "`n/* TAMPER */" -Encoding ASCII
+        $failRes = Invoke-NativeLogged -FilePath "powershell" -ArgumentList @(
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\prepare_archive_deps.ps1"),
+            "-Mode", "offline", "-SkipBuild", "-FailOnSrcMismatch"
+        ) -LogFile $SummaryLog
+        if ($failRes.ExitCode -eq 0 -or ($failRes.Combined -notmatch 'SOURCE_INTEGRITY_MISMATCH')) {
+            Write-LogLine "WIN_SRC_TAMPER_REJECT=FAIL" $SummaryLog
+            $srcTamperOk = $false
+        } else {
+            Write-LogLine "WIN_SRC_TAMPER_REJECT=PASS" $SummaryLog
+        }
+    }
+
+    if ($srcTamperOk) {
+        $recRes = Invoke-NativeLogged -FilePath "powershell" -ArgumentList @(
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\prepare_archive_deps.ps1"),
+            "-Mode", "offline", "-SkipBuild"
+        ) -LogFile $SummaryLog
+        if ($recRes.ExitCode -ne 0 -or ($recRes.Combined -notmatch 'SOURCE_EXTRACTED_AND_HASHED')) {
+            Write-LogLine "WIN_SRC_TAMPER_REEXTRACT=FAIL" $SummaryLog
+            $srcTamperOk = $false
+        } else {
+            Write-LogLine "WIN_SRC_TAMPER_REEXTRACT=PASS" $SummaryLog
+        }
+    }
+} finally {
+    $env:ARCX_DEPS_SRC_DIR = $prevSrcEnv
+}
+
+if (-not $srcTamperOk) {
     exit 1
 }
 exit 0

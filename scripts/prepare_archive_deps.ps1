@@ -7,7 +7,8 @@
     [string]$BuildType = "Release",
     [ValidateSet("ON", "OFF")]
     [string]$EnableBZip2 = "ON",
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$FailOnSrcMismatch
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,9 +29,143 @@ foreach ($d in @($CacheDir, $SrcBase, $ToolBuildDir, $StagedPrefix, $LicenseDir,
 }
 
 function Get-FileHashLower {
-    param([string]$Path, [string]$Algorithm)
-    return (Get-FileHash -Path $Path -Algorithm $Algorithm).Hash.ToLowerInvariant()
+    param([string]$Path, [string]$Algorithm = "SHA256")
+    if ($Algorithm.ToUpperInvariant() -eq "SHA256") {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+    } elseif ($Algorithm.ToUpperInvariant() -eq "SHA512") {
+        $sha = [System.Security.Cryptography.SHA512]::Create()
+    } else {
+        throw "Unsupported hash algorithm: $Algorithm"
+    }
+    $fs = [System.IO.File]::OpenRead($Path)
+    try {
+        $bytes = $sha.ComputeHash($fs)
+        return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $fs.Dispose()
+        $sha.Dispose()
+    }
 }
+
+function Get-BytesSha256Lower {
+    param([byte[]]$Data)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = $sha.ComputeHash($Data)
+        return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+}
+
+function Get-RelativePosixPath {
+    param([string]$BaseDir, [string]$TargetPath)
+    $baseFull = [System.IO.Path]::GetFullPath($BaseDir).TrimEnd('\', '/')
+    $targFull = [System.IO.Path]::GetFullPath($TargetPath)
+    if ($targFull.Length -gt $baseFull.Length -and $targFull.StartsWith($baseFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $sub = $targFull.Substring($baseFull.Length).TrimStart('\', '/')
+        return $sub.Replace('\', '/')
+    }
+    return $targFull.Replace('\', '/')
+}
+
+function Get-SrcTreeScan {
+    param([string]$DepName, [string]$OutDir)
+    $outFull = [System.IO.Path]::GetFullPath($OutDir).TrimEnd('\', '/')
+    $items = @{}
+    $wrapperPresent = $false
+    $metaNames = @(".arcx_src_hash", ".arcx_src_manifest.sha256")
+    $allFiles = Get-ChildItem -Path $outFull -Recurse -File -Force
+    foreach ($f in $allFiles) {
+        if (($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            continue
+        }
+        $rel = $f.FullName.Substring($outFull.Length).TrimStart('\', '/').Replace('\', '/')
+        if ($rel -in $metaNames) { continue }
+        if ($DepName -eq "bzip2" -and $rel -eq "CMakeLists.txt") {
+            $wrapperPresent = $true
+            continue
+        }
+        $items[$rel] = Get-FileHashLower -Path $f.FullName -Algorithm "SHA256"
+    }
+    return [pscustomobject]@{
+        Items          = $items
+        WrapperPresent = $wrapperPresent
+    }
+}
+
+function Invoke-VerifyOrGenerateSrcManifest {
+    param([string]$Action, [string]$DepName, [string]$OutDir)
+    $ManifestPath = Join-Path $OutDir ".arcx_src_manifest.sha256"
+    $scan = Get-SrcTreeScan -DepName $DepName -OutDir $OutDir
+    $actual = $scan.Items
+
+    if ($Action -eq "generate") {
+        if ($scan.WrapperPresent) {
+            throw "[$DepName] Unexpected CMakeLists.txt inside fresh upstream extract"
+        }
+        $sb = New-Object System.Text.StringBuilder
+        foreach ($k in ($actual.Keys | Sort-Object)) {
+            [void]$sb.Append("$($actual[$k])  $k`n")
+        }
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($sb.ToString())
+        [System.IO.File]::WriteAllBytes($ManifestPath, $bytes)
+        return [pscustomobject]@{
+            Ok     = $true
+            Reason = ""
+            Sha256 = (Get-BytesSha256Lower -Data $bytes)
+            Count  = $actual.Count
+        }
+    }
+
+    if (-not (Test-Path $ManifestPath)) {
+        return [pscustomobject]@{ Ok = $false; Reason = "missing .arcx_src_manifest.sha256"; Sha256 = ""; Count = 0 }
+    }
+    $expected = @{}
+    foreach ($line in (Get-Content -Path $ManifestPath -Encoding UTF8)) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        $idx = $line.IndexOf("  ")
+        if ($idx -ne 64) {
+            return [pscustomobject]@{ Ok = $false; Reason = "malformed manifest line: $line"; Sha256 = ""; Count = 0 }
+        }
+        $expected[$line.Substring(66)] = $line.Substring(0, 64)
+    }
+
+    if ($scan.WrapperPresent -and $DepName -eq "bzip2") {
+        if (-not (Test-Path $BZip2CMake)) {
+            return [pscustomobject]@{ Ok = $false; Reason = "missing reference bzip2 wrapper CMakeLists.txt"; Sha256 = ""; Count = 0 }
+        }
+        $gotW = Get-FileHashLower -Path (Join-Path $OutDir "CMakeLists.txt") -Algorithm "SHA256"
+        $expW = Get-FileHashLower -Path $BZip2CMake -Algorithm "SHA256"
+        if ($gotW -ne $expW) {
+            return [pscustomobject]@{ Ok = $false; Reason = "tampered bzip2/CMakeLists.txt (got=$gotW, exp=$expW)"; Sha256 = ""; Count = 0 }
+        }
+    }
+
+    foreach ($k in ($expected.Keys | Sort-Object)) {
+        if (-not $actual.ContainsKey($k)) {
+            return [pscustomobject]@{ Ok = $false; Reason = "missing upstream file: $k"; Sha256 = ""; Count = 0 }
+        }
+        if ($actual[$k] -ne $expected[$k]) {
+            return [pscustomobject]@{ Ok = $false; Reason = "modified file: $k"; Sha256 = ""; Count = 0 }
+        }
+    }
+    foreach ($k in ($actual.Keys | Sort-Object)) {
+        if (-not $expected.ContainsKey($k)) {
+            return [pscustomobject]@{ Ok = $false; Reason = "unexpected extra file: $k"; Sha256 = ""; Count = 0 }
+        }
+    }
+
+    $mBytes = [System.IO.File]::ReadAllBytes($ManifestPath)
+    return [pscustomobject]@{
+        Ok     = $true
+        Reason = ""
+        Sha256 = (Get-BytesSha256Lower -Data $mBytes)
+        Count  = $actual.Count
+    }
+}
+
+$DepInputRecords = [ordered]@{}
 
 function Invoke-FetchAndVerify {
     param(
@@ -42,24 +177,28 @@ function Invoke-FetchAndVerify {
         [string]$ExpectedHash,
         [string]$CustomTarball,
         [string]$SubDir,
-        [string]$CheckRel
+        [string]$CheckRel,
+        [string]$LicenseId,
+        [string]$LicenseSrcRel,
+        [string]$LicenseDstName
     )
 
     $TargetTar = Join-Path $CacheDir $FileName
+    $ActualTarHash = ""
 
     if (-not [string]::IsNullOrWhiteSpace($CustomTarball)) {
         if (-not (Test-Path $CustomTarball)) {
             throw "[$Name] Provided tarball does not exist: $CustomTarball"
         }
-        $Got = Get-FileHashLower -Path $CustomTarball -Algorithm $Algo
-        if ($Got -ne $ExpectedHash) {
-            throw "[$Name] Hash mismatch for user-supplied tarball '$CustomTarball' ($Algo=$Got, expected=$ExpectedHash). Refusing to overwrite or proceed."
+        $ActualTarHash = Get-FileHashLower -Path $CustomTarball -Algorithm $Algo
+        if ($ActualTarHash -ne $ExpectedHash) {
+            throw "[$Name] Hash mismatch for user-supplied tarball '$CustomTarball' ($Algo=$ActualTarHash, expected=$ExpectedHash). Refusing to overwrite or proceed."
         }
         Copy-Item -Path $CustomTarball -Destination $TargetTar -Force
     } elseif (Test-Path $TargetTar) {
-        $Got = Get-FileHashLower -Path $TargetTar -Algorithm $Algo
-        if ($Got -ne $ExpectedHash) {
-            throw "[$Name] Hash mismatch for existing cached tarball '$TargetTar' ($Algo=$Got, expected=$ExpectedHash). Refusing to overwrite corrupted file."
+        $ActualTarHash = Get-FileHashLower -Path $TargetTar -Algorithm $Algo
+        if ($ActualTarHash -ne $ExpectedHash) {
+            throw "[$Name] Hash mismatch for existing cached tarball '$TargetTar' ($Algo=$ActualTarHash, expected=$ExpectedHash). Refusing to overwrite corrupted file."
         }
     } else {
         if ($Mode -ne "download") {
@@ -70,9 +209,9 @@ function Invoke-FetchAndVerify {
             Write-Host "Downloading $Name $Version from $Url ..."
             $ProgressPreference = "SilentlyContinue"
             Invoke-WebRequest -Uri $Url -OutFile $TmpDl -UseBasicParsing
-            $Got = Get-FileHashLower -Path $TmpDl -Algorithm $Algo
-            if ($Got -ne $ExpectedHash) {
-                throw "[$Name] Downloaded archive FAILED $Algo verification (got=$Got, expected=$ExpectedHash). Aborted before extraction."
+            $ActualTarHash = Get-FileHashLower -Path $TmpDl -Algorithm $Algo
+            if ($ActualTarHash -ne $ExpectedHash) {
+                throw "[$Name] Downloaded archive FAILED $Algo verification (got=$ActualTarHash, expected=$ExpectedHash). Aborted before extraction."
             }
             Move-Item -Path $TmpDl -Destination $TargetTar -Force
         } finally {
@@ -80,64 +219,104 @@ function Invoke-FetchAndVerify {
         }
     }
 
-    Write-Output "DEP_VERIFIED name=$Name version=$Version url=$Url algo=$Algo hash=$ExpectedHash cache=$TargetTar"
+    Write-Output "DEP_VERIFIED name=$Name version=$Version url=$Url algo=$Algo hash=$ActualTarHash cache=$TargetTar"
 
     $OutDir = Join-Path $SrcBase $SubDir
     $StampFile = Join-Path $OutDir ".arcx_src_hash"
     $CheckFile = Join-Path $OutDir $CheckRel
-    if ((Test-Path $StampFile) -and (Test-Path $CheckFile)) {
-        $Existing = (Get-Content -Path $StampFile -Raw).Trim()
-        if ($Existing -eq "$($Algo.ToLowerInvariant()):$ExpectedHash") {
-            return
+    $SrcVerified = $false
+    $ManInfo = $null
+
+    if (Test-Path $OutDir) {
+        $errReason = ""
+        $expectedStamp = "$($Algo.ToLowerInvariant()):$ExpectedHash"
+        if (-not (Test-Path $StampFile) -or ((Get-Content -Path $StampFile -Raw).Trim() -ne $expectedStamp)) {
+            $errReason = "tarball stamp mismatch or missing"
+        } elseif (-not (Test-Path $CheckFile)) {
+            $errReason = "missing expected source marker '$CheckRel'"
+        } else {
+            $ManInfo = Invoke-VerifyOrGenerateSrcManifest -Action "verify" -DepName $Name -OutDir $OutDir
+            if ($ManInfo.Ok) {
+                $SrcVerified = $true
+            } else {
+                $errReason = $ManInfo.Reason
+            }
+        }
+
+        if (-not $SrcVerified) {
+            if ($FailOnSrcMismatch) {
+                throw "[$Name] SOURCE_INTEGRITY_MISMATCH: $errReason"
+            }
+            Write-Host "SOURCE_INTEGRITY_MISMATCH [$Name]: $errReason -> wiping dirty tree and re-extracting cleanly from verified tarball"
+            Remove-Item -Path $OutDir -Recurse -Force
         }
     }
 
-    if (Test-Path $OutDir) {
-        Remove-Item -Path $OutDir -Recurse -Force
+    if (-not $SrcVerified) {
+        if (Test-Path $OutDir) {
+            Remove-Item -Path $OutDir -Recurse -Force
+        }
+        if ($FileName.EndsWith(".tar.xz")) {
+            & tar -xJf $TargetTar -C $SrcBase
+        } else {
+            & tar -xzf $TargetTar -C $SrcBase
+        }
+        if ($LASTEXITCODE -ne 0) {
+            throw "[$Name] tar extraction failed with exit code $LASTEXITCODE"
+        }
+        if (-not (Test-Path $CheckFile)) {
+            throw "[$Name] Missing expected source marker '$CheckFile' after extraction."
+        }
+        Set-Content -Path $StampFile -Value "$($Algo.ToLowerInvariant()):$ExpectedHash" -Encoding ASCII -NoNewline
+        $ManInfo = Invoke-VerifyOrGenerateSrcManifest -Action "generate" -DepName $Name -OutDir $OutDir
+        Write-Output "SOURCE_EXTRACTED_AND_HASHED name=$Name files=$($ManInfo.Count) manifest_sha256=$($ManInfo.Sha256)"
     }
-    if ($FileName.EndsWith(".tar.xz")) {
-        & tar -xJf $TargetTar -C $SrcBase
-    } else {
-        & tar -xzf $TargetTar -C $SrcBase
+
+    Write-Output "SRC_MANIFEST_VERIFIED name=$Name files=$($ManInfo.Count) sha256=$($ManInfo.Sha256)"
+
+    $LicDst = Join-Path $LicenseDir $LicenseDstName
+    Copy-Item (Join-Path $OutDir $LicenseSrcRel) $LicDst -Force
+
+    $DepInputRecords[$Name] = [ordered]@{
+        name                  = $Name
+        version               = $Version
+        official_download_url = $Url
+        filename              = $FileName
+        hash_algorithm        = $Algo.ToUpperInvariant()
+        expected_hash         = $ExpectedHash
+        actual_hash           = $ActualTarHash
+        source_dir            = (Get-RelativePosixPath -BaseDir $Root -TargetPath $OutDir)
+        source_manifest_hash  = $ManInfo.Sha256
+        source_file_count     = [int]$ManInfo.Count
+        license_identifier    = $LicenseId
+        license_file          = (Get-RelativePosixPath -BaseDir $Root -TargetPath $LicDst)
     }
-    if ($LASTEXITCODE -ne 0) {
-        throw "[$Name] tar extraction failed with exit code $LASTEXITCODE"
-    }
-    if (-not (Test-Path $CheckFile)) {
-        throw "[$Name] Missing expected source marker '$CheckFile' after extraction."
-    }
-    Set-Content -Path $StampFile -Value "$($Algo.ToLowerInvariant()):$ExpectedHash" -Encoding ASCII -NoNewline
 }
 
 $Deps = @(
-    @{ Name="zlib";       Ver="1.4";    File="zlib-1.4.tar.xz";          Url="https://zlib.net/zlib-1.4.tar.xz";                                                      Algo="SHA256"; Hash="4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"; Env="ARCX_ZLIB_TARBALL";       Sub="zlib-1.4";          Chk="zlib.h" },
-    @{ Name="zstd";       Ver="1.5.7";  File="zstd-1.5.7.tar.gz";        Url="https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz";            Algo="SHA256"; Hash="eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"; Env="ARCX_ZSTD_TARBALL";       Sub="zstd-1.5.7";        Chk="lib\zstd.h" },
-    @{ Name="xz";         Ver="5.8.5";  File="xz-5.8.5.tar.xz";          Url="https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz";        Algo="SHA256"; Hash="753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"; Env="ARCX_XZ_TARBALL";         Sub="xz-5.8.5";          Chk="src\liblzma\api\lzma.h" },
-    @{ Name="lz4";        Ver="1.10.0"; File="lz4-1.10.0.tar.gz";        Url="https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz";               Algo="SHA256"; Hash="537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b"; Env="ARCX_LZ4_TARBALL";        Sub="lz4-1.10.0";        Chk="lib\lz4.h" },
-    @{ Name="bzip2";      Ver="1.0.8";  File="bzip2-1.0.8.tar.gz";       Url="https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz";                                   Algo="SHA512"; Hash="083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3"; Env="ARCX_BZIP2_TARBALL";      Sub="bzip2-1.0.8";       Chk="bzlib.h" },
-    @{ Name="libarchive"; Ver="3.8.11"; File="libarchive-3.8.11.tar.xz"; Url="https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz"; Algo="SHA256"; Hash="a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2"; Env="ARCX_LIBARCHIVE_TARBALL"; Sub="libarchive-3.8.11"; Chk="libarchive\archive.h" }
+    @{ Name="zlib";       Ver="1.4";    File="zlib-1.4.tar.xz";          Url="https://zlib.net/zlib-1.4.tar.xz";                                                      Algo="SHA256"; Hash="4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"; Env="ARCX_ZLIB_TARBALL";       Sub="zlib-1.4";          Chk="zlib.h";                 LicId="Zlib";         LicSrc="LICENSE";     LicDst="zlib-1.4-LICENSE" },
+    @{ Name="zstd";       Ver="1.5.7";  File="zstd-1.5.7.tar.gz";        Url="https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz";            Algo="SHA256"; Hash="eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"; Env="ARCX_ZSTD_TARBALL";       Sub="zstd-1.5.7";        Chk="lib\zstd.h";             LicId="BSD-3-Clause"; LicSrc="LICENSE";     LicDst="zstd-1.5.7-LICENSE" },
+    @{ Name="xz";         Ver="5.8.5";  File="xz-5.8.5.tar.xz";          Url="https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz";        Algo="SHA256"; Hash="753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"; Env="ARCX_XZ_TARBALL";         Sub="xz-5.8.5";          Chk="src\liblzma\api\lzma.h"; LicId="0BSD";         LicSrc="COPYING";     LicDst="xz-5.8.5-COPYING" },
+    @{ Name="lz4";        Ver="1.10.0"; File="lz4-1.10.0.tar.gz";        Url="https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz";               Algo="SHA256"; Hash="537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b"; Env="ARCX_LZ4_TARBALL";        Sub="lz4-1.10.0";        Chk="lib\lz4.h";              LicId="BSD-2-Clause"; LicSrc="lib\LICENSE"; LicDst="lz4-1.10.0-LICENSE" },
+    @{ Name="bzip2";      Ver="1.0.8";  File="bzip2-1.0.8.tar.gz";       Url="https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz";                                   Algo="SHA512"; Hash="083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3"; Env="ARCX_BZIP2_TARBALL";      Sub="bzip2-1.0.8";       Chk="bzlib.h";                LicId="bzip2-1.0.6";  LicSrc="LICENSE";     LicDst="bzip2-1.0.8-LICENSE" },
+    @{ Name="libarchive"; Ver="3.8.11"; File="libarchive-3.8.11.tar.xz"; Url="https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz"; Algo="SHA256"; Hash="a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2"; Env="ARCX_LIBARCHIVE_TARBALL"; Sub="libarchive-3.8.11"; Chk="libarchive\archive.h";   LicId="BSD-2-Clause"; LicSrc="COPYING";     LicDst="libarchive-3.8.11-COPYING" }
 )
 
 foreach ($d in $Deps) {
     if ($d.Name -eq "bzip2" -and $EnableBZip2 -ne "ON") { continue }
     $custom = [System.Environment]::GetEnvironmentVariable($d.Env)
-    Invoke-FetchAndVerify -Name $d.Name -Version $d.Ver -FileName $d.File -Url $d.Url -Algo $d.Algo -ExpectedHash $d.Hash -CustomTarball $custom -SubDir $d.Sub -CheckRel $d.Chk
+    Invoke-FetchAndVerify `
+        -Name $d.Name -Version $d.Ver -FileName $d.File -Url $d.Url -Algo $d.Algo -ExpectedHash $d.Hash `
+        -CustomTarball $custom -SubDir $d.Sub -CheckRel $d.Chk `
+        -LicenseId $d.LicId -LicenseSrcRel $d.LicSrc -LicenseDstName $d.LicDst
 }
 
-Copy-Item (Join-Path $SrcBase "zlib-1.4\LICENSE") (Join-Path $LicenseDir "zlib-1.4-LICENSE") -Force
-Copy-Item (Join-Path $SrcBase "zstd-1.5.7\LICENSE") (Join-Path $LicenseDir "zstd-1.5.7-LICENSE") -Force
-Copy-Item (Join-Path $SrcBase "xz-5.8.5\COPYING") (Join-Path $LicenseDir "xz-5.8.5-COPYING") -Force
 if (Test-Path (Join-Path $SrcBase "xz-5.8.5\COPYING.0BSD")) {
     Copy-Item (Join-Path $SrcBase "xz-5.8.5\COPYING.0BSD") (Join-Path $LicenseDir "xz-5.8.5-COPYING.0BSD") -Force
 }
-Copy-Item (Join-Path $SrcBase "lz4-1.10.0\lib\LICENSE") (Join-Path $LicenseDir "lz4-1.10.0-LICENSE") -Force
-if ($EnableBZip2 -eq "ON") {
-    Copy-Item (Join-Path $SrcBase "bzip2-1.0.8\LICENSE") (Join-Path $LicenseDir "bzip2-1.0.8-LICENSE") -Force
-}
-Copy-Item (Join-Path $SrcBase "libarchive-3.8.11\COPYING") (Join-Path $LicenseDir "libarchive-3.8.11-COPYING") -Force
 
 if ($SkipBuild) {
-    Write-Output "SKIP_BUILD=1; sources and licenses verified."
+    Write-Output "SKIP_BUILD=1; full source manifests and licenses verified."
     exit 0
 }
 
@@ -154,11 +333,12 @@ if ($Toolchain -eq "win-msvc") {
     $CXXPath = (Get-Command clang++.exe -ErrorAction Stop).Source
     $CcVerStr = (& clang.exe --version | Select-Object -First 1) -join ""
 }
+$NinjaExe = (Get-Command "ninja" -ErrorAction Stop).Source
+$CmakeVerStr = ((& cmake --version | Select-Object -First 1) -join "").Trim()
+$NinjaVerStr = ((& $NinjaExe --version | Select-Object -First 1) -join "").Trim()
 $CCNorm = $CCPath.Replace('\', '/')
 $CXXNorm = $CXXPath.Replace('\', '/')
 $PrefixNorm = $StagedPrefix.Replace('\', '/')
-
-Write-Output "BUILDING_TOOLCHAIN=$Toolchain CC=$CCPath ($CcVerStr) BUILD_TYPE=$BuildType STAGED_PREFIX=$StagedPrefix"
 
 function Invoke-CMakeStepLogged {
     param([string[]]$StepArgs, [string]$LogPath, [string]$FailMsg)
@@ -186,7 +366,7 @@ function Invoke-CMakeDepBuild {
         Remove-Item -Path $BDir -Recurse -Force
     }
     Write-Host "=== Building $Name ($Toolchain) -> $StagedPrefix ==="
-    $NinjaNorm = ((Get-Command "ninja" -ErrorAction Stop).Source).Replace('\', '/')
+    $NinjaNorm = $NinjaExe.Replace('\', '/')
     $CfgArgs = @(
         "-S", $SrcDir,
         "-B", $BDir,
@@ -217,6 +397,17 @@ Invoke-CMakeDepBuild -Name "zlib" -SrcDir (Join-Path $SrcBase "zlib-1.4") -Extra
     "-DZLIB_BUILD_STATIC=ON",
     "-DZLIB_INSTALL=ON"
 )
+
+# Capture exact MSVC compiler version from CMake inspection if cl banner was localized usage text
+if ($Toolchain -eq "win-msvc") {
+    $compInfo = Get-ChildItem -Path (Join-Path $ToolBuildDir "zlib\CMakeFiles") -Recurse -Filter "CMakeCCompiler.cmake" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($compInfo) {
+        $verMatch = Select-String -Path $compInfo.FullName -Pattern 'set\(CMAKE_C_COMPILER_VERSION\s+"([^"]+)"\)' | Select-Object -First 1
+        if ($verMatch) {
+            $CcVerStr = "MSVC $($verMatch.Matches[0].Groups[1].Value)"
+        }
+    }
+}
 
 # 2. zstd 1.5.7
 Invoke-CMakeDepBuild -Name "zstd" -SrcDir (Join-Path $SrcBase "zstd-1.5.7\build\cmake") -ExtraArgs @(
@@ -253,7 +444,6 @@ Invoke-CMakeDepBuild -Name "lz4" -SrcDir (Join-Path $SrcBase "lz4-1.10.0\build\c
     "-DLZ4_POSITION_INDEPENDENT_LIB=ON"
 )
 
-# Resolve actual installed static .lib filenames explicitly (never guess without filesystem verification)
 function Resolve-InstalledLib {
     param([string[]]$Candidates, [string]$Label)
     foreach ($c in $Candidates) {
@@ -274,6 +464,10 @@ $Lz4Rel  = Resolve-InstalledLib -Candidates @("lz4.lib", "lz4_static.lib") -Labe
 $Bz2Rel = $null
 $Bz2Flags = @()
 if ($EnableBZip2 -eq "ON") {
+    $bz2Man = Join-Path $SrcBase "bzip2-1.0.8\.arcx_src_manifest.sha256"
+    if (Select-String -Path $bz2Man -Pattern '  CMakeLists\.txt$' -Quiet) {
+        throw "bzip2 upstream manifest unexpectedly contains CMakeLists.txt"
+    }
     Copy-Item -Path $BZip2CMake -Destination (Join-Path $SrcBase "bzip2-1.0.8\CMakeLists.txt") -Force
     Invoke-CMakeDepBuild -Name "bzip2" -SrcDir (Join-Path $SrcBase "bzip2-1.0.8") -ExtraArgs @()
     $Bz2Rel = Resolve-InstalledLib -Candidates @("bz2.lib", "libbz2.lib") -Label "bzip2"
@@ -415,24 +609,93 @@ foreach ($Rel in ($ManifestFiles | Sort-Object)) {
 
 Set-Content -Path (Join-Path $StagedPrefix ".arcx_deps_manifest.sha256") -Value ($ManifestLines -join "`n") -Encoding ASCII
 
-$ProvObj = [ordered]@{
-    toolchain = $Toolchain
-    compiler = $CCNorm
-    compiler_version = $CcVerStr
-    build_type = $BuildType
-    enable_bzip2 = ($EnableBZip2 -eq "ON")
-    libarchive_version = "3.8.11"
-    libarchive_version_number = 3008011
-    libs = [ordered]@{
-        libarchive = $LaRel
-        zlib = $ZlibRel
-        zstd = $ZstdRel
-        lzma = $LzmaRel
-        lz4 = $Lz4Rel
-        bzip2 = $Bz2Rel
-    }
-    artifact_sha256 = $ArtifactHashes
+$LibsMap = [ordered]@{
+    libarchive = $LaRel
+    zlib       = $ZlibRel
+    zstd       = $ZstdRel
+    lzma       = $LzmaRel
+    lz4        = $Lz4Rel
+    bzip2      = $Bz2Rel
 }
-($ProvObj | ConvertTo-Json -Depth 5) | Set-Content -Path (Join-Path $StagedPrefix ".arcx_deps_provenance.json") -Encoding UTF8
+$DepLibKeyMap = @{
+    zlib       = "zlib"
+    zstd       = "zstd"
+    xz         = "lzma"
+    lz4        = "lz4"
+    bzip2      = "bzip2"
+    libarchive = "libarchive"
+}
+$DependenciesOut = [ordered]@{}
+foreach ($dName in $DepInputRecords.Keys) {
+    $entry = $DepInputRecords[$dName]
+    $libRel = $LibsMap[$DepLibKeyMap[$dName]]
+    $merged = [ordered]@{}
+    foreach ($ek in $entry.Keys) { $merged[$ek] = $entry[$ek] }
+    $merged["static_lib_relpath"] = $libRel
+    $merged["static_lib_sha256"] = if ($libRel) { $ArtifactHashes[$libRel] } else { $null }
+    $DependenciesOut[$dName] = $merged
+}
+
+$ProvObj = [ordered]@{
+    schema_version           = "p1-03-01-v2"
+    toolchain                = $Toolchain
+    compiler                 = $CCNorm
+    compiler_version         = $CcVerStr
+    cmake_version            = $CmakeVerStr
+    ninja_version            = $NinjaVerStr
+    build_type               = $BuildType
+    dependency_build_config  = [ordered]@{
+        build_shared_libs        = $false
+        position_independent_code = $true
+        enable_bzip2             = ($EnableBZip2 -eq "ON")
+        msvc_use_static_crt      = $false
+        posix_regex_lib          = "NONE"
+    }
+    enable_bzip2             = ($EnableBZip2 -eq "ON")
+    libarchive_version       = "3.8.11"
+    archive_version_number   = 3008011
+    libarchive_version_number = 3008011
+    libarchive_cmake_options = [ordered]@{
+        BUILD_SHARED_LIBS                  = "OFF"
+        CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH = "OFF"
+        POSIX_REGEX_LIB                    = "NONE"
+        ENABLE_WERROR                      = "OFF"
+        ENABLE_ZLIB                        = "ON"
+        ENABLE_ZSTD                        = "ON"
+        ENABLE_LZMA                        = "ON"
+        ENABLE_LZ4                         = "ON"
+        ENABLE_BZip2                       = $EnableBZip2
+        USE_BZIP2_STATIC                   = if ($EnableBZip2 -eq "ON") { "ON" } else { "OFF" }
+        ENABLE_LZO                         = "OFF"
+        ENABLE_OPENSSL                     = "OFF"
+        ENABLE_CNG                         = "ON"
+        ENABLE_MBEDTLS                     = "OFF"
+        ENABLE_NETTLE                      = "OFF"
+        ENABLE_MD                          = "OFF"
+        ENABLE_LIBB2                       = "OFF"
+        ENABLE_LIBXML2                     = "OFF"
+        ENABLE_BSDXML                      = "OFF"
+        ENABLE_EXPAT                       = "OFF"
+        ENABLE_WIN32_XMLLITE               = "OFF"
+        ENABLE_PCREPOSIX                   = "OFF"
+        ENABLE_PCRE2POSIX                  = "OFF"
+        ENABLE_LIBGCC                      = "OFF"
+        ENABLE_ACL                         = "OFF"
+        ENABLE_XATTR                       = "OFF"
+        ENABLE_ICONV                       = "OFF"
+        ENABLE_TAR                         = "OFF"
+        ENABLE_CPIO                        = "OFF"
+        ENABLE_CAT                         = "OFF"
+        ENABLE_UNZIP                       = "OFF"
+        ENABLE_TEST                        = "OFF"
+        ENABLE_COVERAGE                    = "OFF"
+        ENABLE_CLANG_TIDY                  = "OFF"
+        ENABLE_INSTALL                     = "ON"
+    }
+    dependencies             = $DependenciesOut
+    libs                     = $LibsMap
+    artifact_sha256          = $ArtifactHashes
+}
+($ProvObj | ConvertTo-Json -Depth 6) | Set-Content -Path (Join-Path $StagedPrefix ".arcx_deps_provenance.json") -Encoding UTF8
 
 Write-Output "STAGED_MANIFEST_OK prefix=$StagedPrefix libarchive=$LaRel zlib=$ZlibRel zstd=$ZstdRel lzma=$LzmaRel lz4=$Lz4Rel bzip2=$Bz2Rel"

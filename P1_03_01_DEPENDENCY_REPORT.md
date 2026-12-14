@@ -1,10 +1,23 @@
 # ARCX P1-03-01 LibArchive 依赖工程与跨平台静态集成报告
 
 - **当前分支**：`phase1-p1-02b-path-engine`
-- **基线提交**：`df91476f8462844b246a5db754d5c205cdfbee48`（GitHub Actions Run `48944499124`：Linux GCC/Clang、Windows MSVC/Clang 4/4 PASS）
-- **当前状态**：**`P1-03-01 DEPENDENCY INTEGRATION — IMPLEMENTED / VALIDATION REQUIRED`**
+- **基线提交**：`df91476f8462844b246a5db754d5c205cdfbee48`（Run `48944499124`）；**`P1-03-01` 首次提交**：`f9fc3ccdf6f3b65314fb14fc3ba1c8535c3c0295`（Run [`48966321015`](https://github.com/xiaokanchengyang/arcx/actions/runs/48966321015)）
+- **当前状态**：**`P1-03-01 DEPENDENCY INTEGRATION — IMPLEMENTED / VALIDATION REQUIRED`**（已完成 `P1-03-01-R1` 修复，Linux GCC/Clang 与 Windows MSVC/LLVM Clang 23.1.4 **本机四工具链 R1 全量 `PASS`**，待推送取得 GitHub Actions R1 四平台全绿 Run URL）
 - **公共 ABI 冻结状态**：`ARCX_API_FROZEN == 0`（精确 **30** 个正式导出符号不变，零 `Backend Manager` API 或 C 业务源码引入）
 - **边界核验**：`src/libarcx/backend/`、`src/libarcx/capability/`、`include/arcx/capability.h` 均不存在（`ABSENT`）；`<archive.h>` 未出现在 `include/arcx/` 任何公共头文件中。
+
+---
+
+## 0. `P1-03-01-R1` 修订记录（针对 Run `48966321015` 与独立审查）
+
+在提交 [`f9fc3cc`](https://github.com/xiaokanchengyang/arcx/commit/f9fc3ccdf6f3b65314fb14fc3ba1c8535c3c0295) / GitHub Actions Run [`48966321015`](https://github.com/xiaokanchengyang/arcx/actions/runs/48966321015) 中，原有 `P1-02B` 四平台（`PASS`）、`P1-03-01` Linux GCC（`PASS`）、Linux Clang（`PASS`）与 Windows MSVC（`PASS`）均通过，仅 **`P1-03-01 Windows Deps (clang)` 在 `p1_03_01_dep_smoke_c11 POST_BUILD` 失败**：
+- **失败原错误**：`Error copying file (if different) from "build/arcx.dll" to "build/tests/phase1/p1_03_01_dependencies": No such file or directory`。
+- **`R1-01` 修复**（[`tests/phase1/p1_03_01_dependencies/CMakeLists.txt`](tests/phase1/p1_03_01_dependencies/CMakeLists.txt)）：显式声明 `add_dependencies(p1_03_01_dep_smoke_c11 libarcx_shared)` 与 `add_dependencies(p1_03_01_dep_smoke_cpp17 libarcx_shared p1_03_01_dep_smoke_c11)` 消除并行写入同一目标目录的竞争，并在 `POST_BUILD` 使用 `cmake -E make_directory "$<TARGET_FILE_DIR:...>"` + 显式目标文件路径 `"$<TARGET_FILE_DIR:...>/$<TARGET_FILE_NAME:libarcx_shared>"`。
+- **`R1-02` 修复**（[`tests/phase1/p1_03_01_dependencies/smoke.c`](tests/phase1/p1_03_01_dependencies/smoke.c)）：将 `C2-03`（`archive_write_set_bytes_per_block(aw, 0)`）改为严格失败关闭——`new` / `set_bytes_per_block(0)` / `open` / `close` / `free` 任一步非 `ARCHIVE_OK` 均打印 `archive_error_string()` 并返回 `1`，全部通过后输出 `C2_03_BYTES_PER_BLOCK_ZERO=PASS`。
+- **`R1-03` 修复**（[`cmake/ArcxDependencies.cmake`](cmake/ArcxDependencies.cmake)、[`scripts/verify_p1_03_01_windows.ps1`](scripts/verify_p1_03_01_windows.ps1)、[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）：在 `arcx_configure_dependencies()` 中对 `WIN32 + SYSTEM + ARCX_ENABLE_LIBARCHIVE=ON` 先触发 `_arcx_configure_libarchive_system()`，使 Windows 验证分别精确断言 `ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_UTF8PROC=ON is UNSUPPORTED on Windows` 与 `ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_LIBARCHIVE=ON is UNSUPPORTED on Windows`，避免被 `utf8proc` 检查遮蔽。
+- **`R1-04` 修复**（[`scripts/prepare_archive_deps.sh`](scripts/prepare_archive_deps.sh)、[`scripts/prepare_archive_deps.ps1`](scripts/prepare_archive_deps.ps1)）：废弃仅凭 `.arcx_src_hash` + 单标记文件复用源码树；改为生成并全量核对 `.arcx_src_manifest.sha256`（对解压树全部常规非注入文件逐一校验 SHA-256 与文件集合完整一致，且独立核对 `bzip2/CMakeLists.txt` 包装哈希），新增 `--fail-on-src-mismatch` / `-FailOnSrcMismatch`；默认模式一旦发现篡改/缺删/多余文件即清空重建，严格模式下直接退出报错（`SOURCE_INTEGRITY_MISMATCH`）。
+- **`R1-05` 修复**（同上脚本）：Linux 与 Windows `.arcx_deps_provenance.json` 统一升级至 `schema_version = "p1-03-01-v2"`，补齐每个源码包的 `official_download_url`、`filename`、`hash_algorithm`、`expected_hash`、`actual_hash`、`source_dir`、`source_manifest_hash`、`source_file_count`、`license_identifier`、`license_file`、`static_lib_relpath`、`static_lib_sha256` 及 `cmake_version`、`ninja_version`、`dependency_build_config`、`libarchive_cmake_options`。
+- **`R1-06` 修复**（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）：`p1_03_01_linux` 新增安装 `libarchive-dev` 与离线 `SYSTEM` 验证步骤（搭配分段 `utf8proc 2.12.0`，不放宽 `>= 3007000` 版本限制，并对比输出 `PORTABLE` 与 `SYSTEM` 版本详情）。
 
 ---
 
@@ -67,7 +80,7 @@
 | `PORTABLE` + `ARCX_ENABLE_LIBARCHIVE=ON` 离线 CMake/Ninja | **PASS**（`ver=3008011`, `lib/libarchive.a` 等 14 项逐一 SHA-256 通过） | **PASS**（`ver=3008011`, `lib/libarchive.a` 等 14 项逐一 SHA-256 通过） |
 | 完整 CTest（含 `P1_03_01_DepSmokeC11` & `Cpp17`） | **PASS** (`13/13` tests passed, `-Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror`) | **PASS** (`13/13` tests passed, `-Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror`) |
 | 运行时 `archive_version_details()` | `libarchive 3.8.11 zlib/1.4 liblzma/5.8.5 bz2lib/1.0.8 liblz4/1.10.0 libzstd/1.5.7 libb2/bundled` | `libarchive 3.8.11 zlib/1.4 liblzma/5.8.5 bz2lib/1.0.8 liblz4/1.10.0 libzstd/1.5.7 libb2/bundled` |
-| `C2-03` (`archive_write_set_bytes_per_block(a, 0)`) | **`PASS`** (`C2_03_bytes_per_block_0 set=0 open=0 err=none`) | **`PASS`** (`C2_03_bytes_per_block_0 set=0 open=0 err=none`) |
+| `C2-03` (`archive_write_set_bytes_per_block(aw, 0)`) | **`PASS`** (`set=0 open=0 close=0 free=0 err=none`, `C2_03_BYTES_PER_BLOCK_ZERO=PASS`) | **`PASS`** (`set=0 open=0 close=0 free=0 err=none`, `C2_03_BYTES_PER_BLOCK_ZERO=PASS`) |
 | ELF 导出白名单（`libarcx.so`, `test_export_visibility`, `test_p1_03_01_dep_visibility`） | **PASS**（精确 **30/30**，`0` 第三方/内部泄漏） | **PASS**（精确 **30/30**，`0` 第三方/内部泄漏） |
 | `ldd` 静态隔离（`.so` 与 C11/C++17 冒烟可执行程序） | **PASS**（零动态 `libarchive`/`libz`/`libzstd`/`liblzma`/`liblz4`/`libbz2`/`libutf8proc` 依赖） | **PASS**（零动态 `libarchive`/`libz`/`libzstd`/`liblzma`/`liblz4`/`libbz2`/`libutf8proc` 依赖） |
 | 公共 `find_package` 消费者（`tests/consumer_smoke`） | **PASS**（6/6 目标全过，未暴露 `<archive.h>`） | **PASS**（6/6 目标全过，未暴露 `<archive.h>`） |
@@ -90,60 +103,76 @@
   - `lib/liblz4.a`: `d2ae0f7db3f8dd54f81218ed5b3733ca1ee407e844b087918ec173ee2c24aab5`
   - `lib/libbz2.a`: `e8d4cb307e071b7426be0f5d3e4e360d77b16afa25d5fd1d23e1548050d6cd95`
 
-#### Linux 专项开关与负向检查（实测全部 `PASS`）
+#### Linux 专项开关、系统模式与供应链负向检查（R1 本机实测全部 `PASS`）
 
 1. **`ENABLE_BZIP2=OFF` 开关验证**（`linux-gcc` 独立前缀）：`12` 文件 manifest，测试实测输出 `codec_bzlib=(null)`，`P1_03_01_DepSmoke` `2/2` PASS。
-2. **`SYSTEM` 模式离线发现**（本机 Arch 系统 `/usr/include` + `/usr/lib/libarchive.so`）：`SYSTEM offline verified (ver=3008011)`，`C2_03_bytes_per_block_0 set=0 open=0 err=none`，`2/2` PASS。
-3. **跨工具链前缀拒绝**：`gcc` 指向 `third_party/staged/linux-clang` -> `rc=1`（`cross-contamination`）。
-4. **缺失阶段目录拒绝**：未准备前缀 -> `rc=1`（`Missing offline verified libarchive staged prefix`）。
-5. **篡改 `.a` SHA-256 拒绝**：损坏副本 `lib/libarchive.a` -> `rc=1`（`Staged dependency SHA-256 integrity mismatch`）。
-6. **损坏缓存包哈希拒绝**：篡改缓存 tarball 后 `prepare_archive_deps.sh` 离线拒绝对外解包（`rc=1`, `Hash mismatch`）。
+2. **`SYSTEM` 模式离线发现**（本机 Arch 系统 `/usr/include` + `/usr/lib/libarchive.so`）：`SYSTEM offline verified (ver=3008011)`，`C2_03_bytes_per_block_0 set=0 open=0 close=0 free=0 err=none`，`2/2` PASS。
+3. **策略/完整性负向验证（4/4 PASS）**：
+   - `cross_toolchain_prefix` -> `rc=1`（`cross-contamination`）；
+   - `missing_staged_prefix` -> `rc=1`（`Missing offline verified libarchive staged prefix`）；
+   - `corrupted_staged_archive_sha256` -> `rc=1`（`Staged dependency SHA-256 integrity mismatch`）；
+   - `corrupted_cached_tarball_sha256` -> `rc=1`（`Hash mismatch`）。
+4. **R1-04 解压源码树篡改与恢复测试（4/4 PASS）**：
+   - 修改非 marker 源码 `libarchive-3.8.11/libarchive/archive_read.c`：`--fail-on-src-mismatch` 拒绝（`rc=1`, `SOURCE_INTEGRITY_MISMATCH`）；
+   - 默认模式恢复：清空脏树并从校验缓存包干净重新解压（`SOURCE_EXTRACTED_AND_HASHED name=libarchive`）；
+   - 删除非 marker 文件 `zlib-1.4/deflate.c`：`--fail-on-src-mismatch` 拒绝（`rc=1`, `SOURCE_INTEGRITY_MISMATCH`）；
+   - 注入额外文件 `lz4-1.10.0/lib/rogue_injected.c`：`--fail-on-src-mismatch` 拒绝（`rc=1`, `SOURCE_INTEGRITY_MISMATCH`）。
 
-### 4.2 Windows 本机实测结果（MSVC + LLVM Clang，完全离线 `PASS`）
+#### Linux `p1-03-01-v2` Provenance 样例摘要（来自 `third_party/staged/linux-gcc/.arcx_deps_provenance.json`）
 
-日志目录：[`tests/phase1/p1_03_01_reports/`](tests/phase1/p1_03_01_reports/)（`p1_03_01_win_summary.log`、`p1_03_01_win_msvc.log`、`p1_03_01_win_clang.log`；执行脚本：[`scripts/verify_p1_03_01_windows.ps1`](scripts/verify_p1_03_01_windows.ps1)）
+- `schema_version`: `p1-03-01-v2`
+- `cmake_version`: `cmake version 4.5.1`，`ninja_version`: `1.13.2`
+- `dependency_build_config`: `build_shared_libs=false`, `position_independent_code=true`, `enable_bzip2=true`, `msvc_use_static_crt=false`, `posix_regex_lib="LIBC"`
+- `dependencies.libarchive`: `version="3.8.11"`, `hash_algorithm="SHA256"`, `actual_hash="a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2"`, `source_manifest_hash="cd1c2d5e55b2193044370d9ebbecfa1e33c4d05261b111dd3a4b76a152340274"`（`1796` 文件）, `license_identifier="BSD-2-Clause"`, `static_lib_relpath="lib/libarchive.a"`。
 
-| 验证项 | `win-msvc` (`MSVC 19.52.37029.0` / `VS 14.52.37025`) | `win-clang` (`LLVM Clang 23.1.4`) |
+### 4.2 Windows 本机 R1 实测结果（MSVC + LLVM Clang 23.1.4，完全离线 **`PASS`**）
+
+> 实测时间：`2026-12-14T16:40:01+08:00`（`Microsoft Windows NT 10.0.26300.0`，`cmake 4.3.1-msvc1`，`ninja 1.13.2`）。日志目录：[`tests/phase1/p1_03_01_reports/`](tests/phase1/p1_03_01_reports/)（[`p1_03_01_win_summary.log`](tests/phase1/p1_03_01_reports/p1_03_01_win_summary.log)、[`p1_03_01_win_msvc.log`](tests/phase1/p1_03_01_reports/p1_03_01_win_msvc.log)、[`p1_03_01_win_clang.log`](tests/phase1/p1_03_01_reports/p1_03_01_win_clang.log)；执行脚本：[`scripts/verify_p1_03_01_windows.ps1`](scripts/verify_p1_03_01_windows.ps1)）。
+
+| 验证项 | `win-msvc` (`MSVC 19.52.37032.0` / `VS 14.52.37025`) | `win-clang` (`LLVM Clang 23.1.4`) |
 | :--- | :--- | :--- |
-| `prepare_archive_deps.ps1 -Mode offline` | **PASS**（`LIBARCHIVE_CMAKECACHE_AUDIT=PASS`） | **PASS**（`LIBARCHIVE_CMAKECACHE_AUDIT=PASS`） |
-| Windows `SYSTEM + ARCX_ENABLE_LIBARCHIVE=ON` 拒绝 | **PASS**（`msvc_WIN_SYSTEM_REJECT=PASS (rc=1)`，匹配 `UNSUPPORTED`） | **PASS**（`clang_WIN_SYSTEM_REJECT=PASS (rc=1)`，匹配 `UNSUPPORTED`） |
-| `PORTABLE` + `ARCX_ENABLE_LIBARCHIVE=ON` 配置/编译 | **PASS**（`CONFIGURE_RC=0`, `BUILD_RC=0`） | **PASS**（`CONFIGURE_RC=0`, `BUILD_RC=0`） |
+| `prepare_archive_deps.ps1 -Mode offline`（含 `p1-03-01-v2` provenance） | **PASS**（`LIBARCHIVE_CMAKECACHE_AUDIT=PASS`） | **PASS**（`LIBARCHIVE_CMAKECACHE_AUDIT=PASS`） |
+| `R1-03` Windows `SYSTEM + utf8proc=ON` 独立拒绝 | **PASS**（`msvc_WIN_UTF8PROC_SYSTEM_REJECT=PASS (rc=1)`，精确匹配 `with ARCX_ENABLE_UTF8PROC=ON is UNSUPPORTED on Windows`） | **PASS**（`clang_WIN_UTF8PROC_SYSTEM_REJECT=PASS (rc=1)`，精确匹配 `with ARCX_ENABLE_UTF8PROC=ON is UNSUPPORTED on Windows`） |
+| `R1-03` Windows `SYSTEM + libarchive=ON` 独立拒绝 | **PASS**（`msvc_WIN_LIBARCHIVE_SYSTEM_REJECT=PASS (rc=1)`，精确匹配 `with ARCX_ENABLE_LIBARCHIVE=ON is UNSUPPORTED on Windows`） | **PASS**（`clang_WIN_LIBARCHIVE_SYSTEM_REJECT=PASS (rc=1)`，精确匹配 `with ARCX_ENABLE_LIBARCHIVE=ON is UNSUPPORTED on Windows`） |
+| `R1-01` `PORTABLE` 配置、编译与 `POST_BUILD` 复制 `arcx.dll` | **PASS**（`CONFIGURE_RC=0`, `BUILD_RC=0`） | **PASS**（`CONFIGURE_RC=0`, `BUILD_RC=0`，`POST_BUILD` 复制稳定通过） |
 | 完整 CTest（含 `P1_03_01_DepSmokeC11` & `Cpp17`） | **PASS** (`13/13 tests passed, 0 failed`) | **PASS** (`13/13 tests passed, 0 failed`) |
 | 运行时 `archive_version_details()` & `crypto_cng` | `libarchive 3.8.11 zlib/1.4 liblzma/5.8.5 bz2lib/1.0.8 liblz4/1.10.0 libzstd/1.5.7 cng/2.0 libb2/bundled`（`crypto_cng=2.0`） | `libarchive 3.8.11 zlib/1.4 liblzma/5.8.5 bz2lib/1.0.8 liblz4/1.10.0 libzstd/1.5.7 cng/2.0 libb2/bundled`（`crypto_cng=2.0`） |
-| `C2-03` (`archive_write_set_bytes_per_block(aw, 0)`) | **`PASS`** (`C2_03_bytes_per_block_0 set=0 open=0 err=none`) | **`PASS`** (`C2_03_bytes_per_block_0 set=0 open=0 err=none`) |
+| `R1-02` `C2-03` (`archive_write_set_bytes_per_block(aw, 0)`) | **`PASS`** (`set=0 open=0 close=0 free=0 err=none`, **`C2_03_BYTES_PER_BLOCK_ZERO=PASS`**) | **`PASS`** (`set=0 open=0 close=0 free=0 err=none`, **`C2_03_BYTES_PER_BLOCK_ZERO=PASS`**) |
 | PE 导出白名单（`arcx.dll`, `test_export_visibility.dll`, `test_p1_03_01_dep_visibility.dll`） | **PASS**（3/3 DLL 精确 **30/30**，`0` 第三方/内部泄漏） | **PASS**（3/3 DLL 精确 **30/30**，`0` 第三方/内部泄漏） |
 | 公共 `find_package` 消费者（`tests/consumer_smoke`） | **PASS**（6/6 目标全过） | **PASS**（6/6 目标全过） |
 | 跨工具链前缀污染拒绝 | **PASS**（`WIN_CROSS_TOOLCHAIN_REJECT=PASS (rc=1)`：`cl` 指向 `staged/win-clang` 被拒绝） | 同左 |
+| `R1-04` 解压源码树篡改检测与恢复 | **PASS**（篡改 `archive_read.c` 后 `-FailOnSrcMismatch` 拒绝 `WIN_SRC_TAMPER_REJECT=PASS`；默认模式干净重建 `WIN_SRC_TAMPER_REEXTRACT=PASS`） | 同左 |
 
-#### Windows 实际产出静态库文件名与 SHA-256（实机 `.arcx_deps_provenance.json`）
+#### Windows R1 实际产出静态库与 `p1-03-01-v2` Provenance 核对（`.arcx_deps_provenance.json`）
 
-> 注：同一 `zlib 1.4` 源码在 `win-msvc` 下默认产物为 **`lib/libzs.lib`**，而在 `win-clang` 下为 **`lib/zs.lib`**；`Resolve-InstalledLib` 与 `ArcxDependencies.cmake` 已精确按工具链映射验证，无任何文件名猜测。
+> 注：同一 `zlib 1.4` 源码在 `win-msvc` 下默认产物为 **`lib/libzs.lib`**，而在 `win-clang` 下为 **`lib/zs.lib`**；且 Windows 两端 `zlib/zstd/xz/lz4/bzip2/libarchive` 的 `source_manifest_hash` 与 Linux 实测值（`87029aee...` / `ed6bcb1b...` / `aca4a12e...` / `7278ea21...` / `893c48d0...` / `cd1c2d5e...`）完全逐比特一致。
 
-- **`win-msvc`（`cl 14.52.37025`）**：
-  - `lib/archive.lib`: `2b1bc8c188dc5331472b0ad1e88649888f2fdbd805858142b017ff5b60f768ee`
-  - `lib/libzs.lib`: `dfaa584a4461b1117ea3e5fecf24fd3d8fe1df94e4e23a67fcbc81f6d5551b6e`
-  - `lib/zstd_static.lib`: `76bc36806c294ce9e9be5db3664cd1a9900492e3f8255d2aeb6529e2b0b57c9d`
-  - `lib/lzma.lib`: `a4ccfff1b64522da51f1e5ae53feb42d7930b71e968a0d9f6e6f607bcd8ab69e`
-  - `lib/lz4.lib`: `0f60f0bc890ba3b472d9bfb1d912f0729922eccfd9bf2c2a997d2f0f9efe2e14`
-  - `lib/bz2.lib`: `3611ee071eb956d89382ed6b35de4669273b3ceb2fc16a6ce7fc1feedd2336cd`
+- **`win-msvc`（`MSVC 19.52.37032.0`）**：
+  - `lib/archive.lib`: `bd2c45b7e746cd4f56686664eb8676918fd963f2765b97f2ab6c8bcea377540f`
+  - `lib/libzs.lib`: `709e3d6758314f6af97033c530c49fe69400bb5b002561c128cf1dcde41e62c7`
+  - `lib/zstd_static.lib`: `083664cd0f32539fbc25c868687342c5efa29ddc876f1c2c45422b02b171afcf`
+  - `lib/lzma.lib`: `d62aff2102a919cb83e711880f1f0ecd8b2a2340f64b05dce2222876871b8f50`
+  - `lib/lz4.lib`: `abc8bc5968eb76a55563e6e71b2af999e5177ff308c01534272eafaa9042dd0b`
+  - `lib/bz2.lib`: `15d40d365c3a6c7e679cf33c28e83c62922277ac0316d49f9aaf63ee91101442`
 - **`win-clang`（`LLVM Clang 23.1.4`）**：
-  - `lib/archive.lib`: `0bfdf7cfd4dceb9d87eb2576f892ef151ebd37b5d28e92316125da15db441ee7`
-  - `lib/zs.lib`: `bbe8eb8dceb49a5400efadcbedfee7b081eef97e4a9a4fe31ba5ef4a868741e9`
-  - `lib/zstd_static.lib`: `1844e45982e78e6bc27241ae0894dad2ced36e0d7507319d9f2d309b8b52b94e`
-  - `lib/lzma.lib`: `772b1cd154e6bdb12a972d67cffa6a8b873e4bcdc8b3f6ffd88d168db4cfbacd`
-  - `lib/lz4.lib`: `d5a858f78101d39efca2ce0a4a20532d444f2707ce11f00a9ad15d061f7b2bc1`
-  - `lib/bz2.lib`: `083a447a573b824bd9d1b19b1778464a20b29a6c614fa5ebe6d06a959e76c7ce`
+  - `lib/archive.lib`: `b38fa782e54bd25168dd0be9d9c7d899daa9ec8aca94993c86150f151481b812`
+  - `lib/zs.lib`: `caea49a35b448a26338813544b065fd89ae07705369c3f2cd5c29e2c6da88ece`
+  - `lib/zstd_static.lib`: `8d4c8050c9b157b7b0fc5488e2042e7e98effe4f10da73c989331c1272c1a62f`
+  - `lib/lzma.lib`: `2103d0e14b1be9c9678d426f172727ee7741c263aa4b676291be21d8e23ca8d6`
+  - `lib/lz4.lib`: `88816b87d497337b8ef5827bf6e3389ef797df9385443f4b7443c0b4d9ccb559`
+  - `lib/bz2.lib`: `c9981da9558d95a19c0fbad9ef2c9e2656cca0ae0a54b980335bd803c9e89796`
 
 ### 4.3 GitHub Actions 云端 CI 状态
 
-| 验证维度 | 状态 | 说明 |
+| 运行 / Job | 状态 | 说明 |
 | :--- | :--- | :--- |
-| GitHub Actions `p1_03_01_linux`（`gcc` / `clang` + ASan/UBSan） | **`TO_VALIDATE`** | 已在 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 定义完整流水线，等待推送并取得真实 Run URL。 |
-| GitHub Actions `p1_03_01_windows`（`msvc` / `clang`） | **`TO_VALIDATE`** | 同上（注意云端 runner 将在 `23.1.4` 返回 404 时回退安装 LLVM `22.1.8`，本机实测为 `23.1.4`）。 |
+| Run [`48966321015`](https://github.com/xiaokanchengyang/arcx/actions/runs/48966321015)（`f9fc3cc`） | **`PARTIAL / PRE_R1`** | `P1-02B` 4/4 PASS、`P1-03-01` Linux GCC/Clang PASS、Windows MSVC PASS、**Windows Clang FAIL**（`p1_03_01_dep_smoke_c11 POST_BUILD` DLL 复制目录竞态/缺失）。 |
+| R1 新提交 GitHub Actions `p1_03_01_linux`（`PORTABLE` + `SYSTEM` + ASan/UBSan + R1-04） | **`TO_VALIDATE`** | 已在 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 更新，待推送取得真实 Run URL。 |
+| R1 新提交 GitHub Actions `p1_03_01_windows`（`msvc` / `clang` + R1-01/R1-02/R1-03/R1-04） | **`TO_VALIDATE`** | 同上（注意云端 runner 将在 `23.1.4` 返回 404 时回退安装 LLVM `22.1.8`，本机实测为 `23.1.4`）。 |
 
 ---
 
 ## 5. 遗留风险与后续门槛
 
 - **Phase 0 遗留开放项（保持原状态不变）**：`OPEN-01`（Linux locale `PARTIAL`）、`OPEN-02`（libarchive ZIP `tzset`/libc TSan `PARTIAL / TO_VALIDATE`）、`OPEN-03`（macOS APFS/dylib `DEFERRED`）、`OPEN-04`（名称合规/安全通道 `NOT_TESTED / PLANNED`）、`OPEN-CI-01`（Windows LLVM 安装包缺少上游 SHA-256 校验 `OPEN`）。
-- **`P1-03-01` 验收放行条件**：本机四工具链（Linux GCC/Clang + Windows MSVC/LLVM Clang 23.1.4）已全部实测 `PASS`；须待推送并取得 GitHub Actions `p1_03_01_linux` 与 `p1_03_01_windows` 真实 Run URL 并更新第 4.3 节后，方可标记 `P1-03-01 ACCEPTED / PASS` 并进入 `P1-03-02`（开工 `P1-03-02` 前仍须履行 `C2-05` 规定的 8 个 Backend Manager 公开符号复审批复门槛）。
+- **`P1-03-01` 验收放行条件**：当前 Linux GCC/Clang 与 Windows MSVC/LLVM Clang 23.1.4 **本机四工具链 R1 已全部实测 `PASS`**；须待推送取得 GitHub Actions 全部 `P1-02B` + `P1-03-01`（含 Linux `PORTABLE`/`SYSTEM` 与 Windows `MSVC`/`Clang`）全绿 Run URL 并更新第 4.3 节后，方可标记 `P1-03-01 ACCEPTED / PASS` 并进入 `P1-03-02`（开工 `P1-03-02` 前仍须履行 `C2-05` 规定的 8 个 Backend Manager 公开符号复审批复门槛）。

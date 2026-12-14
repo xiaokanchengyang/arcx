@@ -104,27 +104,54 @@ int main(void)
     }
 
     /*
-     * C2-03 Portability Check: archive_write_set_bytes_per_block(a, 0) causes
-     * archive_write_client_open() to call malloc(0). Verify whether open succeeds
-     * or fails with ENOMEM on this toolchain without modifying libarchive sources.
+     * C2-03 Portability Check (R1-02 Strict Fail-Closed):
+     * archive_write_set_bytes_per_block(aw, 0) causes archive_write_client_open()
+     * to call malloc(0). Verify every step (new, set_bytes_per_block, open,
+     * close, free) succeeds with ARCHIVE_OK; fail loudly otherwise.
      */
     struct archive *aw = archive_write_new();
     if (aw == NULL) {
         fprintf(stderr, "FAIL: archive_write_new() returned NULL\n");
         return 1;
     }
-    int r_bpb = archive_write_set_bytes_per_block(aw, 0);
-    int r_open = ARCHIVE_FATAL;
-    if (r_bpb == ARCHIVE_OK) {
-        int dummy = 0;
-        r_open = archive_write_open(aw, &dummy, noop_open, noop_write, noop_close);
-    }
-    printf("C2_03_bytes_per_block_0 set=%d open=%d err=%s\n",
-           r_bpb, r_open, archive_error_string(aw) ? archive_error_string(aw) : "none");
-    if (r_open == ARCHIVE_OK) {
-        (void)archive_write_close(aw);
-    }
-    (void)archive_write_free(aw);
 
+    int r_bpb = archive_write_set_bytes_per_block(aw, 0);
+    if (r_bpb != ARCHIVE_OK) {
+        const char *err = archive_error_string(aw);
+        fprintf(stderr, "FAIL: archive_write_set_bytes_per_block(aw, 0) rc=%d err=%s\n",
+                r_bpb, err ? err : "(null)");
+        (void)archive_write_free(aw);
+        return 1;
+    }
+
+    int dummy = 0;
+    int r_open = archive_write_open(aw, &dummy, noop_open, noop_write, noop_close);
+    if (r_open != ARCHIVE_OK) {
+        const char *err = archive_error_string(aw);
+        fprintf(stderr, "FAIL: archive_write_open(bytes_per_block=0) rc=%d err=%s\n",
+                r_open, err ? err : "(null)");
+        (void)archive_write_close(aw);
+        (void)archive_write_free(aw);
+        return 1;
+    }
+
+    int r_close = archive_write_close(aw);
+    if (r_close != ARCHIVE_OK) {
+        const char *err = archive_error_string(aw);
+        fprintf(stderr, "FAIL: archive_write_close(bytes_per_block=0) rc=%d err=%s\n",
+                r_close, err ? err : "(null)");
+        (void)archive_write_free(aw);
+        return 1;
+    }
+
+    int r_free = archive_write_free(aw);
+    if (r_free != ARCHIVE_OK) {
+        fprintf(stderr, "FAIL: archive_write_free(bytes_per_block=0) rc=%d\n", r_free);
+        return 1;
+    }
+
+    printf("C2_03_bytes_per_block_0 set=%d open=%d close=%d free=%d err=none\n",
+           r_bpb, r_open, r_close, r_free);
+    printf("C2_03_BYTES_PER_BLOCK_ZERO=PASS\n");
     return 0;
 }
