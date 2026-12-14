@@ -728,31 +728,69 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Content "third_party\staged\${{ matrix.tc }}\.arcx_deps_provenance.json"
 
-          Write-Host "--- Source Tree Integrity Tamper Check (R1-04) ---"
+          Write-Host "--- Source Tree Integrity Tamper Check (R1-04 / R2-01 / R2-02) ---"
+          $pwshExe = (Get-Command pwsh -ErrorAction Stop).Source
           $tamperSrc = Join-Path $PWD "tamper_src_ci"
           New-Item -ItemType Directory -Force -Path $tamperSrc | Out-Null
+          $prevSrcEnv = $env:ARCX_DEPS_SRC_DIR
           $env:ARCX_DEPS_SRC_DIR = $tamperSrc
-          try {
-            & .\scripts\prepare_archive_deps.ps1 -Mode offline -SkipBuild
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Add-Content -Path (Join-Path $tamperSrc "libarchive-3.8.11\libarchive\archive_read.c") -Value "`n/* TAMPER */" -Encoding ASCII
+
+          function Invoke-PwshChildLogged {
+            param([string[]]$ScriptArgs)
             $prevEap = $ErrorActionPreference
             $ErrorActionPreference = 'Continue'
+            $rc = 0
+            $txt = ""
             try {
-              & .\scripts\prepare_archive_deps.ps1 -Mode offline -SkipBuild -FailOnSrcMismatch *>&1 | Out-Null
-              $tamperRc = $LASTEXITCODE
+              $raw = & $pwshExe @ScriptArgs 2>&1
+              $rc = $LASTEXITCODE
               $global:LASTEXITCODE = 0
+              $txt = (($raw | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { "$_" } }) -join "`n")
             } finally {
               $ErrorActionPreference = $prevEap
             }
-            if ($tamperRc -eq 0) { throw "Modified non-marker archive_read.c was unexpectedly accepted!" }
-            & .\scripts\prepare_archive_deps.ps1 -Mode offline -SkipBuild
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            & .\scripts\prepare_archive_deps.ps1 -Mode offline -SkipBuild -FailOnSrcMismatch
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Write-Host "WIN_SRC_TAMPER_AND_REEXTRACT=PASS"
+            return [pscustomobject]@{ ExitCode = $rc; Text = $txt }
+          }
+
+          try {
+            $initChild = Invoke-PwshChildLogged -ScriptArgs @("-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".\scripts\prepare_archive_deps.ps1", "-Mode", "offline", "-SkipBuild")
+            Write-Host $initChild.Text
+            if ($initChild.ExitCode -ne 0) { throw "Initial offline extract failed (rc=$($initChild.ExitCode))" }
+
+            Add-Content -Path (Join-Path $tamperSrc "libarchive-3.8.11\libarchive\archive_read.c") -Value "`n/* TAMPER */" -Encoding ASCII
+
+            $rejectChild = Invoke-PwshChildLogged -ScriptArgs @("-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".\scripts\prepare_archive_deps.ps1", "-Mode", "offline", "-SkipBuild", "-FailOnSrcMismatch")
+            Write-Host $rejectChild.Text
+            if ($rejectChild.ExitCode -eq 0) {
+              throw "Expected SOURCE_INTEGRITY_MISMATCH, but command succeeded."
+            }
+            if ($rejectChild.Text -notmatch 'SOURCE_INTEGRITY_MISMATCH') {
+              throw "Command failed for an unexpected reason (rc=$($rejectChild.ExitCode)): $($rejectChild.Text)"
+            }
+            if ($rejectChild.Text -notmatch 'modified file: libarchive/archive_read\.c') {
+              throw "Expected modified archive_read.c rejection was not confirmed: $($rejectChild.Text)"
+            }
+            Write-Host "WIN_SRC_TAMPER_REJECT=PASS (rc=$($rejectChild.ExitCode))"
+
+            $recChild = Invoke-PwshChildLogged -ScriptArgs @("-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".\scripts\prepare_archive_deps.ps1", "-Mode", "offline", "-SkipBuild")
+            Write-Host $recChild.Text
+            if ($recChild.ExitCode -ne 0 -or ($recChild.Text -notmatch 'SOURCE_EXTRACTED_AND_HASHED')) {
+              throw "Recovery re-extract failed (rc=$($recChild.ExitCode)): $($recChild.Text)"
+            }
+            Write-Host "WIN_SRC_TAMPER_REEXTRACT=PASS"
+
+            $reverifyChild = Invoke-PwshChildLogged -ScriptArgs @("-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".\scripts\prepare_archive_deps.ps1", "-Mode", "offline", "-SkipBuild", "-FailOnSrcMismatch")
+            Write-Host $reverifyChild.Text
+            if ($reverifyChild.ExitCode -ne 0 -or ($reverifyChild.Text -notmatch 'SRC_MANIFEST_VERIFIED')) {
+              throw "Strict re-verification after recovery failed (rc=$($reverifyChild.ExitCode)): $($reverifyChild.Text)"
+            }
+            Write-Host "WIN_SRC_MANIFEST_REVERIFY=PASS"
           } finally {
-            Remove-Item Env:ARCX_DEPS_SRC_DIR -ErrorAction SilentlyContinue
+            if ($null -eq $prevSrcEnv -or [string]::IsNullOrWhiteSpace($prevSrcEnv)) {
+              Remove-Item Env:ARCX_DEPS_SRC_DIR -ErrorAction SilentlyContinue
+            } else {
+              $env:ARCX_DEPS_SRC_DIR = $prevSrcEnv
+            }
             Remove-Item -Recurse -Force $tamperSrc -ErrorAction SilentlyContinue
           }
 
@@ -829,6 +867,10 @@ jobs:
           }
           ctest --test-dir build --output-on-failure -V
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $c203Out = (& .\build\tests\phase1\p1_03_01_dependencies\p1_03_01_dep_smoke_c11.exe | Out-String)
+          if ($LASTEXITCODE -ne 0 -or ($c203Out -notmatch 'C2_03_BYTES_PER_BLOCK_ZERO=PASS')) {
+            throw "Expected C2_03_BYTES_PER_BLOCK_ZERO=PASS from p1_03_01_dep_smoke_c11.exe"
+          }
 
       - name: Verify Exact 30-Symbol PE Export Whitelist (arcx.dll, fixture, dep probe)
         shell: pwsh

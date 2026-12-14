@@ -1,5 +1,5 @@
 === ARCX P1-03-01 Linux Verification ===
-2026-12-12T19:40:52+08:00
+2026-12-14T17:18:03+08:00
 100% tests passed out of 11
 12: C2_03_bytes_per_block_0 set=0 open=0 close=0 free=0 err=none
 12: C2_03_BYTES_PER_BLOCK_ZERO=PASS
@@ -40,7 +40,7 @@ NEGATIVE_TEST_PASS [corrupted_staged_archive_sha256] (rc=1, matched='Staged depe
 NEGATIVE_TEST_PASS [corrupted_cached_tarball_sha256] (rc=1, matched='Hash mismatch')
 --- 8. Extracted Source Tree Tamper & Integrity Tests (R1-04) ---
 NEGATIVE_TEST_PASS [src_tamper_modified_non_marker] (rc=1, matched='SOURCE_INTEGRITY_MISMATCH')
-RECOVERY_TEST_PASS [src_tamper_reextracted_from_verified_tarball]
+RECOVERY_TEST_PASS [src_tamper_reextracted_and_strict_reverified]
 NEGATIVE_TEST_PASS [src_tamper_deleted_non_marker] (rc=1, matched='SOURCE_INTEGRITY_MISMATCH')
 NEGATIVE_TEST_PASS [src_tamper_unexpected_extra_file] (rc=1, matched='SOURCE_INTEGRITY_MISMATCH')
 ALL_LINUX_P1_03_01_CHECKS=PASS

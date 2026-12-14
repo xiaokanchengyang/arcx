@@ -221,17 +221,19 @@ set +e
 ARCX_DEPS_SRC_DIR="$TAMPER_SRC_DIR" "$ROOT/scripts/prepare_archive_deps.sh" --offline --skip-build --fail-on-src-mismatch >"$WORK_ROOT/src_tamper_mod.log" 2>&1
 rc_mod=$?
 set -e
-if [ "$rc_mod" -eq 0 ] || ! grep -q "SOURCE_INTEGRITY_MISMATCH" "$WORK_ROOT/src_tamper_mod.log"; then
+if [ "$rc_mod" -eq 0 ] || ! grep -q "SOURCE_INTEGRITY_MISMATCH" "$WORK_ROOT/src_tamper_mod.log" || ! grep -q "modified file: libarchive/archive_read.c" "$WORK_ROOT/src_tamper_mod.log"; then
     echo "ERROR: Modified non-marker source file was not rejected!" >&2
     cat "$WORK_ROOT/src_tamper_mod.log" >&2
     exit 1
 fi
 echo "NEGATIVE_TEST_PASS [src_tamper_modified_non_marker] (rc=$rc_mod, matched='SOURCE_INTEGRITY_MISMATCH')" | tee -a "$SUMMARY_LOG"
 
-# 8b. Default mode wipes tampered tree & cleanly re-extracts from verified tarball
+# 8b. Default mode wipes tampered tree & cleanly re-extracts from verified tarball, then strict mode re-verifies
 ARCX_DEPS_SRC_DIR="$TAMPER_SRC_DIR" "$ROOT/scripts/prepare_archive_deps.sh" --offline --skip-build >"$WORK_ROOT/src_recover.log" 2>&1
 grep -q "SOURCE_EXTRACTED_AND_HASHED name=libarchive" "$WORK_ROOT/src_recover.log"
-echo "RECOVERY_TEST_PASS [src_tamper_reextracted_from_verified_tarball]" | tee -a "$SUMMARY_LOG"
+ARCX_DEPS_SRC_DIR="$TAMPER_SRC_DIR" "$ROOT/scripts/prepare_archive_deps.sh" --offline --skip-build --fail-on-src-mismatch >"$WORK_ROOT/src_reverify.log" 2>&1
+grep -q "SRC_MANIFEST_VERIFIED name=libarchive" "$WORK_ROOT/src_reverify.log"
+echo "RECOVERY_TEST_PASS [src_tamper_reextracted_and_strict_reverified]" | tee -a "$SUMMARY_LOG"
 
 # 8c. Delete non-marker upstream file -> --fail-on-src-mismatch must reject
 rm -f "$TAMPER_SRC_DIR/zlib-1.4/deflate.c"

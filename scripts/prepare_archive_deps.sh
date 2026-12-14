@@ -167,7 +167,7 @@ elif mode == "verify":
         raise SystemExit(f"unexpected {len(extra)} extra file(s), first={extra[0]}")
     modified = [k for k in sorted(expected.keys()) if actual[k] != expected[k]]
     if modified:
-        raise SystemExit(f"modified {len(modified)} file(s), first={modified[0]}")
+        raise SystemExit(f"modified file: {modified[0]} (total {len(modified)})")
     m_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
     print(f"{m_hash} {len(actual)}")
 else:

@@ -320,11 +320,11 @@ try {
             "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\prepare_archive_deps.ps1"),
             "-Mode", "offline", "-SkipBuild", "-FailOnSrcMismatch"
         ) -LogFile $SummaryLog
-        if ($failRes.ExitCode -eq 0 -or ($failRes.Combined -notmatch 'SOURCE_INTEGRITY_MISMATCH')) {
+        if ($failRes.ExitCode -eq 0 -or ($failRes.Combined -notmatch 'SOURCE_INTEGRITY_MISMATCH') -or ($failRes.Combined -notmatch 'modified file: libarchive/archive_read\.c')) {
             Write-LogLine "WIN_SRC_TAMPER_REJECT=FAIL" $SummaryLog
             $srcTamperOk = $false
         } else {
-            Write-LogLine "WIN_SRC_TAMPER_REJECT=PASS" $SummaryLog
+            Write-LogLine "WIN_SRC_TAMPER_REJECT=PASS (rc=$($failRes.ExitCode))" $SummaryLog
         }
     }
 
@@ -340,8 +340,25 @@ try {
             Write-LogLine "WIN_SRC_TAMPER_REEXTRACT=PASS" $SummaryLog
         }
     }
+
+    if ($srcTamperOk) {
+        $reverifyRes = Invoke-NativeLogged -FilePath "powershell" -ArgumentList @(
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\prepare_archive_deps.ps1"),
+            "-Mode", "offline", "-SkipBuild", "-FailOnSrcMismatch"
+        ) -LogFile $SummaryLog
+        if ($reverifyRes.ExitCode -ne 0 -or ($reverifyRes.Combined -notmatch 'SRC_MANIFEST_VERIFIED')) {
+            Write-LogLine "WIN_SRC_MANIFEST_REVERIFY=FAIL" $SummaryLog
+            $srcTamperOk = $false
+        } else {
+            Write-LogLine "WIN_SRC_MANIFEST_REVERIFY=PASS" $SummaryLog
+        }
+    }
 } finally {
-    $env:ARCX_DEPS_SRC_DIR = $prevSrcEnv
+    if ($null -eq $prevSrcEnv -or [string]::IsNullOrWhiteSpace($prevSrcEnv)) {
+        Remove-Item Env:ARCX_DEPS_SRC_DIR -ErrorAction SilentlyContinue
+    } else {
+        $env:ARCX_DEPS_SRC_DIR = $prevSrcEnv
+    }
 }
 
 if (-not $srcTamperOk) {
