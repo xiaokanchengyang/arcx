@@ -68,12 +68,30 @@ function Invoke-NativeLogged {
 }
 
 function Invoke-ExpectedCMakeFailure {
-    param([string[]]$CMakeArgs, [string]$ExpectedPattern, [string]$WorkTempDir, [string]$LogFile)
+    param(
+        [string[]]$CMakeArgs,
+        [string]$ExpectedPattern = "",
+        [string]$ExpectedExact = "",
+        [string]$ForbiddenPhrase = "",
+        [string]$WorkTempDir,
+        [string]$LogFile
+    )
     New-Item -ItemType Directory -Force -Path $WorkTempDir | Out-Null
     $res = Invoke-NativeLogged -FilePath "cmake" -ArgumentList $CMakeArgs -LogFile $LogFile
+    $normalized = [regex]::Replace($res.Combined, '\s+', ' ').Trim()
+    [bool]$ok = ($res.ExitCode -ne 0)
+    if ($ok -and -not [string]::IsNullOrEmpty($ExpectedExact)) {
+        $ok = $normalized.Contains($ExpectedExact)
+    } elseif ($ok -and -not [string]::IsNullOrEmpty($ExpectedPattern)) {
+        $ok = ($normalized -match $ExpectedPattern)
+    }
+    if ($ok -and -not [string]::IsNullOrEmpty($ForbiddenPhrase)) {
+        if ($normalized.Contains($ForbiddenPhrase)) { $ok = $false }
+    }
     return [pscustomobject]@{
-        Matched  = ($res.ExitCode -ne 0) -and (($res.Combined -replace '\s+', ' ') -match $ExpectedPattern)
-        ExitCode = $res.ExitCode
+        Matched    = $ok
+        ExitCode   = $res.ExitCode
+        Normalized = $normalized
     }
 }
 
@@ -126,6 +144,7 @@ function Invoke-WinP10301Lane {
 
         if ($laneOk) {
             Write-LogLine "`n--- 1a. Verify Windows SYSTEM + utf8proc=ON (libarchive=OFF) Fails Explicitly ---" $LaneLog
+            Write-LogLine "WINDOWS_SYSTEM_CHECK=utf8proc" $LaneLog
             $negUtfRes = Invoke-ExpectedCMakeFailure -CMakeArgs @(
                 "-S", $Root, "-B", "${NegSysDir}_utf8", "-G", "Ninja",
                 "-DCMAKE_C_COMPILER:FILEPATH=$CompilerCPath",
@@ -133,7 +152,7 @@ function Invoke-WinP10301Lane {
                 "-DARCX_DEPENDENCY_MODE=SYSTEM",
                 "-DARCX_ENABLE_UTF8PROC=ON",
                 "-DARCX_ENABLE_LIBARCHIVE=OFF"
-            ) -ExpectedPattern 'ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_UTF8PROC=ON is UNSUPPORTED on Windows' -WorkTempDir "${NegLogTmp}_utf8" -LogFile $LaneLog
+            ) -ExpectedExact 'ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_UTF8PROC=ON is UNSUPPORTED on Windows' -WorkTempDir "${NegLogTmp}_utf8" -LogFile $LaneLog
             if (-not $negUtfRes.Matched) {
                 Write-LogLine "${LaneName}_WIN_UTF8PROC_SYSTEM_REJECT=FAIL (rc=$($negUtfRes.ExitCode))" $SummaryLog
                 $laneOk = $false
@@ -141,15 +160,18 @@ function Invoke-WinP10301Lane {
                 Write-LogLine "${LaneName}_WIN_UTF8PROC_SYSTEM_REJECT=PASS (rc=$($negUtfRes.ExitCode))" $SummaryLog
             }
 
-            Write-LogLine "`n--- 1b. Verify Windows SYSTEM + libarchive=ON Fails Explicitly With LibArchive Attribution ---" $LaneLog
+            Write-LogLine "`n--- 1b. Verify Windows SYSTEM + utf8proc=OFF + libarchive=ON Fails Explicitly With LibArchive Attribution ---" $LaneLog
+            Write-LogLine "WINDOWS_SYSTEM_CHECK=libarchive" $LaneLog
             $negRes = Invoke-ExpectedCMakeFailure -CMakeArgs @(
                 "-S", $Root, "-B", $NegSysDir, "-G", "Ninja",
                 "-DCMAKE_C_COMPILER:FILEPATH=$CompilerCPath",
                 "-DCMAKE_CXX_COMPILER:FILEPATH=$CompilerCxxPath",
                 "-DARCX_DEPENDENCY_MODE=SYSTEM",
-                "-DARCX_ENABLE_UTF8PROC=ON",
+                "-DARCX_ENABLE_UTF8PROC=OFF",
                 "-DARCX_ENABLE_LIBARCHIVE=ON"
-            ) -ExpectedPattern 'ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_LIBARCHIVE=ON is UNSUPPORTED on Windows' -WorkTempDir $NegLogTmp -LogFile $LaneLog
+            ) -ExpectedExact 'ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_LIBARCHIVE=ON is UNSUPPORTED on Windows' `
+              -ForbiddenPhrase 'ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_UTF8PROC=ON is UNSUPPORTED on Windows' `
+              -WorkTempDir $NegLogTmp -LogFile $LaneLog
             if (-not $negRes.Matched) {
                 Write-LogLine "${LaneName}_WIN_LIBARCHIVE_SYSTEM_REJECT=FAIL (rc=$($negRes.ExitCode))" $SummaryLog
                 $laneOk = $false

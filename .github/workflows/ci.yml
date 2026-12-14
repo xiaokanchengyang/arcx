@@ -794,7 +794,7 @@ jobs:
             Remove-Item -Recurse -Force $tamperSrc -ErrorAction SilentlyContinue
           }
 
-      - name: Verify Windows SYSTEM Rejects Both utf8proc and libarchive Independently (R1-03)
+      - name: Verify Windows SYSTEM Rejects Both utf8proc and libarchive Independently (R3-01 / R3-02)
         shell: pwsh
         run: |
           $cmakeExe = (Get-Command cmake -ErrorAction Stop).Source
@@ -802,7 +802,13 @@ jobs:
           $cxxPath = (Get-Command "${{ matrix.cxx }}" -ErrorAction Stop).Source
 
           function Invoke-WinSysCheck {
-            param([string]$BuildName, [string[]]$ArgsList, [string]$ExpectedExact)
+            param(
+              [string]$CheckLabel,
+              [string[]]$ArgsList,
+              [string]$ExpectedExact,
+              [string]$ForbiddenPhrase = ""
+            )
+            Write-Host "WINDOWS_SYSTEM_CHECK=$CheckLabel"
             $prevEap = $ErrorActionPreference
             $ErrorActionPreference = 'Continue'
             try {
@@ -814,13 +820,18 @@ jobs:
               $ErrorActionPreference = $prevEap
             }
             Write-Host $combined
-            if ($rc -eq 0 -or ($combined -notmatch [regex]::Escape($ExpectedExact))) {
-              throw "Expected '$ExpectedExact' (rc=$rc)"
+            $normalized = [regex]::Replace($combined, '\s+', ' ').Trim()
+            $matched = $normalized.Contains($ExpectedExact)
+            if ($rc -eq 0 -or -not $matched) {
+              throw "Expected '$ExpectedExact' (rc=$rc). Normalized output: $normalized"
             }
-            Write-Host "MATCHED_EXPECTED_REJECTION: $ExpectedExact"
+            if (-not [string]::IsNullOrEmpty($ForbiddenPhrase) -and $normalized.Contains($ForbiddenPhrase)) {
+              throw "Unexpected cross-attribution '$ForbiddenPhrase' matched during '$CheckLabel'. Normalized output: $normalized"
+            }
+            Write-Host "MATCHED_EXPECTED_REJECTION ($CheckLabel): $ExpectedExact"
           }
 
-          Invoke-WinSysCheck -BuildName "build_sys_reject_utf8" -ArgsList @(
+          Invoke-WinSysCheck -CheckLabel "utf8proc" -ArgsList @(
             "-S", ".", "-B", "build_sys_reject_utf8", "-G", "Ninja",
             "-DCMAKE_C_COMPILER:FILEPATH=$ccPath",
             "-DCMAKE_CXX_COMPILER:FILEPATH=$cxxPath",
@@ -828,15 +839,17 @@ jobs:
             "-DARCX_ENABLE_UTF8PROC=ON",
             "-DARCX_ENABLE_LIBARCHIVE=OFF"
           ) -ExpectedExact "ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_UTF8PROC=ON is UNSUPPORTED on Windows"
+          Write-Host "WIN_UTF8PROC_SYSTEM_REJECT=PASS"
 
-          Invoke-WinSysCheck -BuildName "build_sys_reject_la" -ArgsList @(
+          Invoke-WinSysCheck -CheckLabel "libarchive" -ArgsList @(
             "-S", ".", "-B", "build_sys_reject_la", "-G", "Ninja",
             "-DCMAKE_C_COMPILER:FILEPATH=$ccPath",
             "-DCMAKE_CXX_COMPILER:FILEPATH=$cxxPath",
             "-DARCX_DEPENDENCY_MODE=SYSTEM",
-            "-DARCX_ENABLE_UTF8PROC=ON",
+            "-DARCX_ENABLE_UTF8PROC=OFF",
             "-DARCX_ENABLE_LIBARCHIVE=ON"
-          ) -ExpectedExact "ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_LIBARCHIVE=ON is UNSUPPORTED on Windows"
+          ) -ExpectedExact "ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_LIBARCHIVE=ON is UNSUPPORTED on Windows" `
+            -ForbiddenPhrase "ARCX_DEPENDENCY_MODE=SYSTEM with ARCX_ENABLE_UTF8PROC=ON is UNSUPPORTED on Windows"
           Write-Host "WIN_LIBARCHIVE_SYSTEM_REJECT=PASS"
 
       - name: Configure, Build & CTest (PORTABLE Offline + ARCX_ENABLE_LIBARCHIVE=ON)
