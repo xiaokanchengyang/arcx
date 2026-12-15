@@ -1,5 +1,5 @@
 === ARCX P1-03-01 Linux Verification ===
-2026-12-15T10:49:24+08:00
+2026-12-15T14:28:25+08:00
 100% tests passed out of 11
 12: C2_03_bytes_per_block_0 set=0 open=0 close=0 free=0 err=none
 12: C2_03_BYTES_PER_BLOCK_ZERO=PASS
@@ -46,4 +46,14 @@ NEGATIVE_TEST_PASS [src_tamper_modified_non_marker] (rc=1, matched='SOURCE_INTEG
 RECOVERY_TEST_PASS [src_tamper_reextracted_and_strict_reverified]
 NEGATIVE_TEST_PASS [src_tamper_deleted_non_marker] (rc=1, matched='SOURCE_INTEGRITY_MISMATCH')
 NEGATIVE_TEST_PASS [src_tamper_unexpected_extra_file] (rc=1, matched='SOURCE_INTEGRITY_MISMATCH')
+--- 9. CMakeCache Validator Regression Tests (C-only vs C+CXX) ---
+REGRESSION_PASS [c_only_cache]
+REGRESSION_PASS [c_and_cxx_cache]
+REGRESSION_PASS_REJECT [wrong_c_compiler_path] (rc=1)
+REGRESSION_PASS_REJECT [wrong_cxx_compiler_path] (rc=1)
+REGRESSION_PASS_REJECT [missing_c_compiler] (rc=1)
+REGRESSION_PASS_REJECT [empty_c_compiler] (rc=1)
+REGRESSION_PASS_REJECT [cxx_compiler_wrong_version] (rc=1)
+REGRESSION_PASS_REJECT [c_only_wrong_expected_cxx_ver] (rc=1)
+CMAKECACHE_VALIDATOR_REGRESSION_TESTS=PASS (8/8 cases)
 ALL_LINUX_P1_03_01_CHECKS=PASS

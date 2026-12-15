@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-02b-path-engine + P1-03-01-R4-C1 + P1-03-02 API Approval D-BM-19）
+# 文件清单（phase1-p1-02b-path-engine + P1-03-01-R4-C2 + P1-03-02 API Approval D-BM-19）
 
-本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 首次 8/8 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) `ACCEPTED / PASS`，收口 `68184db`，`R4` `5b38d27` Run [`49447105013`](https://github.com/xiaokanchengyang/arcx/actions/runs/49447105013) 6/8，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-01-R4-C1` Linux Clang `CMakeCache` 正则+`realpath` 校验修复与 `-fshort-enums` 独立消费者验证**，并完成 **`P1-03-02` API 审批包 `D-BM-19`**（`arcx_capability_enum_name(int32_t kind, int32_t value)`，见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) `PROPOSED FOR EXTERNAL APPROVAL`；**未创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`，零新增导出符号，待远端 `R4-C1` 8/8 CI 复验**）。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **465 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **465 个** 受控文件及 `MANIFEST.md` 自身（共 **466 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 首次 8/8 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) `ACCEPTED / PASS`，收口 `68184db`，`R4` `5b38d27` Run [`49447105013`](https://github.com/xiaokanchengyang/arcx/actions/runs/49447105013) 6/8，`R4-C1` `9b39e96` Run [`49450586106`](https://github.com/xiaokanchengyang/arcx/actions/runs/49450586106) 7/8，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-01-R4-C2` Linux Clang `CMakeCache` C-only 条件校验修复与 8 用例回归测试**，并保留 **`P1-03-02` API 审批包 `D-BM-19`**（`arcx_capability_enum_name(int32_t kind, int32_t value)`，见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) `PROPOSED FOR EXTERNAL APPROVAL`；**未创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`，零新增导出符号，待远端 `R4-C2` 8/8 CI 复验**）。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **466 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **466 个** 受控文件及 `MANIFEST.md` 自身（共 **467 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -93,6 +93,7 @@
 - `scripts/prepare_archive_deps.sh`
 - `scripts/prepare_utf8proc.ps1`
 - `scripts/prepare_utf8proc.sh`
+- `scripts/test_verify_linux_cmakecache_clang.sh`
 - `scripts/verify_linux_cmakecache_clang.sh`
 - `scripts/verify_p1_01a_linux.sh`
 - `scripts/verify_p1_01a_windows.ps1`

@@ -73,6 +73,7 @@ jobs:
             clang++ --version
             clang --version | head -n 1 | grep -qE 'clang version 23\.1\.7([^0-9]|$)'
             clang++ --version | head -n 1 | grep -qE 'clang version 23\.1\.7([^0-9]|$)'
+            ./scripts/test_verify_linux_cmakecache_clang.sh /opt/arcx-llvm/bin/clang /opt/arcx-llvm/bin/clang++
           else
             command -v "${{ matrix.cc }}"
             command -v "${{ matrix.cxx }}"
@@ -608,6 +609,7 @@ jobs:
             clang++ --version
             clang --version | head -n 1 | grep -qE 'clang version 23\.1\.7([^0-9]|$)'
             clang++ --version | head -n 1 | grep -qE 'clang version 23\.1\.7([^0-9]|$)'
+            ./scripts/test_verify_linux_cmakecache_clang.sh /opt/arcx-llvm/bin/clang /opt/arcx-llvm/bin/clang++
           else
             command -v "${{ matrix.cc }}"
             command -v "${{ matrix.cxx }}"
