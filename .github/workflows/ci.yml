@@ -621,6 +621,7 @@ jobs:
         run: |
           ./scripts/prepare_utf8proc.sh
           ./scripts/prepare_archive_deps.sh --download --skip-build
+          ./scripts/test_prepare_archive_deps.sh
 
       - name: Compile Offline Static Codec Stack + libarchive 3.8.11 (${{ matrix.tc }})
         env:
@@ -898,6 +899,8 @@ jobs:
           & .\scripts\prepare_utf8proc.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\scripts\prepare_archive_deps.ps1 -Mode download -SkipBuild
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\scripts\test_prepare_archive_deps.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $ccPath = (Get-Command "${{ matrix.cc }}" -ErrorAction Stop).Source

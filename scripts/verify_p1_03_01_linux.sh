@@ -283,4 +283,7 @@ echo "NEGATIVE_TEST_PASS [src_tamper_unexpected_extra_file] (rc=$rc_extra, match
 echo "--- 9. CMakeCache Validator Regression Tests (C-only vs C+CXX) ---" | tee -a "$SUMMARY_LOG"
 "$ROOT/scripts/test_verify_linux_cmakecache_clang.sh" "$(command -v clang)" "$(command -v clang++)" | tee -a "$SUMMARY_LOG"
 
+echo "--- 10. Archive Dependency Download Regression Tests (R4-C3) ---" | tee -a "$SUMMARY_LOG"
+"$ROOT/scripts/test_prepare_archive_deps.sh" | tee -a "$SUMMARY_LOG"
+
 echo "ALL_LINUX_P1_03_01_CHECKS=PASS" | tee -a "$SUMMARY_LOG"

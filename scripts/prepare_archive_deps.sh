@@ -23,6 +23,9 @@ BUILD_TYPE="Release"
 ENABLE_BZIP2="ON"
 SKIP_BUILD=0
 FAIL_ON_SRC_MISMATCH=0
+ONLY_DEPS=""
+DOWNLOAD_RETRIES="${ARCX_DOWNLOAD_RETRIES:-2}"
+DOWNLOAD_RETRY_DELAY="${ARCX_DOWNLOAD_RETRY_DELAY_SEC:-1}"
 
 usage() {
     cat <<'EOF'
@@ -32,6 +35,7 @@ Usage: prepare_archive_deps.sh [OPTIONS]
   --toolchain NAME        linux-gcc (default) | linux-clang
   --build-type TYPE       Release (default) | Debug | RelWithDebInfo
   --enable-bzip2 ON|OFF   Include bzip2 1.0.8 static build (default: ON)
+  --only LIST             Limit processing to comma/space-separated dep names (with --skip-build)
   --skip-build            Only verify and extract sources; do not configure/compile
   --fail-on-src-mismatch  Fail instead of cleanly re-extracting if extracted source tree mismatches manifest
 EOF
@@ -44,6 +48,7 @@ while [ "$#" -gt 0 ]; do
         --toolchain) shift; TOOLCHAIN="${1:?missing value for --toolchain}" ;;
         --build-type) shift; BUILD_TYPE="${1:?missing value for --build-type}" ;;
         --enable-bzip2) shift; ENABLE_BZIP2="${1:?missing value for --enable-bzip2}" ;;
+        --only) shift; ONLY_DEPS="${ONLY_DEPS:+$ONLY_DEPS,}${1:?missing value for --only}" ;;
         --skip-build) SKIP_BUILD=1 ;;
         --fail-on-src-mismatch) FAIL_ON_SRC_MISMATCH=1 ;;
         -h|--help) usage; exit 0 ;;
@@ -51,6 +56,41 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
+
+if ! [[ "$DOWNLOAD_RETRIES" =~ ^[0-9]+$ ]] || [ "$DOWNLOAD_RETRIES" -lt 1 ] || [ "$DOWNLOAD_RETRIES" -gt 5 ]; then
+    echo "ERROR: ARCX_DOWNLOAD_RETRIES must be an integer between 1 and 5 (got '$DOWNLOAD_RETRIES')" >&2
+    exit 2
+fi
+if ! [[ "$DOWNLOAD_RETRY_DELAY" =~ ^[0-9]+$ ]] || [ "$DOWNLOAD_RETRY_DELAY" -lt 0 ] || [ "$DOWNLOAD_RETRY_DELAY" -gt 10 ]; then
+    echo "ERROR: ARCX_DOWNLOAD_RETRY_DELAY_SEC must be an integer between 0 and 10 (got '$DOWNLOAD_RETRY_DELAY')" >&2
+    exit 2
+fi
+
+if [ -n "$ONLY_DEPS" ] && [ "$SKIP_BUILD" -ne 1 ]; then
+    echo "ERROR: --only requires --skip-build so partial staged builds cannot occur." >&2
+    exit 2
+fi
+
+should_process_dep() {
+    local name="$1"
+    if [ -z "$ONLY_DEPS" ]; then
+        return 0
+    fi
+    local normalized=",$(printf '%s' "$ONLY_DEPS" | tr ' ;' ',,'),"
+    [[ "$normalized" == *",$name,"* ]]
+}
+
+ACTIVE_TMP_FILES=()
+cleanup_active_tmp() {
+    local f
+    for f in "${ACTIVE_TMP_FILES[@]:-}"; do
+        if [ -n "$f" ]; then
+            rm -f "$f" || true
+        fi
+    done
+    return 0
+}
+trap cleanup_active_tmp EXIT INT TERM
 
 case "$TOOLCHAIN" in
     linux-gcc)
@@ -183,9 +223,10 @@ PY
 
 record_dep_input() {
     local name="$1" ver="$2" url="$3" fname="$4" algo="$5" exp_h="$6" act_h="$7" src_dir="$8" man_h="$9" man_cnt="${10}" lic_id="${11}" lic_file="${12}"
-    python3 - <<'PY' "$PROV_META_JSON" "$ROOT" "$name" "$ver" "$url" "$fname" "$algo" "$exp_h" "$act_h" "$src_dir" "$man_h" "$man_cnt" "$lic_id" "$lic_file"
+    local src_kind="${13:-cache}" used_url="${14:-$url}" eff_url="${15:-$used_url}" dl_bytes="${16:-0}" http_st="${17:-none}"
+    python3 - <<'PY' "$PROV_META_JSON" "$ROOT" "$name" "$ver" "$url" "$fname" "$algo" "$exp_h" "$act_h" "$src_dir" "$man_h" "$man_cnt" "$lic_id" "$lic_file" "$src_kind" "$used_url" "$eff_url" "$dl_bytes" "$http_st"
 import json, pathlib, sys
-meta_p, root_s, name, ver, url, fname, algo, exp_h, act_h, src_s, man_h, man_cnt, lic_id, lic_s = sys.argv[1:15]
+meta_p, root_s, name, ver, url, fname, algo, exp_h, act_h, src_s, man_h, man_cnt, lic_id, lic_s, src_kind, used_url, eff_url, dl_bytes, http_st = sys.argv[1:20]
 root = pathlib.Path(root_s).resolve()
 def rel_or_norm(p_s):
     p = pathlib.Path(p_s).resolve()
@@ -198,6 +239,11 @@ data[name] = {
     "name": name,
     "version": ver,
     "official_download_url": url,
+    "verified_source_url": used_url,
+    "effective_download_url": eff_url,
+    "source_kind": src_kind,
+    "tarball_bytes": int(dl_bytes),
+    "http_status": http_st,
     "filename": fname,
     "hash_algorithm": algo.upper(),
     "expected_hash": exp_h,
@@ -212,23 +258,196 @@ pathlib.Path(meta_p).write_text(json.dumps(data, indent=2) + "\n", encoding="utf
 PY
 }
 
-# Arguments: name ver fname url algo exp_hash custom_path sub_dir check_rel lic_id lic_src_rel lic_dst_name
+validate_http_and_payload() {
+    local fname="$1" tmp_dl="$2" hdr_file="$3" http_status="$4" content_type="$5" bytes_dl="$6"
+    python3 - "$fname" "$tmp_dl" "$hdr_file" "$http_status" "$content_type" "$bytes_dl" <<'PY'
+import pathlib, re, sys
+
+fname, tmp_s, hdr_s, status_s, ctype_s, bytes_s = sys.argv[1:7]
+
+def fail(cat, msg):
+    print(f"{cat}|{msg}")
+    raise SystemExit(1)
+
+try:
+    status = int(status_s)
+except ValueError:
+    status = 0
+
+if status < 200 or status >= 400:
+    fail("HTTP_REQUEST_ERROR", f"unexpected HTTP status {status_s}")
+
+p = pathlib.Path(tmp_s)
+if not p.is_file():
+    fail("DOWNLOAD_CONTENT_INVALID", "downloaded temp file missing")
+
+actual_bytes = p.stat().st_size
+if actual_bytes <= 0:
+    fail("DOWNLOAD_CONTENT_INVALID", "empty downloaded payload (0 bytes)")
+
+try:
+    reported_bytes = int(bytes_s)
+except ValueError:
+    reported_bytes = actual_bytes
+if reported_bytes != actual_bytes:
+    fail("DOWNLOAD_CONTENT_INVALID", f"byte count mismatch (curl={reported_bytes}, file={actual_bytes})")
+
+# Parse Content-Length from the final HTTP response header block across redirects
+content_length = None
+if hdr_s and pathlib.Path(hdr_s).is_file():
+    raw_hdr = pathlib.Path(hdr_s).read_bytes().decode("latin-1", errors="replace")
+    blocks = re.split(r"\r?\n\r?\n", raw_hdr.strip())
+    if blocks:
+        for line in blocks[-1].splitlines():
+            m = re.match(r"^\s*Content-Length\s*:\s*([0-9]+)\s*$", line, re.IGNORECASE)
+            if m:
+                content_length = int(m.group(1))
+            elif re.match(r"^\s*Content-Length\s*:", line, re.IGNORECASE):
+                fail("DOWNLOAD_CONTENT_INVALID", f"malformed Content-Length header: {line.strip()}")
+
+if content_length is not None and content_length != actual_bytes:
+    fail("DOWNLOAD_CONTENT_INVALID", f"Content-Length mismatch (header={content_length}, downloaded={actual_bytes})")
+
+ctype_norm = ctype_s.split(";", 1)[0].strip().lower()
+bad_ctypes = (
+    "text/html",
+    "application/xhtml+xml",
+    "text/plain",
+    "application/json",
+    "text/xml",
+    "application/xml",
+)
+if ctype_norm in bad_ctypes or ctype_norm.startswith("text/"):
+    fail("DOWNLOAD_CONTENT_INVALID", f"rejected non-archive Content-Type '{ctype_s}'")
+
+with p.open("rb") as fh:
+    head = fh.read(512)
+    if actual_bytes >= 2:
+        fh.seek(actual_bytes - 2)
+        tail2 = fh.read(2)
+    else:
+        tail2 = b""
+
+head_lower = head.lstrip().lower()
+for prefix in (b"<!doctype", b"<html", b"<head", b"<body", b"<?xml", b"{"):
+    if head_lower.startswith(prefix):
+        fail("DOWNLOAD_CONTENT_INVALID", f"payload starts with text/markup signature {prefix!r}")
+
+if fname.endswith(".tar.xz"):
+    if actual_bytes < 32:
+        fail("DOWNLOAD_CONTENT_INVALID", f"truncated .tar.xz payload ({actual_bytes} bytes < 32)")
+    if not head.startswith(b"\xfd7zXZ\x00"):
+        fail("DOWNLOAD_CONTENT_INVALID", f"invalid .tar.xz header magic (got {head[:6].hex()})")
+    if tail2 != b"YZ":
+        fail("DOWNLOAD_CONTENT_INVALID", f"truncated or invalid .tar.xz footer magic (got {tail2.hex()})")
+elif fname.endswith(".tar.gz"):
+    if actual_bytes < 20:
+        fail("DOWNLOAD_CONTENT_INVALID", f"truncated .tar.gz payload ({actual_bytes} bytes < 20)")
+    if len(head) < 3 or head[:2] != b"\x1f\x8b" or head[2] != 0x08:
+        fail("DOWNLOAD_CONTENT_INVALID", f"invalid .tar.gz header magic (got {head[:3].hex()})")
+
+print(f"CONTENT_OK|cl={content_length if content_length is not None else 'none'}|bytes={actual_bytes}")
+PY
+}
+
+download_single_attempt() {
+    local name="$1" fname="$2" cand_url="$3" algo="$4" exp_hash="$5" tmp_dl="$6" hdr_file="$7"
+    local curl_rc=0 curl_meta="" http_code="000" eff_url="$cand_url" ctype="unknown" dl_bytes="0"
+
+    if command -v curl >/dev/null 2>&1; then
+        set +e
+        curl_meta="$(curl -sSL --connect-timeout 25 --max-time 300 -D "$hdr_file" -o "$tmp_dl" -w '%{http_code}|%{url_effective}|%{content_type}|%{size_download}' "$cand_url" 2>&1)"
+        curl_rc=$?
+        set -e
+        if [ "$curl_rc" -ne 0 ]; then
+            echo "DOWNLOAD_REJECTED name=$name category=HTTP_REQUEST_ERROR url=$cand_url effective_url=$eff_url http_status=000 content_type=none bytes=0 reason='curl_exit_${curl_rc}'"
+            return 1
+        fi
+        IFS='|' read -r http_code eff_url ctype dl_bytes <<< "$curl_meta"
+    elif command -v wget >/dev/null 2>&1; then
+        set +e
+        wget -q -S -O "$tmp_dl" "$cand_url" 2>"$hdr_file"
+        curl_rc=$?
+        set -e
+        if [ "$curl_rc" -ne 0 ]; then
+            echo "DOWNLOAD_REJECTED name=$name category=HTTP_REQUEST_ERROR url=$cand_url effective_url=$eff_url http_status=000 content_type=none bytes=0 reason='wget_exit_${curl_rc}'"
+            return 1
+        fi
+        http_code="$(awk '/^  HTTP\//{c=$2} END{print (c==""?"200":c)}' "$hdr_file")"
+        ctype="$(awk 'BEGIN{IGNORECASE=1} /^  Content-Type:/{sub(/^[^:]+:[ \t]*/,""); c=$0} END{gsub(/\r/,"",c); print (c==""?"unknown":c)}' "$hdr_file")"
+        dl_bytes="$(wc -c < "$tmp_dl" | tr -d ' ')"
+    else
+        echo "ERROR: Need curl or wget for --download mode." >&2
+        exit 1
+    fi
+
+    local val_out="" val_rc=0
+    set +e
+    val_out="$(validate_http_and_payload "$fname" "$tmp_dl" "$hdr_file" "$http_code" "$ctype" "$dl_bytes")"
+    val_rc=$?
+    set -e
+    if [ "$val_rc" -ne 0 ]; then
+        local rej_cat="${val_out%%|*}"
+        local rej_msg="${val_out#*|}"
+        echo "DOWNLOAD_REJECTED name=$name category=$rej_cat url=$cand_url effective_url=$eff_url http_status=$http_code content_type='$ctype' bytes=$dl_bytes reason='$rej_msg'"
+        return 1
+    fi
+
+    if [[ "$fname" == *.tar.xz ]] && command -v xz >/dev/null 2>&1; then
+        if ! xz -t "$tmp_dl" >/dev/null 2>&1; then
+            echo "DOWNLOAD_REJECTED name=$name category=DOWNLOAD_CONTENT_INVALID url=$cand_url effective_url=$eff_url http_status=$http_code content_type='$ctype' bytes=$dl_bytes reason='xz -t container integrity test failed'"
+            return 1
+        fi
+    elif [[ "$fname" == *.tar.gz ]] && command -v gzip >/dev/null 2>&1; then
+        if ! gzip -t "$tmp_dl" >/dev/null 2>&1; then
+            echo "DOWNLOAD_REJECTED name=$name category=DOWNLOAD_CONTENT_INVALID url=$cand_url effective_url=$eff_url http_status=$http_code content_type='$ctype' bytes=$dl_bytes reason='gzip -t container integrity test failed'"
+            return 1
+        fi
+    fi
+
+    local act_hash=""
+    act_hash="$(compute_hash "$algo" "$tmp_dl")"
+    if [ "$act_hash" != "$exp_hash" ]; then
+        echo "DOWNLOAD_REJECTED name=$name category=HASH_MISMATCH url=$cand_url effective_url=$eff_url http_status=$http_code content_type='$ctype' bytes=$dl_bytes actual_${algo}=$act_hash expected_${algo}=$exp_hash reason='cryptographic digest mismatch'"
+        return 1
+    fi
+
+    echo "DOWNLOAD_RESPONSE name=$name url=$cand_url effective_url=$eff_url http_status=$http_code content_type='$ctype' bytes=$dl_bytes ${algo}=$act_hash verification=PASS"
+    LAST_DL_BYTES="$dl_bytes"
+    LAST_DL_HTTP="$http_code"
+    LAST_DL_EFF_URL="$eff_url"
+    LAST_DL_USED_URL="$cand_url"
+    LAST_DL_HASH="$act_hash"
+    return 0
+}
+
+# Arguments: name ver fname url fallback_urls_csv algo exp_hash custom_path sub_dir check_rel lic_id lic_src_rel lic_dst_name
 fetch_and_verify() {
     local name="$1"
     local ver="$2"
     local fname="$3"
     local url="$4"
-    local algo="$5"
-    local exp_hash="$6"
-    local custom_path="$7"
-    local sub_dir="$8"
-    local check_rel="$9"
-    local lic_id="${10}"
-    local lic_src_rel="${11}"
-    local lic_dst_name="${12}"
+    local fallback_urls="$5"
+    local algo="$6"
+    local exp_hash="$7"
+    local custom_path="$8"
+    local sub_dir="$9"
+    local check_rel="${10}"
+    local lic_id="${11}"
+    local lic_src_rel="${12}"
+    local lic_dst_name="${13}"
+
+    if ! should_process_dep "$name"; then
+        return 0
+    fi
 
     local target_tar="$CACHE_DIR/$fname"
     local actual_tar_hash=""
+    local src_kind="cache"
+    local used_url="$url"
+    local eff_url="$url"
+    local dl_bytes="0"
+    local http_status="none"
 
     if [ -n "$custom_path" ]; then
         if [ ! -f "$custom_path" ]; then
@@ -241,38 +460,106 @@ fetch_and_verify() {
             exit 1
         fi
         cp "$custom_path" "$target_tar"
+        src_kind="custom_tarball"
+        used_url="$custom_path"
+        eff_url="$custom_path"
+        dl_bytes="$(wc -c < "$target_tar" | tr -d ' ')"
     elif [ -f "$target_tar" ]; then
         actual_tar_hash="$(compute_hash "$algo" "$target_tar")"
         if [ "$actual_tar_hash" != "$exp_hash" ]; then
             echo "ERROR: [$name] Hash mismatch for existing cached tarball '$target_tar' ($algo=$actual_tar_hash, expected=$exp_hash). Refusing to overwrite corrupted file." >&2
             exit 1
         fi
+        src_kind="cache"
+        used_url="$target_tar"
+        eff_url="$target_tar"
+        dl_bytes="$(wc -c < "$target_tar" | tr -d ' ')"
     else
         if [ "$MODE" != "download" ]; then
             echo "ERROR: [$name] Missing '$target_tar' in --offline mode. Re-run with --download or supply pre-verified archive." >&2
             exit 1
         fi
-        local tmp_dl="$target_tar.tmp.$$"
-        rm -f "$tmp_dl"
-        echo "Downloading $name $ver from $url ..."
-        if command -v curl >/dev/null 2>&1; then
-            curl -fSL --retry 2 --connect-timeout 25 "$url" -o "$tmp_dl" || { rm -f "$tmp_dl"; exit 1; }
-        elif command -v wget >/dev/null 2>&1; then
-            wget -q "$url" -O "$tmp_dl" || { rm -f "$tmp_dl"; exit 1; }
+
+        local dep_upper="${name^^}"
+        local override_var="ARCX_${dep_upper}_URLS"
+        local override_urls="${!override_var:-}"
+        local -a candidates=()
+        if [ -n "$override_urls" ]; then
+            local tok
+            for tok in $(printf '%s' "$override_urls" | tr ',;' '  '); do
+                [ -n "$tok" ] && candidates+=("$tok")
+            done
         else
-            echo "ERROR: Need curl or wget for --download mode." >&2
+            candidates+=("$url")
+            if [ -n "$fallback_urls" ]; then
+                local ftok
+                for ftok in $(printf '%s' "$fallback_urls" | tr ',;' '  '); do
+                    [ -n "$ftok" ] && candidates+=("$ftok")
+                done
+            fi
+        fi
+
+        if [ "${#candidates[@]}" -eq 0 ]; then
+            echo "ERROR: [$name] No candidate download URLs configured." >&2
             exit 1
         fi
-        actual_tar_hash="$(compute_hash "$algo" "$tmp_dl")"
-        if [ "$actual_tar_hash" != "$exp_hash" ]; then
-            rm -f "$tmp_dl"
-            echo "ERROR: [$name] Downloaded archive FAILED $algo verification (got=$actual_tar_hash, expected=$exp_hash). Aborted before extraction." >&2
+
+        local tmp_dl="$target_tar.tmp.$$"
+        local hdr_file="$target_tar.hdr.$$"
+        ACTIVE_TMP_FILES+=("$tmp_dl" "$hdr_file")
+        rm -f "$tmp_dl" "$hdr_file"
+
+        local downloaded_ok=0
+        local src_idx=0
+        local cand=""
+        for cand in "${candidates[@]}"; do
+            local attempt=1
+            while [ "$attempt" -le "$DOWNLOAD_RETRIES" ]; do
+                rm -f "$tmp_dl" "$hdr_file"
+                echo "DOWNLOAD_ATTEMPT name=$name version=$ver source_index=$src_idx url=$cand attempt=$attempt/$DOWNLOAD_RETRIES"
+                LAST_DL_BYTES="0"
+                LAST_DL_HTTP="000"
+                LAST_DL_EFF_URL="$cand"
+                LAST_DL_USED_URL="$cand"
+                LAST_DL_HASH=""
+                if download_single_attempt "$name" "$fname" "$cand" "$algo" "$exp_hash" "$tmp_dl" "$hdr_file"; then
+                    actual_tar_hash="$LAST_DL_HASH"
+                    dl_bytes="$LAST_DL_BYTES"
+                    http_status="$LAST_DL_HTTP"
+                    used_url="$LAST_DL_USED_URL"
+                    eff_url="$LAST_DL_EFF_URL"
+                    if [ "$src_idx" -eq 0 ]; then
+                        src_kind="primary"
+                    else
+                        src_kind="fallback_mirror"
+                        echo "DOWNLOAD_FALLBACK_VERIFIED name=$name source_kind=fallback_mirror primary_url=${candidates[0]} used_url=$used_url effective_url=$eff_url bytes=$dl_bytes ${algo}=$actual_tar_hash verification=PASS"
+                    fi
+                    downloaded_ok=1
+                    break
+                fi
+                rm -f "$tmp_dl" "$hdr_file"
+                if [ "$attempt" -lt "$DOWNLOAD_RETRIES" ] && [ "$DOWNLOAD_RETRY_DELAY" -gt 0 ]; then
+                    sleep "$DOWNLOAD_RETRY_DELAY"
+                fi
+                attempt=$((attempt + 1))
+            done
+            if [ "$downloaded_ok" -eq 1 ]; then
+                break
+            fi
+            src_idx=$((src_idx + 1))
+        done
+
+        if [ "$downloaded_ok" -ne 1 ]; then
+            rm -f "$tmp_dl" "$hdr_file"
+            echo "ERROR: [$name] All download attempts (${#candidates[@]} source(s) x $DOWNLOAD_RETRIES attempt(s)) FAILED validation against $algo=$exp_hash. Aborted before extraction." >&2
             exit 1
         fi
+
+        rm -f "$hdr_file"
         mv "$tmp_dl" "$target_tar"
     fi
 
-    echo "DEP_VERIFIED name=$name version=$ver url=$url algo=${algo^^} hash=$actual_tar_hash cache=$target_tar"
+    echo "DEP_VERIFIED name=$name version=$ver source_kind=$src_kind url=$used_url effective_url=$eff_url bytes=$dl_bytes algo=${algo^^} hash=$actual_tar_hash cache=$target_tar"
 
     local out_dir="$SRC_BASE/$sub_dir"
     local stamp_file="$out_dir/.arcx_src_hash"
@@ -328,42 +615,50 @@ fetch_and_verify() {
     echo "SRC_MANIFEST_VERIFIED name=$name files=$man_cnt sha256=$man_sha"
 
     cp "$out_dir/$lic_src_rel" "$LICENSE_DIR/$lic_dst_name"
-    record_dep_input "$name" "$ver" "$url" "$fname" "$algo" "$exp_hash" "$actual_tar_hash" "$out_dir" "$man_sha" "$man_cnt" "$lic_id" "$LICENSE_DIR/$lic_dst_name"
+    record_dep_input "$name" "$ver" "$url" "$fname" "$algo" "$exp_hash" "$actual_tar_hash" "$out_dir" "$man_sha" "$man_cnt" "$lic_id" "$LICENSE_DIR/$lic_dst_name" "$src_kind" "$used_url" "$eff_url" "$dl_bytes" "$http_status"
 }
 
 ZLIB_VER="1.4"
 ZLIB_URL="https://zlib.net/zlib-1.4.tar.xz"
+ZLIB_FALLBACK_URLS="https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz"
 ZLIB_SHA256="4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"
 
 ZSTD_VER="1.5.7"
 ZSTD_URL="https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz"
+ZSTD_FALLBACK_URLS=""
 ZSTD_SHA256="eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
 
 XZ_VER="5.8.5"
 XZ_URL="https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz"
+XZ_FALLBACK_URLS=""
 XZ_SHA256="753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"
 
 LZ4_VER="1.10.0"
 LZ4_URL="https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz"
+LZ4_FALLBACK_URLS=""
 LZ4_SHA256="537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b"
 
 BZ2_VER="1.0.8"
 BZ2_URL="https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz"
+BZ2_FALLBACK_URLS=""
 BZ2_SHA512="083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3"
 
 LA_VER="3.8.11"
 LA_URL="https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz"
+LA_FALLBACK_URLS=""
 LA_SHA256="a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2"
 
-fetch_and_verify "zlib"       "$ZLIB_VER" "zlib-$ZLIB_VER.tar.xz"     "$ZLIB_URL" "sha256" "$ZLIB_SHA256" "${ARCX_ZLIB_TARBALL:-}"       "zlib-$ZLIB_VER"       "zlib.h"                  "Zlib"         "LICENSE"     "zlib-$ZLIB_VER-LICENSE"
-fetch_and_verify "zstd"       "$ZSTD_VER" "zstd-$ZSTD_VER.tar.gz"     "$ZSTD_URL" "sha256" "$ZSTD_SHA256" "${ARCX_ZSTD_TARBALL:-}"       "zstd-$ZSTD_VER"       "lib/zstd.h"              "BSD-3-Clause" "LICENSE"     "zstd-$ZSTD_VER-LICENSE"
-fetch_and_verify "xz"         "$XZ_VER"   "xz-$XZ_VER.tar.xz"         "$XZ_URL"   "sha256" "$XZ_SHA256"   "${ARCX_XZ_TARBALL:-}"         "xz-$XZ_VER"           "src/liblzma/api/lzma.h"  "0BSD"         "COPYING"     "xz-$XZ_VER-COPYING"
-[ -f "$SRC_BASE/xz-$XZ_VER/COPYING.0BSD" ] && cp "$SRC_BASE/xz-$XZ_VER/COPYING.0BSD" "$LICENSE_DIR/xz-$XZ_VER-COPYING.0BSD"
-fetch_and_verify "lz4"        "$LZ4_VER"  "lz4-$LZ4_VER.tar.gz"       "$LZ4_URL"  "sha256" "$LZ4_SHA256"  "${ARCX_LZ4_TARBALL:-}"        "lz4-$LZ4_VER"         "lib/lz4.h"               "BSD-2-Clause" "lib/LICENSE" "lz4-$LZ4_VER-LICENSE"
-if [ "$ENABLE_BZIP2" = "ON" ]; then
-    fetch_and_verify "bzip2"  "$BZ2_VER"  "bzip2-$BZ2_VER.tar.gz"     "$BZ2_URL"  "sha512" "$BZ2_SHA512"  "${ARCX_BZIP2_TARBALL:-}"      "bzip2-$BZ2_VER"       "bzlib.h"                 "bzip2-1.0.6"  "LICENSE"     "bzip2-$BZ2_VER-LICENSE"
+fetch_and_verify "zlib"       "$ZLIB_VER" "zlib-$ZLIB_VER.tar.xz"     "$ZLIB_URL" "$ZLIB_FALLBACK_URLS" "sha256" "$ZLIB_SHA256" "${ARCX_ZLIB_TARBALL:-}"       "zlib-$ZLIB_VER"       "zlib.h"                  "Zlib"         "LICENSE"     "zlib-$ZLIB_VER-LICENSE"
+fetch_and_verify "zstd"       "$ZSTD_VER" "zstd-$ZSTD_VER.tar.gz"     "$ZSTD_URL" "$ZSTD_FALLBACK_URLS" "sha256" "$ZSTD_SHA256" "${ARCX_ZSTD_TARBALL:-}"       "zstd-$ZSTD_VER"       "lib/zstd.h"              "BSD-3-Clause" "LICENSE"     "zstd-$ZSTD_VER-LICENSE"
+fetch_and_verify "xz"         "$XZ_VER"   "xz-$XZ_VER.tar.xz"         "$XZ_URL"   "$XZ_FALLBACK_URLS"   "sha256" "$XZ_SHA256"   "${ARCX_XZ_TARBALL:-}"         "xz-$XZ_VER"           "src/liblzma/api/lzma.h"  "0BSD"         "COPYING"     "xz-$XZ_VER-COPYING"
+if should_process_dep "xz" && [ -f "$SRC_BASE/xz-$XZ_VER/COPYING.0BSD" ]; then
+    cp "$SRC_BASE/xz-$XZ_VER/COPYING.0BSD" "$LICENSE_DIR/xz-$XZ_VER-COPYING.0BSD"
 fi
-fetch_and_verify "libarchive" "$LA_VER"   "libarchive-$LA_VER.tar.xz" "$LA_URL"   "sha256" "$LA_SHA256"   "${ARCX_LIBARCHIVE_TARBALL:-}" "libarchive-$LA_VER"   "libarchive/archive.h"    "BSD-2-Clause" "COPYING"     "libarchive-$LA_VER-COPYING"
+fetch_and_verify "lz4"        "$LZ4_VER"  "lz4-$LZ4_VER.tar.gz"       "$LZ4_URL"  "$LZ4_FALLBACK_URLS"  "sha256" "$LZ4_SHA256"  "${ARCX_LZ4_TARBALL:-}"        "lz4-$LZ4_VER"         "lib/lz4.h"               "BSD-2-Clause" "lib/LICENSE" "lz4-$LZ4_VER-LICENSE"
+if [ "$ENABLE_BZIP2" = "ON" ]; then
+    fetch_and_verify "bzip2"  "$BZ2_VER"  "bzip2-$BZ2_VER.tar.gz"     "$BZ2_URL"  "$BZ2_FALLBACK_URLS"  "sha512" "$BZ2_SHA512"  "${ARCX_BZIP2_TARBALL:-}"      "bzip2-$BZ2_VER"       "bzlib.h"                 "bzip2-1.0.6"  "LICENSE"     "bzip2-$BZ2_VER-LICENSE"
+fi
+fetch_and_verify "libarchive" "$LA_VER"   "libarchive-$LA_VER.tar.xz" "$LA_URL"   "$LA_FALLBACK_URLS"   "sha256" "$LA_SHA256"   "${ARCX_LIBARCHIVE_TARBALL:-}" "libarchive-$LA_VER"   "libarchive/archive.h"    "BSD-2-Clause" "COPYING"     "libarchive-$LA_VER-COPYING"
 
 if [ "$SKIP_BUILD" -eq 1 ]; then
     echo "SKIP_BUILD=1 requested; full source manifests & licenses verified."

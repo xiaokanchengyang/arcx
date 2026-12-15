@@ -7,11 +7,35 @@
     [string]$BuildType = "Release",
     [ValidateSet("ON", "OFF")]
     [string]$EnableBZip2 = "ON",
+    [string]$OnlyDeps = "",
     [switch]$SkipBuild,
     [switch]$FailOnSrcMismatch
 )
 
 $ErrorActionPreference = "Stop"
+
+$DownloadRetries = 2
+if (-not [string]::IsNullOrWhiteSpace($env:ARCX_DOWNLOAD_RETRIES)) {
+    if (-not [int]::TryParse($env:ARCX_DOWNLOAD_RETRIES, [ref]$DownloadRetries) -or $DownloadRetries -lt 1 -or $DownloadRetries -gt 5) {
+        throw "ARCX_DOWNLOAD_RETRIES must be an integer between 1 and 5 (got '$($env:ARCX_DOWNLOAD_RETRIES)')"
+    }
+}
+$DownloadRetryDelaySec = 1
+if (-not [string]::IsNullOrWhiteSpace($env:ARCX_DOWNLOAD_RETRY_DELAY_SEC)) {
+    if (-not [int]::TryParse($env:ARCX_DOWNLOAD_RETRY_DELAY_SEC, [ref]$DownloadRetryDelaySec) -or $DownloadRetryDelaySec -lt 0 -or $DownloadRetryDelaySec -gt 10) {
+        throw "ARCX_DOWNLOAD_RETRY_DELAY_SEC must be an integer between 0 and 10 (got '$($env:ARCX_DOWNLOAD_RETRY_DELAY_SEC)')"
+    }
+}
+if (-not [string]::IsNullOrWhiteSpace($OnlyDeps) -and -not $SkipBuild) {
+    throw "-OnlyDeps requires -SkipBuild so partial staged builds cannot occur."
+}
+
+function Test-ShouldProcessDep {
+    param([string]$DepName)
+    if ([string]::IsNullOrWhiteSpace($OnlyDeps)) { return $true }
+    $tokens = @($OnlyDeps -split '[,;\s]+' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    return ($tokens -contains $DepName)
+}
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $CacheDir = if ($env:ARCX_DEPS_CACHE_DIR) { $env:ARCX_DEPS_CACHE_DIR } else { Join-Path $Root "third_party\cache" }
@@ -167,12 +191,181 @@ function Invoke-VerifyOrGenerateSrcManifest {
 
 $DepInputRecords = [ordered]@{}
 
+try { Add-Type -AssemblyName System.Net.Http -ErrorAction Stop } catch {}
+[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor [System.Net.SecurityProtocolType]::Tls12
+
+function Test-DownloadedArchivePayload {
+    param(
+        [string]$FileName,
+        [string]$TmpPath,
+        [int]$HttpStatus,
+        [string]$ContentType,
+        [Nullable[long]]$ContentLength
+    )
+
+    if ($HttpStatus -lt 200 -or $HttpStatus -ge 400) {
+        return [pscustomobject]@{ Ok = $false; Category = "HTTP_REQUEST_ERROR"; Reason = "unexpected HTTP status $HttpStatus"; ActualBytes = 0 }
+    }
+    if (-not (Test-Path $TmpPath)) {
+        return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "downloaded temp file missing"; ActualBytes = 0 }
+    }
+
+    $fi = Get-Item -Path $TmpPath
+    [long]$actualBytes = $fi.Length
+    if ($actualBytes -le 0) {
+        return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "empty downloaded payload (0 bytes)"; ActualBytes = 0 }
+    }
+    if ($null -ne $ContentLength -and $actualBytes -ne [long]$ContentLength) {
+        return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "Content-Length mismatch (header=$ContentLength, downloaded=$actualBytes)"; ActualBytes = $actualBytes }
+    }
+
+    $ctypeNorm = ($ContentType -split ';', 2)[0].Trim().ToLowerInvariant()
+    $badCtypes = @("text/html", "application/xhtml+xml", "text/plain", "application/json", "text/xml", "application/xml")
+    if ($ctypeNorm.StartsWith("text/") -or ($badCtypes -contains $ctypeNorm)) {
+        return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "rejected non-archive Content-Type '$ContentType'"; ActualBytes = $actualBytes }
+    }
+
+    $headLen = [int][Math]::Min(512L, $actualBytes)
+    $headBytes = New-Object byte[] $headLen
+    $tailBytes = New-Object byte[] 2
+    $fs = [System.IO.File]::OpenRead($TmpPath)
+    try {
+        [void]$fs.Read($headBytes, 0, $headLen)
+        if ($actualBytes -ge 2) {
+            $fs.Seek($actualBytes - 2, [System.IO.SeekOrigin]::Begin) | Out-Null
+            [void]$fs.Read($tailBytes, 0, 2)
+        }
+    } finally {
+        $fs.Dispose()
+    }
+
+    $headAscii = [System.Text.Encoding]::ASCII.GetString($headBytes).TrimStart(" ", "`t", "`r", "`n").ToLowerInvariant()
+    foreach ($pfx in @("<!doctype", "<html", "<head", "<body", "<?xml", "{")) {
+        if ($headAscii.StartsWith($pfx)) {
+            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "payload starts with text/markup signature '$pfx'"; ActualBytes = $actualBytes }
+        }
+    }
+
+    if ($FileName.EndsWith(".tar.xz")) {
+        if ($actualBytes -lt 32) {
+            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "truncated .tar.xz payload ($actualBytes bytes < 32)"; ActualBytes = $actualBytes }
+        }
+        $isXzHdr = ($headBytes[0] -eq 0xFD -and $headBytes[1] -eq 0x37 -and $headBytes[2] -eq 0x7A -and $headBytes[3] -eq 0x58 -and $headBytes[4] -eq 0x5A -and $headBytes[5] -eq 0x00)
+        if (-not $isXzHdr) {
+            $gotHex = ([System.BitConverter]::ToString($headBytes, 0, [Math]::Min(6, $headLen)) -replace '-', '').ToLowerInvariant()
+            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "invalid .tar.xz header magic (got $gotHex)"; ActualBytes = $actualBytes }
+        }
+        if ($tailBytes[0] -ne 0x59 -or $tailBytes[1] -ne 0x5A) {
+            $gotTail = ([System.BitConverter]::ToString($tailBytes) -replace '-', '').ToLowerInvariant()
+            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "truncated or invalid .tar.xz footer magic (got $gotTail)"; ActualBytes = $actualBytes }
+        }
+    } elseif ($FileName.EndsWith(".tar.gz")) {
+        if ($actualBytes -lt 20) {
+            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "truncated .tar.gz payload ($actualBytes bytes < 20)"; ActualBytes = $actualBytes }
+        }
+        if ($headLen -lt 3 -or $headBytes[0] -ne 0x1F -or $headBytes[1] -ne 0x8B -or $headBytes[2] -ne 0x08) {
+            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "invalid .tar.gz header magic"; ActualBytes = $actualBytes }
+        }
+    }
+
+    return [pscustomobject]@{ Ok = $true; Category = ""; Reason = ""; ActualBytes = $actualBytes }
+}
+
+function Invoke-DownloadSingleAttempt {
+    param(
+        [string]$Name,
+        [string]$FileName,
+        [string]$CandidateUrl,
+        [string]$Algo,
+        [string]$ExpectedHash,
+        [string]$TmpPath
+    )
+
+    $handler = New-Object System.Net.Http.HttpClientHandler
+    $handler.AllowAutoRedirect = $true
+    $handler.MaxAutomaticRedirections = 10
+    $handler.AutomaticDecompression = [System.Net.DecompressionMethods]::None
+    $client = New-Object System.Net.Http.HttpClient($handler)
+    $client.Timeout = [TimeSpan]::FromSeconds(300)
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd("ARCX-DepFetcher/1.0")
+
+    $httpStatus = 0
+    $effUrl = $CandidateUrl
+    $contentType = "unknown"
+    [Nullable[long]]$contentLength = $null
+
+    try {
+        try {
+            $resp = $client.GetAsync($CandidateUrl, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        } catch {
+            $msg = $_.Exception.Message -replace "`r|`n", " "
+            Write-Output "DOWNLOAD_REJECTED name=$Name category=HTTP_REQUEST_ERROR url=$CandidateUrl effective_url=$effUrl http_status=000 content_type=none bytes=0 reason='$msg'"
+            return [pscustomobject]@{ Ok = $false }
+        }
+        try {
+            $httpStatus = [int]$resp.StatusCode
+            if ($null -ne $resp.RequestMessage -and $null -ne $resp.RequestMessage.RequestUri) {
+                $effUrl = $resp.RequestMessage.RequestUri.AbsoluteUri
+            }
+            if ($null -ne $resp.Content -and $null -ne $resp.Content.Headers.ContentType) {
+                $contentType = $resp.Content.Headers.ContentType.MediaType
+            }
+            if ($null -ne $resp.Content) {
+                $contentLength = $resp.Content.Headers.ContentLength
+            }
+            if ($httpStatus -lt 200 -or $httpStatus -ge 400) {
+                Write-Output "DOWNLOAD_REJECTED name=$Name category=HTTP_REQUEST_ERROR url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=0 reason='unexpected HTTP status $httpStatus'"
+                return [pscustomobject]@{ Ok = $false }
+            }
+            $inStream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+            try {
+                $outStream = [System.IO.File]::Create($TmpPath)
+                try {
+                    $inStream.CopyTo($outStream)
+                } finally {
+                    $outStream.Dispose()
+                }
+            } finally {
+                $inStream.Dispose()
+            }
+        } finally {
+            $resp.Dispose()
+        }
+    } finally {
+        $client.Dispose()
+        $handler.Dispose()
+    }
+
+    $chk = Test-DownloadedArchivePayload -FileName $FileName -TmpPath $TmpPath -HttpStatus $httpStatus -ContentType $contentType -ContentLength $contentLength
+    if (-not $chk.Ok) {
+        Write-Output "DOWNLOAD_REJECTED name=$Name category=$($chk.Category) url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) reason='$($chk.Reason)'"
+        return [pscustomobject]@{ Ok = $false }
+    }
+
+    $actHash = Get-FileHashLower -Path $TmpPath -Algorithm $Algo
+    if ($actHash -ne $ExpectedHash) {
+        Write-Output "DOWNLOAD_REJECTED name=$Name category=HASH_MISMATCH url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) actual_$Algo=$actHash expected_$Algo=$ExpectedHash reason='cryptographic digest mismatch'"
+        return [pscustomobject]@{ Ok = $false }
+    }
+
+    Write-Output "DOWNLOAD_RESPONSE name=$Name url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) $Algo=$actHash verification=PASS"
+    return [pscustomobject]@{
+        Ok           = $true
+        Bytes        = $chk.ActualBytes
+        HttpStatus   = "$httpStatus"
+        EffectiveUrl = $effUrl
+        UsedUrl      = $CandidateUrl
+        Hash         = $actHash
+    }
+}
+
 function Invoke-FetchAndVerify {
     param(
         [string]$Name,
         [string]$Version,
         [string]$FileName,
         [string]$Url,
+        [string[]]$FallbackUrls = @(),
         [string]$Algo,
         [string]$ExpectedHash,
         [string]$CustomTarball,
@@ -183,8 +376,17 @@ function Invoke-FetchAndVerify {
         [string]$LicenseDstName
     )
 
+    if (-not (Test-ShouldProcessDep -DepName $Name)) {
+        return
+    }
+
     $TargetTar = Join-Path $CacheDir $FileName
     $ActualTarHash = ""
+    $SourceKind = "cache"
+    $UsedUrl = $Url
+    $EffUrl = $Url
+    [long]$DlBytes = 0
+    $HttpStatusOut = "none"
 
     if (-not [string]::IsNullOrWhiteSpace($CustomTarball)) {
         if (-not (Test-Path $CustomTarball)) {
@@ -195,23 +397,75 @@ function Invoke-FetchAndVerify {
             throw "[$Name] Hash mismatch for user-supplied tarball '$CustomTarball' ($Algo=$ActualTarHash, expected=$ExpectedHash). Refusing to overwrite or proceed."
         }
         Copy-Item -Path $CustomTarball -Destination $TargetTar -Force
+        $SourceKind = "custom_tarball"
+        $UsedUrl = $CustomTarball
+        $EffUrl = $CustomTarball
+        $DlBytes = (Get-Item -Path $TargetTar).Length
     } elseif (Test-Path $TargetTar) {
         $ActualTarHash = Get-FileHashLower -Path $TargetTar -Algorithm $Algo
         if ($ActualTarHash -ne $ExpectedHash) {
             throw "[$Name] Hash mismatch for existing cached tarball '$TargetTar' ($Algo=$ActualTarHash, expected=$ExpectedHash). Refusing to overwrite corrupted file."
         }
+        $SourceKind = "cache"
+        $UsedUrl = $TargetTar
+        $EffUrl = $TargetTar
+        $DlBytes = (Get-Item -Path $TargetTar).Length
     } else {
         if ($Mode -ne "download") {
             throw "[$Name] Missing '$TargetTar' in offline mode. Re-run with -Mode download or pre-populate cache."
         }
+
+        $overrideVar = "ARCX_$($Name.ToUpperInvariant())_URLS"
+        $overrideRaw = [System.Environment]::GetEnvironmentVariable($overrideVar)
+        $candidates = New-Object System.Collections.Generic.List[string]
+        if (-not [string]::IsNullOrWhiteSpace($overrideRaw)) {
+            foreach ($tok in ($overrideRaw -split '[,;\s]+' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
+                $candidates.Add($tok)
+            }
+        } else {
+            $candidates.Add($Url)
+            foreach ($fu in $FallbackUrls) {
+                if (-not [string]::IsNullOrWhiteSpace($fu)) { $candidates.Add($fu) }
+            }
+        }
+        if ($candidates.Count -eq 0) {
+            throw "[$Name] No candidate download URLs configured."
+        }
+
         $TmpDl = "$TargetTar.tmp.$([System.Guid]::NewGuid().ToString('N'))"
+        $downloadedOk = $false
         try {
-            Write-Host "Downloading $Name $Version from $Url ..."
-            $ProgressPreference = "SilentlyContinue"
-            Invoke-WebRequest -Uri $Url -OutFile $TmpDl -UseBasicParsing
-            $ActualTarHash = Get-FileHashLower -Path $TmpDl -Algorithm $Algo
-            if ($ActualTarHash -ne $ExpectedHash) {
-                throw "[$Name] Downloaded archive FAILED $Algo verification (got=$ActualTarHash, expected=$ExpectedHash). Aborted before extraction."
+            for ($srcIdx = 0; $srcIdx -lt $candidates.Count; $srcIdx++) {
+                $cand = $candidates[$srcIdx]
+                for ($attempt = 1; $attempt -le $DownloadRetries; $attempt++) {
+                    Remove-Item -Path $TmpDl -Force -ErrorAction SilentlyContinue
+                    Write-Output "DOWNLOAD_ATTEMPT name=$Name version=$Version source_index=$srcIdx url=$cand attempt=$attempt/$DownloadRetries"
+                    $res = Invoke-DownloadSingleAttempt -Name $Name -FileName $FileName -CandidateUrl $cand -Algo $Algo -ExpectedHash $ExpectedHash -TmpPath $TmpDl
+                    if ($res.Ok) {
+                        $ActualTarHash = $res.Hash
+                        $DlBytes = $res.Bytes
+                        $HttpStatusOut = $res.HttpStatus
+                        $UsedUrl = $res.UsedUrl
+                        $EffUrl = $res.EffectiveUrl
+                        if ($srcIdx -eq 0) {
+                            $SourceKind = "primary"
+                        } else {
+                            $SourceKind = "fallback_mirror"
+                            Write-Output "DOWNLOAD_FALLBACK_VERIFIED name=$Name source_kind=fallback_mirror primary_url=$($candidates[0]) used_url=$UsedUrl effective_url=$EffUrl bytes=$DlBytes $Algo=$ActualTarHash verification=PASS"
+                        }
+                        $downloadedOk = $true
+                        break
+                    }
+                    Remove-Item -Path $TmpDl -Force -ErrorAction SilentlyContinue
+                    if ($attempt -lt $DownloadRetries -and $DownloadRetryDelaySec -gt 0) {
+                        Start-Sleep -Seconds $DownloadRetryDelaySec
+                    }
+                }
+                if ($downloadedOk) { break }
+            }
+
+            if (-not $downloadedOk) {
+                throw "[$Name] All download attempts ($($candidates.Count) source(s) x $DownloadRetries attempt(s)) FAILED validation against $Algo=$ExpectedHash. Aborted before extraction."
             }
             Move-Item -Path $TmpDl -Destination $TargetTar -Force
         } finally {
@@ -219,7 +473,7 @@ function Invoke-FetchAndVerify {
         }
     }
 
-    Write-Output "DEP_VERIFIED name=$Name version=$Version url=$Url algo=$Algo hash=$ActualTarHash cache=$TargetTar"
+    Write-Output "DEP_VERIFIED name=$Name version=$Version source_kind=$SourceKind url=$UsedUrl effective_url=$EffUrl bytes=$DlBytes algo=$Algo hash=$ActualTarHash cache=$TargetTar"
 
     $OutDir = Join-Path $SrcBase $SubDir
     $StampFile = Join-Path $OutDir ".arcx_src_hash"
@@ -278,40 +532,45 @@ function Invoke-FetchAndVerify {
     Copy-Item (Join-Path $OutDir $LicenseSrcRel) $LicDst -Force
 
     $DepInputRecords[$Name] = [ordered]@{
-        name                  = $Name
-        version               = $Version
-        official_download_url = $Url
-        filename              = $FileName
-        hash_algorithm        = $Algo.ToUpperInvariant()
-        expected_hash         = $ExpectedHash
-        actual_hash           = $ActualTarHash
-        source_dir            = (Get-RelativePosixPath -BaseDir $Root -TargetPath $OutDir)
-        source_manifest_hash  = $ManInfo.Sha256
-        source_file_count     = [int]$ManInfo.Count
-        license_identifier    = $LicenseId
-        license_file          = (Get-RelativePosixPath -BaseDir $Root -TargetPath $LicDst)
+        name                   = $Name
+        version                = $Version
+        official_download_url  = $Url
+        verified_source_url    = $UsedUrl
+        effective_download_url = $EffUrl
+        source_kind            = $SourceKind
+        tarball_bytes          = [long]$DlBytes
+        http_status            = $HttpStatusOut
+        filename               = $FileName
+        hash_algorithm         = $Algo.ToUpperInvariant()
+        expected_hash          = $ExpectedHash
+        actual_hash            = $ActualTarHash
+        source_dir             = (Get-RelativePosixPath -BaseDir $Root -TargetPath $OutDir)
+        source_manifest_hash   = $ManInfo.Sha256
+        source_file_count      = [int]$ManInfo.Count
+        license_identifier     = $LicenseId
+        license_file           = (Get-RelativePosixPath -BaseDir $Root -TargetPath $LicDst)
     }
 }
 
 $Deps = @(
-    @{ Name="zlib";       Ver="1.4";    File="zlib-1.4.tar.xz";          Url="https://zlib.net/zlib-1.4.tar.xz";                                                      Algo="SHA256"; Hash="4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"; Env="ARCX_ZLIB_TARBALL";       Sub="zlib-1.4";          Chk="zlib.h";                 LicId="Zlib";         LicSrc="LICENSE";     LicDst="zlib-1.4-LICENSE" },
-    @{ Name="zstd";       Ver="1.5.7";  File="zstd-1.5.7.tar.gz";        Url="https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz";            Algo="SHA256"; Hash="eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"; Env="ARCX_ZSTD_TARBALL";       Sub="zstd-1.5.7";        Chk="lib\zstd.h";             LicId="BSD-3-Clause"; LicSrc="LICENSE";     LicDst="zstd-1.5.7-LICENSE" },
-    @{ Name="xz";         Ver="5.8.5";  File="xz-5.8.5.tar.xz";          Url="https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz";        Algo="SHA256"; Hash="753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"; Env="ARCX_XZ_TARBALL";         Sub="xz-5.8.5";          Chk="src\liblzma\api\lzma.h"; LicId="0BSD";         LicSrc="COPYING";     LicDst="xz-5.8.5-COPYING" },
-    @{ Name="lz4";        Ver="1.10.0"; File="lz4-1.10.0.tar.gz";        Url="https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz";               Algo="SHA256"; Hash="537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b"; Env="ARCX_LZ4_TARBALL";        Sub="lz4-1.10.0";        Chk="lib\lz4.h";              LicId="BSD-2-Clause"; LicSrc="lib\LICENSE"; LicDst="lz4-1.10.0-LICENSE" },
-    @{ Name="bzip2";      Ver="1.0.8";  File="bzip2-1.0.8.tar.gz";       Url="https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz";                                   Algo="SHA512"; Hash="083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3"; Env="ARCX_BZIP2_TARBALL";      Sub="bzip2-1.0.8";       Chk="bzlib.h";                LicId="bzip2-1.0.6";  LicSrc="LICENSE";     LicDst="bzip2-1.0.8-LICENSE" },
-    @{ Name="libarchive"; Ver="3.8.11"; File="libarchive-3.8.11.tar.xz"; Url="https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz"; Algo="SHA256"; Hash="a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2"; Env="ARCX_LIBARCHIVE_TARBALL"; Sub="libarchive-3.8.11"; Chk="libarchive\archive.h";   LicId="BSD-2-Clause"; LicSrc="COPYING";     LicDst="libarchive-3.8.11-COPYING" }
+    @{ Name="zlib";       Ver="1.4";    File="zlib-1.4.tar.xz";          Url="https://zlib.net/zlib-1.4.tar.xz";                                                      Fallback=@("https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz"); Algo="SHA256"; Hash="4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"; Env="ARCX_ZLIB_TARBALL";       Sub="zlib-1.4";          Chk="zlib.h";                 LicId="Zlib";         LicSrc="LICENSE";     LicDst="zlib-1.4-LICENSE" },
+    @{ Name="zstd";       Ver="1.5.7";  File="zstd-1.5.7.tar.gz";        Url="https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz";            Fallback=@(); Algo="SHA256"; Hash="eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"; Env="ARCX_ZSTD_TARBALL";       Sub="zstd-1.5.7";        Chk="lib\zstd.h";             LicId="BSD-3-Clause"; LicSrc="LICENSE";     LicDst="zstd-1.5.7-LICENSE" },
+    @{ Name="xz";         Ver="5.8.5";  File="xz-5.8.5.tar.xz";          Url="https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz";        Fallback=@(); Algo="SHA256"; Hash="753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"; Env="ARCX_XZ_TARBALL";         Sub="xz-5.8.5";          Chk="src\liblzma\api\lzma.h"; LicId="0BSD";         LicSrc="COPYING";     LicDst="xz-5.8.5-COPYING" },
+    @{ Name="lz4";        Ver="1.10.0"; File="lz4-1.10.0.tar.gz";        Url="https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz";               Fallback=@(); Algo="SHA256"; Hash="537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b"; Env="ARCX_LZ4_TARBALL";        Sub="lz4-1.10.0";        Chk="lib\lz4.h";              LicId="BSD-2-Clause"; LicSrc="lib\LICENSE"; LicDst="lz4-1.10.0-LICENSE" },
+    @{ Name="bzip2";      Ver="1.0.8";  File="bzip2-1.0.8.tar.gz";       Url="https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz";                                   Fallback=@(); Algo="SHA512"; Hash="083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3"; Env="ARCX_BZIP2_TARBALL";      Sub="bzip2-1.0.8";       Chk="bzlib.h";                LicId="bzip2-1.0.6";  LicSrc="LICENSE";     LicDst="bzip2-1.0.8-LICENSE" },
+    @{ Name="libarchive"; Ver="3.8.11"; File="libarchive-3.8.11.tar.xz"; Url="https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz"; Fallback=@(); Algo="SHA256"; Hash="a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2"; Env="ARCX_LIBARCHIVE_TARBALL"; Sub="libarchive-3.8.11"; Chk="libarchive\archive.h";   LicId="BSD-2-Clause"; LicSrc="COPYING";     LicDst="libarchive-3.8.11-COPYING" }
 )
 
 foreach ($d in $Deps) {
     if ($d.Name -eq "bzip2" -and $EnableBZip2 -ne "ON") { continue }
     $custom = [System.Environment]::GetEnvironmentVariable($d.Env)
     Invoke-FetchAndVerify `
-        -Name $d.Name -Version $d.Ver -FileName $d.File -Url $d.Url -Algo $d.Algo -ExpectedHash $d.Hash `
+        -Name $d.Name -Version $d.Ver -FileName $d.File -Url $d.Url -FallbackUrls $d.Fallback -Algo $d.Algo -ExpectedHash $d.Hash `
         -CustomTarball $custom -SubDir $d.Sub -CheckRel $d.Chk `
         -LicenseId $d.LicId -LicenseSrcRel $d.LicSrc -LicenseDstName $d.LicDst
 }
 
-if (Test-Path (Join-Path $SrcBase "xz-5.8.5\COPYING.0BSD")) {
+if ((Test-ShouldProcessDep -DepName "xz") -and (Test-Path (Join-Path $SrcBase "xz-5.8.5\COPYING.0BSD"))) {
     Copy-Item (Join-Path $SrcBase "xz-5.8.5\COPYING.0BSD") (Join-Path $LicenseDir "xz-5.8.5-COPYING.0BSD") -Force
 }
 

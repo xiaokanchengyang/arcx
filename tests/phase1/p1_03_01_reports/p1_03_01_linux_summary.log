@@ -1,5 +1,5 @@
 === ARCX P1-03-01 Linux Verification ===
-2026-12-15T14:28:25+08:00
+2026-12-15T18:48:29+08:00
 100% tests passed out of 11
 12: C2_03_bytes_per_block_0 set=0 open=0 close=0 free=0 err=none
 12: C2_03_BYTES_PER_BLOCK_ZERO=PASS
@@ -56,4 +56,15 @@ REGRESSION_PASS_REJECT [empty_c_compiler] (rc=1)
 REGRESSION_PASS_REJECT [cxx_compiler_wrong_version] (rc=1)
 REGRESSION_PASS_REJECT [c_only_wrong_expected_cxx_ver] (rc=1)
 CMAKECACHE_VALIDATOR_REGRESSION_TESTS=PASS (8/8 cases)
+--- 10. Archive Dependency Download Regression Tests (R4-C3) ---
+DEP_REGRESSION_PASS [good_download_and_sha]
+DEP_REGRESSION_PASS [http200_html_error_page_rejected]
+DEP_REGRESSION_PASS [incomplete_12kb_file_rejected]
+DEP_REGRESSION_PASS [wrong_hash_rejected_before_extract]
+DEP_REGRESSION_PASS [same_url_retry_recovery]
+DEP_REGRESSION_PASS [fallback_mirror_recovery]
+DEP_REGRESSION_PASS [all_sources_fail_rejected]
+DEP_REGRESSION_PASS [offline_mode_zero_network]
+DEP_REGRESSION_PASS [existing_cache_preserved]
+ARCHIVE_DEP_DOWNLOAD_REGRESSION_TESTS=PASS (9/9 cases)
 ALL_LINUX_P1_03_01_CHECKS=PASS

@@ -422,4 +422,14 @@ try {
 if (-not $srcTamperOk) {
     exit 1
 }
+
+Write-LogLine "`n--- 4. Archive Dependency Download Regression Tests (R4-C3) ---" $SummaryLog
+$depRegRes = Invoke-NativeLogged -FilePath "powershell" -ArgumentList @(
+    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\test_prepare_archive_deps.ps1")
+) -LogFile $SummaryLog
+if ($depRegRes.ExitCode -ne 0 -or ($depRegRes.Combined -notmatch 'ARCHIVE_DEP_DOWNLOAD_REGRESSION_TESTS=PASS')) {
+    Write-LogLine "WIN_ARCHIVE_DEP_DOWNLOAD_REGRESSION=FAIL" $SummaryLog
+    exit 1
+}
+Write-LogLine "WIN_ARCHIVE_DEP_DOWNLOAD_REGRESSION=PASS" $SummaryLog
 exit 0
