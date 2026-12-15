@@ -25,16 +25,60 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Build Tools, pkg-config, libarchive-dev, and Clang (when selected)
+      - name: Install Build Tools, pkg-config, and libarchive-dev
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config libutf8proc-dev libarchive-dev
-          if [ "${{ matrix.cc }}" = "clang" ]; then
-            sudo apt-get install -y clang binutils
-          fi
-          ${{ matrix.cc }} --version
-          ${{ matrix.cxx }} --version
+          sudo apt-get install -y ninja-build pkg-config libutf8proc-dev libarchive-dev binutils xz-utils curl
           pkg-config --modversion libarchive || true
+
+      - name: Install Pinned Official LLVM 23.1.7 (Linux x86-64)
+        if: ${{ matrix.cc == 'clang' }}
+        run: |
+          set -euo pipefail
+          LLVM_VER="23.1.7"
+          LLVM_ASSET="LLVM-23.1.7-Linux-X64.tar.xz"
+          LLVM_URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/$LLVM_ASSET"
+          LLVM_SHA256="18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78"
+          LLVM_ROOT="/opt/arcx-llvm"
+          ARCHIVE_PATH="$RUNNER_TEMP/$LLVM_ASSET"
+
+          echo "Downloading official LLVM $LLVM_VER from $LLVM_URL ..."
+          curl -fsSL "$LLVM_URL" -o "$ARCHIVE_PATH"
+          printf '%s  %s\n' "$LLVM_SHA256" "$ARCHIVE_PATH" | sha256sum -c -
+          sudo rm -rf "$LLVM_ROOT"
+          sudo mkdir -p "$LLVM_ROOT"
+          sudo tar -xf "$ARCHIVE_PATH" -C "$LLVM_ROOT" --strip-components=1
+          rm -f "$ARCHIVE_PATH"
+          for tool in clang clang++ llvm-ar llvm-ranlib; do
+            test -x "$LLVM_ROOT/bin/$tool"
+          done
+          echo "$LLVM_ROOT/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Toolchain Paths & Versions
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.cc }}" = "clang" ]; then
+            for tool in clang clang++ llvm-ar llvm-ranlib; do
+              resolved="$(command -v "$tool")"
+              echo "$tool -> $resolved"
+              case "$resolved" in
+                /opt/arcx-llvm/bin/*) ;;
+                *)
+                  echo "ERROR: Expected $tool under /opt/arcx-llvm/bin, got $resolved" >&2
+                  exit 1
+                  ;;
+              esac
+            done
+            clang --version
+            clang++ --version
+            clang --version | head -n 1 | grep -qE 'clang version 23\.1\.7([^0-9]|$)'
+            clang++ --version | head -n 1 | grep -qE 'clang version 23\.1\.7([^0-9]|$)'
+          else
+            command -v "${{ matrix.cc }}"
+            command -v "${{ matrix.cxx }}"
+            ${{ matrix.cc }} --version
+            ${{ matrix.cxx }} --version
+          fi
 
       - name: Prepare & SHA-256 Verify Offline utf8proc 2.12.0
         run: |
@@ -66,8 +110,14 @@ jobs:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
         run: |
+          set -euo pipefail
+          CC_BIN="$(command -v "${{ matrix.cc }}")"
+          CXX_BIN="$(command -v "${{ matrix.cxx }}")"
+          echo "Resolved CC=$CC_BIN CXX=$CXX_BIN"
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER:FILEPATH="$CC_BIN" \
+            -DCMAKE_CXX_COMPILER:FILEPATH="$CXX_BIN" \
             -DARCX_DEPENDENCY_MODE=PORTABLE \
             -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
             -DARCX_BUILD_SHARED=ON \
@@ -75,6 +125,11 @@ jobs:
             -DARCX_BUILD_CLI=ON \
             -DARCX_BUILD_TESTS=ON \
             -DARCX_WARNINGS_AS_ERRORS=ON
+          if [ "${{ matrix.cc }}" = "clang" ]; then
+            grep -qxF "CMAKE_C_COMPILER:FILEPATH=/opt/arcx-llvm/bin/clang" build/CMakeCache.txt
+            grep -qxF "CMAKE_CXX_COMPILER:FILEPATH=/opt/arcx-llvm/bin/clang++" build/CMakeCache.txt
+            echo "LINUX_CMAKECACHE_LLVM_23_1_7=PASS"
+          fi
           cmake --build build
           ctest --test-dir build --output-on-failure
 
@@ -234,7 +289,7 @@ jobs:
         with:
           arch: x64
 
-      - name: Install Pinned LLVM 23.1.4 (Clang >= 22 for VS STL compatibility)
+      - name: Install Pinned Official LLVM 23.1.7 (Windows x86-64, Official SHA-256 Verified)
         if: ${{ matrix.compiler == 'clang' }}
         shell: pwsh
         run: |
@@ -243,39 +298,46 @@ jobs:
           if (Test-Path $llvmRoot) {
             Remove-Item -Recurse -Force $llvmRoot
           }
-          $installed = $false
-          foreach ($ver in @("23.1.4", "22.1.8")) {
-            $exeUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$ver/LLVM-$ver-win64.exe"
-            $exePath = Join-Path $env:RUNNER_TEMP "LLVM-$ver-win64.exe"
-            try {
-              Write-Host "Downloading LLVM $ver from $exeUrl ..."
-              Invoke-WebRequest -Uri $exeUrl -OutFile $exePath -UseBasicParsing
-              Write-Host "Installing LLVM $ver silently into $llvmRoot ..."
-              $proc = Start-Process -FilePath $exePath -ArgumentList "/S", "/D=$llvmRoot" -Wait -PassThru
-              if ($proc.ExitCode -eq 0 -and (Test-Path "$llvmRoot\bin\clang.exe") -and (Test-Path "$llvmRoot\bin\clang++.exe")) {
-                Write-Host "Installed pinned LLVM $ver at $llvmRoot"
-                $installed = $true
-                break
-              }
-            } catch {
-              Write-Warning "LLVM $ver fetch/install failed: $($_.Exception.Message)"
-            } finally {
-              Remove-Item -Path $exePath -Force -ErrorAction SilentlyContinue
+          $llvmVer = "23.1.7"
+          $archiveName = "clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz"
+          $archiveUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvmVer/$archiveName"
+          $expectedSha256 = "3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0"
+          $archivePath = Join-Path $env:RUNNER_TEMP $archiveName
+
+          try {
+            Write-Host "Downloading official LLVM $llvmVer from $archiveUrl ..."
+            Invoke-WebRequest -Uri $archiveUrl -OutFile $archivePath -UseBasicParsing
+            $actualSha256 = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualSha256 -ne $expectedSha256) {
+              throw "Official LLVM $llvmVer SHA-256 mismatch: expected=$expectedSha256 actual=$actualSha256"
             }
-          }
-          if (-not $installed) {
-            throw "Failed to install pinned LLVM 23.1.4 (or 22.1.8 fallback)."
+            Write-Host "LLVM_SHA256_VERIFIED=$actualSha256 ($archiveName)"
+            New-Item -ItemType Directory -Force -Path $llvmRoot | Out-Null
+            & tar.exe -xf $archivePath -C $llvmRoot --strip-components=1
+            if ($LASTEXITCODE -ne 0) {
+              throw "tar extraction of $archiveName failed with exit code $LASTEXITCODE"
+            }
+            foreach ($bin in @("clang.exe", "clang++.exe", "llvm-ar.exe", "llvm-ranlib.exe", "llvm-readobj.exe")) {
+              if (-not (Test-Path (Join-Path "$llvmRoot\bin" $bin))) {
+                throw "Expected $bin in $llvmRoot\bin after extraction."
+              }
+            }
+            Write-Host "Installed pinned official LLVM $llvmVer at $llvmRoot"
+          } finally {
+            Remove-Item -Path $archivePath -Force -ErrorAction SilentlyContinue
           }
           "$llvmRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: Print Toolchain Versions & Enforce Single LLVM 22+ Install
+      - name: Print Toolchain Versions & Enforce Exact LLVM 23.1.7 Install
         if: ${{ matrix.compiler == 'clang' }}
         shell: pwsh
         run: |
-          $clangCmd = (Get-Command clang).Source
-          $clangxxCmd = (Get-Command clang++).Source
-          Write-Host "clang   -> $clangCmd"
-          Write-Host "clang++ -> $clangxxCmd"
+          $clangCmd = (Get-Command clang -ErrorAction Stop).Source
+          $clangxxCmd = (Get-Command clang++ -ErrorAction Stop).Source
+          Write-Host "clang      -> $clangCmd"
+          Write-Host "clang++    -> $clangxxCmd"
+          Write-Host "llvm-ar    -> $((Get-Command llvm-ar -ErrorAction Stop).Source)"
+          Write-Host "llvm-ranlib-> $((Get-Command llvm-ranlib -ErrorAction Stop).Source)"
           if ((Split-Path -Parent $clangCmd) -ne (Split-Path -Parent $clangxxCmd)) {
             throw "clang and clang++ resolved to different directories!"
           }
@@ -284,16 +346,12 @@ jobs:
           }
           & clang --version
           & clang++ --version
-          $vLine = (& clang --version | Select-Object -First 1)
-          if ($vLine -match 'clang version (\d+)\.') {
-            $major = [int]$Matches[1]
-            Write-Host "Detected Clang major version: $major"
-            if ($major -lt 22) {
-              throw "Clang version $major < 22 (unsupported by VS STL)"
-            }
-          } else {
-            throw "Failed to parse clang version: $vLine"
+          $vClang = (& clang --version | Select-Object -First 1)
+          $vClangxx = (& clang++ --version | Select-Object -First 1)
+          if ($vClang -notmatch 'clang version 23\.1\.7\b' -or $vClangxx -notmatch 'clang version 23\.1\.7\b') {
+            throw "Expected exact LLVM Clang 23.1.7; got clang='$vClang', clang++='$vClangxx'"
           }
+          Write-Host "WINDOWS_LLVM_VERSION_EXACT=23.1.7"
 
       - name: Prepare & SHA-256 Verify Offline utf8proc 2.12.0
         shell: pwsh
@@ -368,6 +426,7 @@ jobs:
           cmake -S . -B build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
+            -DCMAKE_CXX_COMPILER:FILEPATH="$cxxPath" `
             -DARCX_DEPENDENCY_MODE=PORTABLE `
             -DFETCHCONTENT_FULLY_DISCONNECTED=ON `
             -DARCX_BUILD_SHARED=ON `
@@ -377,14 +436,18 @@ jobs:
             -DARCX_WARNINGS_AS_ERRORS=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $cacheCompilerLine = Select-String -Path "build/CMakeCache.txt" -Pattern '^CMAKE_C_COMPILER(?::[^=]+)?=(.+)$' | Select-Object -First 1
-          if (-not $cacheCompilerLine) { throw "Missing CMAKE_C_COMPILER in build/CMakeCache.txt" }
-          $rawActualCc = $cacheCompilerLine.Matches[0].Groups[1].Value.Trim()
-          $actualCcNorm = [System.IO.Path]::GetFullPath($rawActualCc.Replace('/', '\')).TrimEnd('\')
-          $expectedCcNorm = [System.IO.Path]::GetFullPath($ccPath.Replace('/', '\')).TrimEnd('\')
-          Write-Host "CMakeCache CMAKE_C_COMPILER => $actualCcNorm"
-          if ($actualCcNorm.ToLowerInvariant() -ne $expectedCcNorm.ToLowerInvariant()) {
-            throw "Toolchain mixup detected: expected $expectedCcNorm, got $actualCcNorm"
+          foreach ($pair in @(@("CMAKE_C_COMPILER", $ccPath), @("CMAKE_CXX_COMPILER", $cxxPath))) {
+            $varName = $pair[0]
+            $expPath = $pair[1]
+            $cacheCompilerLine = Select-String -Path "build/CMakeCache.txt" -Pattern "^${varName}(?::[^=]+)?=(.+)$" | Select-Object -First 1
+            if (-not $cacheCompilerLine) { throw "Missing $varName in build/CMakeCache.txt" }
+            $rawActual = $cacheCompilerLine.Matches[0].Groups[1].Value.Trim()
+            $actualNorm = [System.IO.Path]::GetFullPath($rawActual.Replace('/', '\')).TrimEnd('\')
+            $expectedNorm = [System.IO.Path]::GetFullPath($expPath.Replace('/', '\')).TrimEnd('\')
+            Write-Host "CMakeCache $varName => $actualNorm"
+            if ($actualNorm.ToLowerInvariant() -ne $expectedNorm.ToLowerInvariant()) {
+              throw "Toolchain mixup detected for ${varName}: expected $expectedNorm, got $actualNorm"
+            }
           }
 
           cmake --build build
@@ -413,6 +476,9 @@ jobs:
           $prefix = Join-Path $PWD "install_prefix"
           cmake --install build --prefix $prefix
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path (Join-Path $prefix "bin\arcx.dll"))) {
+            throw "Missing installed runtime DLL: $prefix\bin\arcx.dll"
+          }
 
           cmake -S tests/consumer_smoke -B build_smoke -G Ninja `
             -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
@@ -421,6 +487,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build_smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "build_smoke\arcx.dll")) {
+            throw "Missing copied runtime DLL in build_smoke\arcx.dll"
+          }
           .\build_smoke\smoke_c11_default.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke\smoke_cpp17_default.exe
@@ -432,6 +501,13 @@ jobs:
           .\build_smoke\smoke_c11_static.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke\smoke_cpp17_static.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          New-Item -ItemType Directory -Force -Path "smoke_static_isolated" | Out-Null
+          Copy-Item "build_smoke\smoke_c11_static.exe", "build_smoke\smoke_cpp17_static.exe" -Destination "smoke_static_isolated" -Force
+          .\smoke_static_isolated\smoke_c11_static.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\smoke_static_isolated\smoke_cpp17_static.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           cmake -S tests/consumer_smoke -B build_smoke_static -G Ninja `
@@ -446,6 +522,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\build_smoke_static\smoke_cpp17_default.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "WIN_STANDALONE_CONSUMER_SMOKE=PASS"
 
   p1_03_01_linux:
     name: P1-03-01 Linux Deps (${{ matrix.cc }})
@@ -463,16 +540,60 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Build Tools, pkg-config, libarchive-dev, and Clang (when selected)
+      - name: Install Build Tools, pkg-config, and libarchive-dev
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config libutf8proc-dev libarchive-dev
-          if [ "${{ matrix.cc }}" = "clang" ]; then
-            sudo apt-get install -y clang binutils
-          fi
-          ${{ matrix.cc }} --version
-          ${{ matrix.cxx }} --version
+          sudo apt-get install -y ninja-build pkg-config libutf8proc-dev libarchive-dev binutils xz-utils curl
           pkg-config --modversion libarchive || true
+
+      - name: Install Pinned Official LLVM 23.1.7 (Linux x86-64)
+        if: ${{ matrix.cc == 'clang' }}
+        run: |
+          set -euo pipefail
+          LLVM_VER="23.1.7"
+          LLVM_ASSET="LLVM-23.1.7-Linux-X64.tar.xz"
+          LLVM_URL="https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/$LLVM_ASSET"
+          LLVM_SHA256="18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78"
+          LLVM_ROOT="/opt/arcx-llvm"
+          ARCHIVE_PATH="$RUNNER_TEMP/$LLVM_ASSET"
+
+          echo "Downloading official LLVM $LLVM_VER from $LLVM_URL ..."
+          curl -fsSL "$LLVM_URL" -o "$ARCHIVE_PATH"
+          printf '%s  %s\n' "$LLVM_SHA256" "$ARCHIVE_PATH" | sha256sum -c -
+          sudo rm -rf "$LLVM_ROOT"
+          sudo mkdir -p "$LLVM_ROOT"
+          sudo tar -xf "$ARCHIVE_PATH" -C "$LLVM_ROOT" --strip-components=1
+          rm -f "$ARCHIVE_PATH"
+          for tool in clang clang++ llvm-ar llvm-ranlib; do
+            test -x "$LLVM_ROOT/bin/$tool"
+          done
+          echo "$LLVM_ROOT/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Toolchain Paths & Versions
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.cc }}" = "clang" ]; then
+            for tool in clang clang++ llvm-ar llvm-ranlib; do
+              resolved="$(command -v "$tool")"
+              echo "$tool -> $resolved"
+              case "$resolved" in
+                /opt/arcx-llvm/bin/*) ;;
+                *)
+                  echo "ERROR: Expected $tool under /opt/arcx-llvm/bin, got $resolved" >&2
+                  exit 1
+                  ;;
+              esac
+            done
+            clang --version
+            clang++ --version
+            clang --version | head -n 1 | grep -qE 'clang version 23\.1\.7([^0-9]|$)'
+            clang++ --version | head -n 1 | grep -qE 'clang version 23\.1\.7([^0-9]|$)'
+          else
+            command -v "${{ matrix.cc }}"
+            command -v "${{ matrix.cxx }}"
+            ${{ matrix.cc }} --version
+            ${{ matrix.cxx }} --version
+          fi
 
       - name: Stage & Hash-Verify Offline Dependency Tarballs (No Build Yet)
         run: |
@@ -480,7 +601,13 @@ jobs:
           ./scripts/prepare_archive_deps.sh --download --skip-build
 
       - name: Compile Offline Static Codec Stack + libarchive 3.8.11 (${{ matrix.tc }})
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
         run: |
+          export CC="$(command -v "${{ matrix.cc }}")"
+          export CXX="$(command -v "${{ matrix.cxx }}")"
+          echo "Building deps with CC=$CC CXX=$CXX"
           ./scripts/prepare_archive_deps.sh --offline --toolchain "${{ matrix.tc }}"
           cat "third_party/staged/${{ matrix.tc }}/.arcx_deps_provenance.json"
 
@@ -542,8 +669,14 @@ jobs:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
         run: |
+          set -euo pipefail
+          CC_BIN="$(command -v "${{ matrix.cc }}")"
+          CXX_BIN="$(command -v "${{ matrix.cxx }}")"
+          echo "Resolved CC=$CC_BIN CXX=$CXX_BIN"
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER:FILEPATH="$CC_BIN" \
+            -DCMAKE_CXX_COMPILER:FILEPATH="$CXX_BIN" \
             -DARCX_DEPENDENCY_MODE=PORTABLE \
             -DARCX_ENABLE_LIBARCHIVE=ON \
             -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
@@ -552,6 +685,11 @@ jobs:
             -DARCX_BUILD_CLI=ON \
             -DARCX_BUILD_TESTS=ON \
             -DARCX_WARNINGS_AS_ERRORS=ON
+          if [ "${{ matrix.cc }}" = "clang" ]; then
+            grep -qxF "CMAKE_C_COMPILER:FILEPATH=/opt/arcx-llvm/bin/clang" build/CMakeCache.txt
+            grep -qxF "CMAKE_CXX_COMPILER:FILEPATH=/opt/arcx-llvm/bin/clang++" build/CMakeCache.txt
+            echo "P1_03_01_LINUX_CMAKECACHE_LLVM_23_1_7=PASS"
+          fi
           cmake --build build
           ctest --test-dir build --output-on-failure -V
 
@@ -672,45 +810,63 @@ jobs:
         with:
           arch: x64
 
-      - name: Install Pinned LLVM (Clang >= 22 for VS STL compatibility)
+      - name: Install Pinned Official LLVM 23.1.7 (Windows x86-64, Official SHA-256 Verified)
         if: ${{ matrix.compiler == 'clang' }}
         shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
           $llvmRoot = "C:\arcx-llvm"
           if (Test-Path $llvmRoot) { Remove-Item -Recurse -Force $llvmRoot }
-          $installed = $false
-          foreach ($ver in @("23.1.4", "22.1.8")) {
-            $exeUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$ver/LLVM-$ver-win64.exe"
-            $exePath = Join-Path $env:RUNNER_TEMP "LLVM-$ver-win64.exe"
-            try {
-              Write-Host "Downloading LLVM $ver from $exeUrl ..."
-              Invoke-WebRequest -Uri $exeUrl -OutFile $exePath -UseBasicParsing
-              $proc = Start-Process -FilePath $exePath -ArgumentList "/S", "/D=$llvmRoot" -Wait -PassThru
-              if ($proc.ExitCode -eq 0 -and (Test-Path "$llvmRoot\bin\clang.exe") -and (Test-Path "$llvmRoot\bin\clang++.exe")) {
-                Write-Host "Installed pinned LLVM $ver at $llvmRoot"
-                $installed = $true
-                break
-              }
-            } catch {
-              Write-Warning "LLVM $ver fetch/install failed: $($_.Exception.Message)"
-            } finally {
-              Remove-Item -Path $exePath -Force -ErrorAction SilentlyContinue
+          $llvmVer = "23.1.7"
+          $archiveName = "clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz"
+          $archiveUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvmVer/$archiveName"
+          $expectedSha256 = "3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0"
+          $archivePath = Join-Path $env:RUNNER_TEMP $archiveName
+
+          try {
+            Write-Host "Downloading official LLVM $llvmVer from $archiveUrl ..."
+            Invoke-WebRequest -Uri $archiveUrl -OutFile $archivePath -UseBasicParsing
+            $actualSha256 = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualSha256 -ne $expectedSha256) {
+              throw "Official LLVM $llvmVer SHA-256 mismatch: expected=$expectedSha256 actual=$actualSha256"
             }
+            Write-Host "LLVM_SHA256_VERIFIED=$actualSha256 ($archiveName)"
+            New-Item -ItemType Directory -Force -Path $llvmRoot | Out-Null
+            & tar.exe -xf $archivePath -C $llvmRoot --strip-components=1
+            if ($LASTEXITCODE -ne 0) {
+              throw "tar extraction of $archiveName failed with exit code $LASTEXITCODE"
+            }
+            foreach ($bin in @("clang.exe", "clang++.exe", "llvm-ar.exe", "llvm-ranlib.exe", "llvm-readobj.exe")) {
+              if (-not (Test-Path (Join-Path "$llvmRoot\bin" $bin))) {
+                throw "Expected $bin in $llvmRoot\bin after extraction."
+              }
+            }
+            Write-Host "Installed pinned official LLVM $llvmVer at $llvmRoot"
+          } finally {
+            Remove-Item -Path $archivePath -Force -ErrorAction SilentlyContinue
           }
-          if (-not $installed) { throw "Failed to install pinned LLVM 23.1.4 (or 22.1.8 fallback)." }
           "$llvmRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: Print Toolchain Versions & Enforce Single LLVM 22+ Install
+      - name: Print Toolchain Versions & Enforce Exact LLVM 23.1.7 Install
         if: ${{ matrix.compiler == 'clang' }}
         shell: pwsh
         run: |
-          $clangCmd = (Get-Command clang).Source
-          $clangxxCmd = (Get-Command clang++).Source
+          $clangCmd = (Get-Command clang -ErrorAction Stop).Source
+          $clangxxCmd = (Get-Command clang++ -ErrorAction Stop).Source
+          Write-Host "clang      -> $clangCmd"
+          Write-Host "clang++    -> $clangxxCmd"
+          Write-Host "llvm-ar    -> $((Get-Command llvm-ar -ErrorAction Stop).Source)"
+          Write-Host "llvm-ranlib-> $((Get-Command llvm-ranlib -ErrorAction Stop).Source)"
           if ((Split-Path -Parent $clangCmd) -ne (Split-Path -Parent $clangxxCmd)) { throw "clang/clang++ dir mismatch" }
           if ((Split-Path -Parent $clangCmd) -ne "C:\arcx-llvm\bin") { throw "Expected C:\arcx-llvm\bin" }
           & clang --version
           & clang++ --version
+          $vClang = (& clang --version | Select-Object -First 1)
+          $vClangxx = (& clang++ --version | Select-Object -First 1)
+          if ($vClang -notmatch 'clang version 23\.1\.7\b' -or $vClangxx -notmatch 'clang version 23\.1\.7\b') {
+            throw "Expected exact LLVM Clang 23.1.7; got clang='$vClang', clang++='$vClangxx'"
+          }
+          Write-Host "P1_03_01_WINDOWS_LLVM_VERSION_EXACT=23.1.7"
 
       - name: Stage & Hash-Verify Offline Tarballs + Compile Static Dependencies (${{ matrix.tc }})
         shell: pwsh
@@ -873,6 +1029,20 @@ jobs:
             -DARCX_WARNINGS_AS_ERRORS=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+          foreach ($pair in @(@("CMAKE_C_COMPILER", $ccPath), @("CMAKE_CXX_COMPILER", $cxxPath))) {
+            $varName = $pair[0]
+            $expPath = $pair[1]
+            $cacheCompilerLine = Select-String -Path "build/CMakeCache.txt" -Pattern "^${varName}(?::[^=]+)?=(.+)$" | Select-Object -First 1
+            if (-not $cacheCompilerLine) { throw "Missing $varName in build/CMakeCache.txt" }
+            $rawActual = $cacheCompilerLine.Matches[0].Groups[1].Value.Trim()
+            $actualNorm = [System.IO.Path]::GetFullPath($rawActual.Replace('/', '\')).TrimEnd('\')
+            $expectedNorm = [System.IO.Path]::GetFullPath($expPath.Replace('/', '\')).TrimEnd('\')
+            Write-Host "CMakeCache $varName => $actualNorm"
+            if ($actualNorm.ToLowerInvariant() -ne $expectedNorm.ToLowerInvariant()) {
+              throw "Toolchain mixup detected for ${varName}: expected $expectedNorm, got $actualNorm"
+            }
+          }
+
           cmake --build build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($art in @("build/arcx.dll", "build/arcx_static.lib", "build/test_export_visibility.dll", "build/tests/phase1/p1_03_01_dependencies/test_p1_03_01_dep_visibility.dll")) {
@@ -903,6 +1073,9 @@ jobs:
           $prefix = Join-Path $PWD "install_prefix"
           cmake --install build --prefix $prefix
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path (Join-Path $prefix "bin\arcx.dll"))) {
+            throw "Missing installed runtime DLL: $prefix\bin\arcx.dll"
+          }
 
           cmake -S tests/consumer_smoke -B build_smoke -G Ninja `
             -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
@@ -911,7 +1084,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build_smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "build_smoke\arcx.dll")) {
+            throw "Missing copied runtime DLL in build_smoke\arcx.dll"
+          }
           foreach ($exe in @("smoke_c11_default.exe", "smoke_cpp17_default.exe", "smoke_c11_shared.exe", "smoke_cpp17_shared.exe", "smoke_c11_static.exe", "smoke_cpp17_static.exe")) {
             & ".\build_smoke\$exe"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+
+          New-Item -ItemType Directory -Force -Path "smoke_static_isolated" | Out-Null
+          Copy-Item "build_smoke\smoke_c11_static.exe", "build_smoke\smoke_cpp17_static.exe" -Destination "smoke_static_isolated" -Force
+          & ".\smoke_static_isolated\smoke_c11_static.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ".\smoke_static_isolated\smoke_cpp17_static.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake -S tests/consumer_smoke -B build_smoke_static -G Ninja `
+            -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
+            -DCMAKE_CXX_COMPILER:FILEPATH="$cxxPath" `
+            -DCMAKE_PREFIX_PATH="$prefix" `
+            -DARCX_USE_STATIC_LIBS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build_smoke_static
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ".\build_smoke_static\smoke_c11_default.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ".\build_smoke_static\smoke_cpp17_default.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "P1_03_01_WIN_STANDALONE_CONSUMER_SMOKE=PASS"

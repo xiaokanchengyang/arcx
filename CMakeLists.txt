@@ -184,9 +184,11 @@ if(ARCX_BUILD_TESTS)
         add_test(NAME P1_01A_VersionBuildShared COMMAND test_version_shared)
         if(WIN32)
             add_custom_command(TARGET test_version_shared POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:test_version_shared>"
                 COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                     "$<TARGET_FILE:libarcx_shared>"
-                    "$<TARGET_FILE_DIR:test_version_shared>"
+                    "$<TARGET_FILE_DIR:test_version_shared>/$<TARGET_FILE_NAME:libarcx_shared>"
+                VERBATIM
             )
         endif()
 
@@ -238,9 +240,11 @@ if(ARCX_BUILD_TESTS)
         add_test(NAME P1_01A_CliVersionSkeleton COMMAND arcx_cli --version)
         if(WIN32 AND ARCX_BUILD_SHARED AND ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED")
             add_custom_command(TARGET arcx_cli POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:arcx_cli>"
                 COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                     "$<TARGET_FILE:libarcx_shared>"
-                    "$<TARGET_FILE_DIR:arcx_cli>"
+                    "$<TARGET_FILE_DIR:arcx_cli>/$<TARGET_FILE_NAME:libarcx_shared>"
+                VERBATIM
             )
         endif()
     endif()
@@ -254,9 +258,11 @@ if(ARCX_BUILD_TESTS)
         add_test(NAME ${test_name} COMMAND ${target_name})
         if(WIN32 AND ARCX_BUILD_SHARED AND ARCX_DEFAULT_LIB_TYPE STREQUAL "SHARED")
             add_custom_command(TARGET ${target_name} POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target_name}>"
                 COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                     "$<TARGET_FILE:libarcx_shared>"
-                    "$<TARGET_FILE_DIR:${target_name}>"
+                    "$<TARGET_FILE_DIR:${target_name}>/$<TARGET_FILE_NAME:libarcx_shared>"
+                VERBATIM
             )
         endif()
     endfunction()

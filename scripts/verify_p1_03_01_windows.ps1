@@ -257,6 +257,10 @@ function Invoke-WinP10301Lane {
             Write-LogLine "`n--- 5. Install & Consumer Smoke (find_package public API unchanged) ---" $LaneLog
             $instRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--install", $BuildDir, "--prefix", $InstallDir) -LogFile $LaneLog
             if ($instRes.ExitCode -ne 0) { $laneOk = $false }
+            if ($laneOk -and -not (Test-Path (Join-Path $InstallDir "bin\arcx.dll"))) {
+                Write-LogLine "ERROR: Missing installed DLL at $InstallDir\bin\arcx.dll" $LaneLog
+                $laneOk = $false
+            }
             if ($laneOk) {
                 $scRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @(
                     "-S", (Join-Path $Root "tests\consumer_smoke"), "-B", $SmokeDir, "-G", "Ninja",
@@ -269,10 +273,42 @@ function Invoke-WinP10301Lane {
                 $sbRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--build", $SmokeDir) -LogFile $LaneLog
                 if ($sbRes.ExitCode -ne 0) { $laneOk = $false }
             }
+            if ($laneOk -and -not (Test-Path (Join-Path $SmokeDir "arcx.dll"))) {
+                Write-LogLine "ERROR: Missing copied DLL at $SmokeDir\arcx.dll" $LaneLog
+                $laneOk = $false
+            }
             if ($laneOk) {
                 foreach ($exe in @("smoke_c11_default.exe", "smoke_cpp17_default.exe", "smoke_c11_shared.exe", "smoke_cpp17_shared.exe", "smoke_c11_static.exe", "smoke_cpp17_static.exe")) {
                     $exRes = Invoke-NativeLogged -FilePath (Join-Path $SmokeDir $exe) -ArgumentList @() -LogFile $LaneLog
                     if ($exRes.ExitCode -ne 0) { $laneOk = $false }
+                }
+            }
+            if ($laneOk) {
+                $StaticIsoDir = Join-Path $WorkDir "smoke_${LaneName}_static_isolated"
+                New-Item -ItemType Directory -Force -Path $StaticIsoDir | Out-Null
+                Copy-Item (Join-Path $SmokeDir "smoke_c11_static.exe"), (Join-Path $SmokeDir "smoke_cpp17_static.exe") -Destination $StaticIsoDir -Force
+                foreach ($exe in @("smoke_c11_static.exe", "smoke_cpp17_static.exe")) {
+                    $isoRes = Invoke-NativeLogged -FilePath (Join-Path $StaticIsoDir $exe) -ArgumentList @() -LogFile $LaneLog
+                    if ($isoRes.ExitCode -ne 0) { $laneOk = $false }
+                }
+            }
+            if ($laneOk) {
+                $SmokeStaticDir = Join-Path $WorkDir "smoke_${LaneName}_prefer_static"
+                $ssCfg = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @(
+                    "-S", (Join-Path $Root "tests\consumer_smoke"), "-B", $SmokeStaticDir, "-G", "Ninja",
+                    "-DCMAKE_C_COMPILER:FILEPATH=$CompilerCPath", "-DCMAKE_CXX_COMPILER:FILEPATH=$CompilerCxxPath",
+                    "-DCMAKE_PREFIX_PATH=$InstallDir", "-DARCX_USE_STATIC_LIBS=ON"
+                ) -LogFile $LaneLog
+                if ($ssCfg.ExitCode -ne 0) { $laneOk = $false }
+                if ($laneOk) {
+                    $ssBld = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--build", $SmokeStaticDir) -LogFile $LaneLog
+                    if ($ssBld.ExitCode -ne 0) { $laneOk = $false }
+                }
+                if ($laneOk) {
+                    foreach ($exe in @("smoke_c11_default.exe", "smoke_cpp17_default.exe")) {
+                        $ssRun = Invoke-NativeLogged -FilePath (Join-Path $SmokeStaticDir $exe) -ArgumentList @() -LogFile $LaneLog
+                        if ($ssRun.ExitCode -ne 0) { $laneOk = $false }
+                    }
                 }
             }
         }

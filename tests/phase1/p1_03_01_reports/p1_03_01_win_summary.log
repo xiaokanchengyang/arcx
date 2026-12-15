@@ -1,15 +1,15 @@
 ﻿=== ARCX P1-03-01 Windows Verification (MSVC + LLVM Clang, Offline Static LibArchive + Codec Stack) ===
 Root: C:\arcx-design-pack
 OS: Microsoft Windows NT 10.0.26300.0
-TIMESTAMP=2026-12-14T19:39:18+08:00
+TIMESTAMP=2026-12-15T10:09:25+08:00
 FOUND cmake -> C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe
 VERSION cmake -> cmake version 4.3.1-msvc1
 FOUND ninja -> C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe
 FOUND cl -> C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\bin\HostX64\x64\cl.exe
 FOUND clang -> D:\change\LLVM\bin\clang.exe
-VERSION clang -> clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)
+VERSION clang -> clang version 23.1.7 (https://github.com/llvm/llvm-project 6532c21545b74e8dbc62183785d397da73e2442e)
 FOUND clang++ -> D:\change\LLVM\bin\clang++.exe
-VERSION clang++ -> clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)
+VERSION clang++ -> clang version 23.1.7 (https://github.com/llvm/llvm-project 6532c21545b74e8dbc62183785d397da73e2442e)
 FOUND llvm-readobj -> D:\change\LLVM\bin\llvm-readobj.exe
 FOUND dumpbin -> C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\bin\HostX64\x64\dumpbin.exe
 msvc_WIN_UTF8PROC_SYSTEM_REJECT=PASS (rc=1)
@@ -19,7 +19,7 @@ msvc_BUILD_RC=0
 msvc_CTEST_RC=0
 msvc_PE_EXPORT_RC=0
 msvc_OVERALL=PASS
-CLANG_LANE_VERSION=clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)
+CLANG_LANE_VERSION=clang version 23.1.7 (https://github.com/llvm/llvm-project 6532c21545b74e8dbc62183785d397da73e2442e)
 clang_WIN_UTF8PROC_SYSTEM_REJECT=PASS (rc=1)
 clang_WIN_LIBARCHIVE_SYSTEM_REJECT=PASS (rc=1)
 clang_CONFIGURE_RC=0

@@ -3,7 +3,7 @@
 - **状态：** `Proposed`（`P1-03-01` 依赖集成已 **`ACCEPTED / PASS`**，[`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md) 已就绪 — **8 符号公共 API 审批包获批前不得开始 `P1-03-02` C 代码实现**）
 - **日期：** 2026-12-15
 - **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 前基线 `086d08d` (`48941701765`) · R2-C1 提交 `df91476f8462844b246a5db754d5c205cdfbee48` (`48944499124`) · **`P1-03-01` R3 验收 `6335db885342f61d570752d106c549170ed0eaf0`（Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) 8/8 `PASS`，收口 `68184db`）**
-- **决策追踪：** [`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（保留 `D-BM-01`–`D-BM-13`，新增 R2-C1 **`D-BM-14`–`D-BM-17`**）
+- **决策追踪：** [`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（保留 `D-BM-01`–`D-BM-17`，新增 **`D-BM-18`** 固定宽度 ABI 布局与严格 `struct_size` 契约）
 - **关联 ADR：** `ADR-0001`、`ADR-0002`、`ADR-0003`、`ADR-0004`、`ADR-0006`、`ADR-0007`、`ADR-0010`（及保留暂缓的 `ADR-0011` 研究提案）
 
 ---

@@ -3,9 +3,9 @@
 - **审批状态：** **`PROPOSED FOR EXTERNAL APPROVAL (PENDING_APPROVAL)`**
 - **仓库与分支：** `https://github.com/xiaokanchengyang/arcx` · 分支 `phase1-p1-02b-path-engine`
 - **基线证据：**
-  - `P1-03-01` 依赖工程技术提交：`6335db885342f61d570752d106c549170ed0eaf0` · GitHub Actions Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（全 **8/8 Job `PASS`**）
-  - `P1-03-01` 正式验收收口提交：`68184dbd96f2a3c4401bef6854535f7e34467c0d`（`ACCEPTED / PASS`）
-  - 设计基线：`df91476f8462844b246a5db754d5c205cdfbee48`（[`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) `D-BM-01`–`D-BM-17`、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)）
+  - `P1-03-01` 历史首次 8/8 验收：`6335db885342f61d570752d106c549170ed0eaf0` · GitHub Actions Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（全 **8/8 Job `PASS`**）与正式收口提交 `68184dbd96f2a3c4401bef6854535f7e34467c0d`（`ACCEPTED / PASS`）
+  - 本轮审批包初稿基线：`2770e7fc5244bc7fb9891b51551d17c2607ec6b6` · GitHub Actions Run [`49438292420`](https://github.com/xiaokanchengyang/arcx/actions/runs/49438292420)（Windows Clang standalone consumer `POST_BUILD` DLL 复制路径/并发竞态及全平台 LLVM `23.1.7` 统一已纳入 `P1-03-01-R4` 修订，待 Windows 本机与远端 8/8 复验通过）
+  - 设计基线：`df91476f8462844b246a5db754d5c205cdfbee48`（[`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) `D-BM-01`–`D-BM-18`、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)）
 - **当前 ABI 门禁状态：**
   - **`ARCX_API_FROZEN == 0`**（[version.h](include/arcx/version.h#L26)，`1.0` 发布前永不冻结）；
   - 当前导出符号精确维持 **30/30**（未创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`，未修改 `libarcx.map` 或 PE 白名单）；
@@ -190,108 +190,178 @@ ARCX_API const char * ARCX_CALL arcx_capability_enum_name(
 );
 ```
 
-- **输入参数：** `kind`（9 类受支持枚举域之一）、`value`（强转自对应枚举的 `int32_t` 值）。
-- **输出行为：** 纯静态只读 `.rodata` 字面量查表，**线程安全、零堆分配、永不返回 `NULL`**（未定义的 `kind` 或未映射的 `value` 统一返回 `"UNKNOWN"`，与 `arcx_error_category_name()` 保持 100% 一致约定；具体 `*_ANY`/`*_NONE`/`*_INVALID` 返回 `"ANY"`/`"NONE"`/`"INVALID"` 或稳定规范串）。
+- **输入参数：** `kind`（`arcx_cap_enum_kind` 为 **9 个可查询语义值域的选择器**，本身不是第 10 个能力被查域）、`value`（强转自对应枚举的 `int32_t` 值）。
+- **输出行为：** 纯静态只读 `.rodata` 字面量查表，**线程安全、零堆分配、永不返回 `NULL`**：
+  - `*_ANY (0)` -> `"ANY"`（仅存在于 `FORMAT`/`FILTER`/`OPERATION`/`FEATURE`）；
+  - `*_NONE` -> `"NONE"`（对应 `FORMAT`/`FILTER`/`CONFIDENCE`；注意 `CONFIDENCE_NONE == 0`，`FORMAT_NONE`/`FILTER_NONE == 1`）；
+  - `*_INVALID (0x7FFFFFFF)` -> `"INVALID"`（对应 `FORMAT`/`FILTER`/`OPERATION`/`FEATURE`）；
+  - 合法定义枚举值 -> 返回其固定大写/规范 ASCII 字面量（如 `"TAR_PAX"`、`"ZSTD"`、`"SUPPORTED"`、`"LIMITED"`、`"ELIGIBLE"`）；
+  - **未定义的 `kind`（非 `1..9`）或对应域内未映射/越界 `value`（如传给 `STATE` 的 `-1`、`99` 或 `0x7FFFFFFF`）**：统一返回 `"UNKNOWN"`，与 [error.c](src/libarcx/core/error.c) 中 `arcx_result_status_name()` / `arcx_error_category_name()` 保持 100% 一致约定。
 
 ---
 
-## 2. B2：完整结构体 ABI 布局、保留字段与全枚举审计表
+## 2. B2：固定公共 ABI 布局、`struct_size`/`version` 策略与全枚举审计表（`D-BM-18`）
 
-### 2.1 可扩展公共结构体布局与兼容策略
+### 2.1 `struct_size` 与 `version` 最终兼容性策略（消除规则冲突）
 
-> 所有结构体字段顺序严格按 **头置 `struct_size` + `version` -> 控制/枚举字段 -> 指针/大容量字段 -> 显式保留字段** 排列；后续版本扩展只允许在结构体**末尾追加**字段并保持新 `version` 递增与向后零初始化检查。
+> **最终工程决策（`0.1` 未冻结期严格尺寸精确匹配 + 重编译策略，`ARCX_API_FROZEN == 0`）：**
+> 在 `ARCX_API_FROZEN == 0` 的 `0.1` Core Skeleton 阶段，**明确不宣称也不实现“无需重新编译即可跨草案版本混用不同长度结构体（向后前缀读 + 尾部补零）”的二进制 ABI 兼容**；与 [version.h](include/arcx/version.h) (`arcx_get_version_info`) 及 [context.h](include/arcx/context.h) (`arcx_context_create` / `arcx_context_get_limits`) 保持彻底一致，采用 **严格尺寸匹配（Exact-Match）+ 跨版重编译策略**：
 
-#### 1) `arcx_capability_query`（输入描述符）
+1. **输入结构体（`arcx_capability_query`）规则：**
+   - 调用方必须使用同版头文件编译，并经 `arcx_capability_query_init()` 或显式清零后严格满足：
+     - `query->struct_size == (uint32_t)sizeof(arcx_capability_query)`（`48` 字节 @ x64 LP64/LLP64）；
+     - `query->version == ARCX_API_DRAFT_VERSION`（`1u`）；
+     - `query->flags == 0u` 且 `query->reserved[0..7]` 全为 `0u`。
+   - **失败闭环：** 任何更小、更大或版本/保留位不匹配的 `arcx_capability_query` **一律立即失败关闭**，返回 `ARCX_STATUS_ERROR`（`ARCX_ERR_INVALID_ARGUMENT`）。若未来 `0.x` 草案扩展字段，须同步递增结构体尺寸并要求调用方重编译。
+2. **输出结构体（`arcx_backend_info`、`arcx_capability_entry`）规则：**
+   - 调用方**必须**按当前头文件预先清零输出缓冲并设置 `out->struct_size = (uint32_t)sizeof(out_struct)` 与 `out->version = 0u` 或 `ARCX_API_DRAFT_VERSION`（`1u`）。
+   - Getter 函数（`get_backend_info` / `get_entry`）写入前先严格校检 `out->struct_size == (uint32_t)sizeof(out_struct)` 与 `out->version in {0u, 1u}`：
+     - 不匹配则**拒绝写入任何字节**，保持调用方缓冲区原样不变并返回 `ARCX_STATUS_ERROR`（`ARCX_ERR_INVALID_ARGUMENT`）；
+     - 匹配则将输出 `out->version` 统一写为 `ARCX_API_DRAFT_VERSION`（`1u`），将所有显式保留位（`reserved[]`/`reserved0`）全数清零，并填充所有字段。
+3. **未来 `1.0` ABI 冻结期演进说明（仅作 Phase 6 规划，不在 `0.1` 生效）：** 只有当 Phase 6 将 `ARCX_API_FROZEN` 改为 `1` 时，才会为已冻结版本 `vN` 锁定历史最小尺寸表 `ARCX_<STRUCT>_V1_SIZE` 与尾部新增字段零扩展规则；在此之前，`0.1` 绝不留含糊的双轨兼容承诺。
+
+---
+
+### 2.2 固定宽度 ABI 布局评估（GCC / Clang / MSVC 跨编译器一致）
+
+#### 为什么公开结构体字段改用固定宽度 `int32_t`，而保留 `enum` 作为语义常量？
+
+1. **C11 / C++17 `enum` 底层表示跨编译器风险：** 依据 `ISO C11 6.7.2.2p4`，`enum` 底层整数类型由实现定义——部分编译器或 `-fshort-enums` 会把最大值为 `5`/`10` 的 `arcx_cap_state`、`arcx_cap_confidence`、`arcx_cap_eligibility`、`arcx_backend_status` 缩窄为 `1` 字节；同时当某枚举包含 `0x7FFFFFFF` 时，GCC/Clang 与 MSVC 对其无符号/有符号底层类型归属亦可能存在差异。
+2. **最终裁定（与 `include/arcx/error.h` 中 `int32_t code` 路线一致）：**
+   - 所有公开 ABI 结构体中的枚举成员字段统一使用 **`int32_t`**（精确 `4` 字节、`_Alignof == 4`、明确有符号 32 位二进制补码）；
+   - 全部 9 组语义枚举值均落在 `[0, 0x7FFFFFFF]`（严格位于 `INT32_MAX` 之内），C11 与 C++17 调用方直接写 `q.format_id = ARCX_FMT_ZIP;` 或 `if (e.state == ARCX_CAP_STATE_SUPPORTED)` **零 `-Wconversion` / `-Wsign-compare` 告警**（已在 GCC `16.2.1` 与 Clang `23.1.7` `-std=c11`/`-std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror` 实测零告警通过）；
+   - 在头文件同步静态断言每一个枚举类型满足 `sizeof(enum_t) <= sizeof(int32_t)`（正常无 `-fshort-enums` ABI 下为 `4`），并由结构体内部 `int32_t` 确保即便某消费者误传 `-fshort-enums` 也**绝不改变结构体任何偏移或尺寸**；
+   - **主目标 ABI（64-bit `x86_64` SysV LP64 [Linux GCC/Clang] & Windows x64 LLP64 [MSVC/Clang]）：** 两者 `uint32_t` / `int32_t` 均为 `4 B`、`const char *` 均为 `8 B`（`align 8`），三张公开结构体 **完全消除所有编译器隐式尾部或中间填充空洞（0 隐藏 padding bytes）**！*(注：次级 32 位 ILP32 平台指针为 `4 B`，通过 `#if UINTPTR_MAX == UINT64_MAX` / `sizeof(void*) == 8` 条件守卫静态断言，避免误伤 32 位编译。)*
+
+#### 1) `arcx_capability_query`（输入描述符：`sizeof == 48`, `_Alignof == 8` @ 64-bit，0 隐藏填充）
 
 ```c
 typedef struct arcx_capability_query {
-    uint32_t struct_size;            /* Must == sizeof(arcx_capability_query) */
-    uint32_t version;                /* Must == ARCX_API_DRAFT_VERSION (1u) */
-    uint32_t flags;                  /* Reserved bitmask; MUST be 0u in 0.1 */
-    arcx_cap_probe_mode mode;        /* SHALLOW / LAZY / FULL / FORCE_REPROBE (0 rejected) */
-    const char *backend_id;          /* NULL = all backends; borrowed NUL ASCII ("" rejected) */
-    arcx_format_id format_id;        /* ARCX_FMT_ANY (0) = match all */
-    arcx_filter_id filter_id;        /* ARCX_FLT_ANY (0) = match all */
-    arcx_cap_operation operation;    /* ARCX_CAP_OP_ANY (0) = match all */
-    arcx_cap_feature feature;        /* ARCX_CAP_FEAT_ANY (0) = match all */
-    uint8_t reserved[8];             /* Must be all zero bytes */
-} arcx_capability_query;
+    uint32_t struct_size;            /* offset  0 (4B): MUST == sizeof(arcx_capability_query) */
+    uint32_t version;                /* offset  4 (4B): MUST == ARCX_API_DRAFT_VERSION (1u) */
+    uint32_t flags;                  /* offset  8 (4B): MUST == 0u in 0.1 */
+    int32_t  mode;                   /* offset 12 (4B): arcx_cap_probe_mode; MUST in [1..4] (0 rejected) */
+    const char *backend_id;          /* offset 16 (8B): NULL = all; borrowed NUL ASCII ("" rejected) */
+    int32_t  format_id;              /* offset 24 (4B): arcx_format_id; ANY(0) allowed in query */
+    int32_t  filter_id;              /* offset 28 (4B): arcx_filter_id; ANY(0) allowed in query */
+    int32_t  operation;              /* offset 32 (4B): arcx_cap_operation; ANY(0) allowed in query */
+    int32_t  feature;                /* offset 36 (4B): arcx_cap_feature; ANY(0) allowed in query */
+    uint8_t  reserved[8];            /* offset 40 (8B): MUST be all zero bytes */
+} arcx_capability_query;             /* total  48B (8B aligned) */
 ```
 
-#### 2) `arcx_backend_info`（输出后端信息）
+#### 2) `arcx_backend_info`（输出后端信息：`sizeof == 56`, `_Alignof == 8` @ 64-bit，0 隐藏填充）
 
 ```c
 typedef struct arcx_backend_info {
-    uint32_t struct_size;            /* Caller sets sizeof(arcx_backend_info) */
-    uint32_t version;                /* Caller sets 0u or ARCX_API_DRAFT_VERSION (1u) */
-    const char *backend_id;          /* Report-owned NUL string (e.g. "libarchive") */
-    const char *display_name;        /* Report-owned NUL string */
-    const char *compile_version;     /* Report-owned L1 compile version ("" if none) */
-    const char *runtime_version;     /* Report-owned L2 runtime version ("" if unavailable) */
-    const char *runtime_fingerprint; /* Report-owned structured L2 fingerprint text */
-    arcx_backend_status status;      /* UNAVAILABLE / READY / DEFERRED */
-    uint8_t is_builtin;              /* 1 = builtin static candidate, 0 = external/deferred */
-    uint8_t reserved[7];             /* Zeroed by getter on output */
-} arcx_backend_info;
+    uint32_t struct_size;            /* offset  0 (4B): Caller sets sizeof(arcx_backend_info) */
+    uint32_t version;                /* offset  4 (4B): Caller sets 0u or 1u; lib writes 1u */
+    const char *backend_id;          /* offset  8 (8B): Report-owned NUL string */
+    const char *display_name;        /* offset 16 (8B): Report-owned NUL string */
+    const char *compile_version;     /* offset 24 (8B): Report-owned L1 string ("" if none) */
+    const char *runtime_version;     /* offset 32 (8B): Report-owned L2 string ("" if unavail) */
+    const char *runtime_fingerprint; /* offset 40 (8B): Report-owned L2 digest fingerprint */
+    int32_t  status;                 /* offset 48 (4B): arcx_backend_status [0..2] */
+    uint8_t  is_builtin;             /* offset 52 (1B): 1 = builtin static candidate, 0 = deferred */
+    uint8_t  reserved[3];            /* offset 53 (3B): Zeroed by getter on output (no tail hole) */
+} arcx_backend_info;                 /* total  56B (8B aligned) */
 ```
 
-#### 3) `arcx_capability_entry`（输出单条能力 + 独立资格）
+#### 3) `arcx_capability_entry`（输出单条能力 + 独立资格：`sizeof == 80`, `_Alignof == 8` @ 64-bit，0 隐藏填充）
 
 ```c
 typedef struct arcx_capability_entry {
-    uint32_t struct_size;            /* Caller sets sizeof(arcx_capability_entry) */
-    uint32_t version;                /* Caller sets 0u or ARCX_API_DRAFT_VERSION (1u) */
-    const char *backend_id;          /* Report-owned NUL string */
-    arcx_format_id format_id;        /* Concrete format; NEVER ANY(0) or INVALID */
-    arcx_filter_id filter_id;        /* Concrete filter; NEVER ANY(0) or INVALID */
-    arcx_cap_operation operation;    /* Concrete operation; NEVER ANY(0) or INVALID */
-    arcx_cap_feature feature;        /* Concrete feature; NEVER ANY(0) or INVALID */
-    arcx_cap_state state;            /* Intrinsic capability ONLY (never altered by ctx budget) */
-    arcx_cap_confidence confidence;  /* Confidence of `state` */
-    arcx_cap_eligibility eligibility;/* Context execution eligibility (NOT_EVALUATED/ELIGIBLE/REJECTED_RESOURCE_LIMIT) */
-    uint32_t reserved0;              /* Alignment padding & reserved, zeroed by getter */
-    const char *evidence_source;     /* Report-owned NUL string */
-    const char *reason;              /* Report-owned NUL string (intrinsic capability reason) */
-    const char *eligibility_reason;  /* Report-owned NUL string ("" unless REJECTED_RESOURCE_LIMIT) */
-    uint8_t reserved[8];             /* Zeroed by getter on output */
-} arcx_capability_entry;
+    uint32_t struct_size;            /* offset  0 (4B): Caller sets sizeof(arcx_capability_entry) */
+    uint32_t version;                /* offset  4 (4B): Caller sets 0u or 1u; lib writes 1u */
+    const char *backend_id;          /* offset  8 (8B): Report-owned NUL string */
+    int32_t  format_id;              /* offset 16 (4B): arcx_format_id; NEVER ANY(0)/INVALID */
+    int32_t  filter_id;              /* offset 20 (4B): arcx_filter_id; NEVER ANY(0)/INVALID */
+    int32_t  operation;              /* offset 24 (4B): arcx_cap_operation; NEVER ANY(0)/INVALID */
+    int32_t  feature;                /* offset 28 (4B): arcx_cap_feature; NEVER ANY(0)/INVALID */
+    int32_t  state;                  /* offset 32 (4B): arcx_cap_state [0..5] (intrinsic only) */
+    int32_t  confidence;             /* offset 36 (4B): arcx_cap_confidence [0..3] */
+    int32_t  eligibility;            /* offset 40 (4B): arcx_cap_eligibility [0..2] */
+    uint32_t reserved0;              /* offset 44 (4B): Explicit 8B align pad; zeroed on output */
+    const char *evidence_source;     /* offset 48 (8B): Report-owned NUL string */
+    const char *reason;              /* offset 56 (8B): Report-owned NUL string */
+    const char *eligibility_reason;  /* offset 64 (8B): Report-owned NUL string ("" unless limited) */
+    uint8_t  reserved[8];            /* offset 72 (8B): Zeroed by getter on output */
+} arcx_capability_entry;             /* total  80B (8B aligned) */
 ```
 
-#### 4) `arcx_capability_report`（Opaque 快照）
+#### 4) `arcx_capability_report`（Opaque 快照）与 C11 / C++17 编译期布局静态断言
 
 ```c
 typedef struct arcx_capability_report arcx_capability_report;
+
+#if defined(__cplusplus)
+#  define ARCX_CAP_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
+#  define ARCX_CAP_ALIGNOF(T) alignof(T)
+#else
+#  define ARCX_CAP_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
+#  define ARCX_CAP_ALIGNOF(T) _Alignof(T)
+#endif
+
+#if UINTPTR_MAX == UINT64_MAX
+ARCX_CAP_STATIC_ASSERT(sizeof(arcx_capability_query) == 48u, "arcx_capability_query ABI size must be 48");
+ARCX_CAP_STATIC_ASSERT(ARCX_CAP_ALIGNOF(arcx_capability_query) == 8u, "arcx_capability_query align must be 8");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_query, mode) == 12u, "query.mode offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_query, backend_id) == 16u, "query.backend_id offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_query, format_id) == 24u, "query.format_id offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_query, reserved) == 40u, "query.reserved offset mismatch");
+
+ARCX_CAP_STATIC_ASSERT(sizeof(arcx_backend_info) == 56u, "arcx_backend_info ABI size must be 56");
+ARCX_CAP_STATIC_ASSERT(ARCX_CAP_ALIGNOF(arcx_backend_info) == 8u, "arcx_backend_info align must be 8");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_backend_info, backend_id) == 8u, "info.backend_id offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_backend_info, status) == 48u, "info.status offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_backend_info, is_builtin) == 52u, "info.is_builtin offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_backend_info, reserved) == 53u, "info.reserved offset mismatch");
+
+ARCX_CAP_STATIC_ASSERT(sizeof(arcx_capability_entry) == 80u, "arcx_capability_entry ABI size must be 80");
+ARCX_CAP_STATIC_ASSERT(ARCX_CAP_ALIGNOF(arcx_capability_entry) == 8u, "arcx_capability_entry align must be 8");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, backend_id) == 8u, "entry.backend_id offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, format_id) == 16u, "entry.format_id offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, state) == 32u, "entry.state offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, eligibility) == 40u, "entry.eligibility offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved0) == 44u, "entry.reserved0 offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, evidence_source) == 48u, "entry.evidence_source offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, eligibility_reason) == 64u, "entry.eligibility_reason offset mismatch");
+ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.reserved offset mismatch");
+#endif
 ```
 
-#### ABI 布局与兼容策略总结表
+#### ABI 布局、兼容性与跨编译器（GCC / Clang / MSVC）对照表
 
-| 结构体 | 传递方向 | `struct_size` 检验 | `version` 检验 | 保留字段处理 | 内存所有权 |
-|---|---|---|---|---|---|
-| `arcx_capability_query` | Caller -> Lib | 必须 `== sizeof(...)` | 必须 `== ARCX_API_DRAFT_VERSION (1)` | `flags == 0` 且 `reserved[0..7] == 0`，否则拒报错 | 调用方拥有结构及 `backend_id` 串（仅调用期借用，**不缓存调用方指针**） |
-| `arcx_backend_info` | Lib -> Caller | 必须 `== sizeof(...)` | `0` 或 `1`（输出写 `1`） | 输出 `reserved[7]` 全置 `0` | 调用方拥有容器本身；内嵌 `const char *` 归 `report` 所有 |
-| `arcx_capability_entry` | Lib -> Caller | 必须 `== sizeof(...)` | `0` 或 `1`（输出写 `1`） | 输出 `reserved0`、`reserved[8]` 全置 `0` | 调用方拥有容器本身；内嵌 `const char *` 归 `report` 所有 |
-| `arcx_capability_report` | Lib -> Caller (Opaque) | N/A（全不透明） | 快照自持协议号 | 内部隐藏可扩展字段 | 库分配，调用方独占，必须调用 `arcx_capability_report_free()` |
+| 结构体 | 64-bit `sizeof` / `align` (Linux GCC/Clang & Win x64 MSVC/Clang) | 关键 `offsetof` | 0.1 `struct_size` / `version` 规则 | 保留字段与所有权 |
+|---|---|---|---|---|
+| `arcx_capability_query` | `48` / `8`（0 隐藏填充） | `mode=12`, `backend_id=16`, `format_id=24`, `reserved=40` | **严格匹配**：`== 48` 且 `version == 1`，不合返 `INVALID_ARGUMENT`（跨版需重编译） | `flags==0` & `reserved[8]==0`；调用方拥有，`backend_id` 仅调用期借用 |
+| `arcx_backend_info` | `56` / `8`（0 隐藏填充） | `backend_id=8`, `status=48`, `is_builtin=52`, `reserved=53` | **严格匹配**：`== 56` 且 `version in {0,1}`，不合不写入任何字节 | Getter 清零 `reserved[3]` 并置 `version=1`；内含 `const char *` 属 `report` |
+| `arcx_capability_entry` | `80` / `8`（0 隐藏填充） | `backend_id=8`, `format_id=16`, `state=32`, `eligibility=40`, `reserved0=44`, `evidence_source=48`, `eligibility_reason=64`, `reserved=72` | **严格匹配**：`== 80` 且 `version in {0,1}`，不合不写入任何字节 | Getter 清零 `reserved0`/`reserved[8]` 并置 `version=1`；内含 `const char *` 属 `report` |
+| `arcx_capability_report` | Opaque 指针 | N/A | 内部自持版本 | 库分配、调用方独占，仅由 `arcx_capability_report_free()` 释放 |
 
 ---
 
-### 2.2 完整枚举审计表（10 个公开枚举 + C11/C++17 静态防重断言）
+### 2.3 完整枚举契约审计表（9 个可查询语义枚举域 + 1 个枚举域选择器 `arcx_cap_enum_kind`）
 
-严格遵守 `D-BM-01` & `D-BM-15`：**`*_ANY = 0`（仅限 Query 过滤）**、**`*_NONE` / 首具体值 `= 1`**、**`2..999` 现行内置**、**`1000..1999` 扩展预留**、**`0x7FFFFFFF` 为 `*_INVALID` 上界哨兵**（结果输出中禁止出现任何 `*_ANY` 或 `*_INVALID`）。
+> **概念严格澄清：** ARCX 能力系统共有 **9 个独立语义值域**（对应 `ARCX_CAP_ENUM_FORMAT (1)` 至 `ARCX_CAP_ENUM_ELIGIBILITY (9)`），而 **`arcx_cap_enum_kind` 本身是传给 `arcx_capability_enum_name(kind, value)` 的域选择器（Selector）**，绝不是第 10 个被查询的能力值域。
+> 1. **查询通配与无效哨兵边界：** `*_ANY = 0` 仅存在于 `FORMAT`/`FILTER`/`OPERATION`/`FEATURE` 且**只能出现在输入 `arcx_capability_query`**，任何输出 `arcx_capability_entry` 严禁出现 `*_ANY (0)` 或 `*_INVALID (0x7FFFFFFF)`；
+> 2. **未指定模式零容忍：** `ARCX_CAP_PROBE_UNSPECIFIED == 0` 专作未初始化侦测哨兵，**`arcx_capability_query_run()` 一律以 `ARCX_ERR_INVALID_ARGUMENT` 拒绝 `mode == 0`**，合法查询模式严格仅限 `SHALLOW (1)`、`LAZY (2)`、`FULL (3)`、`FORCE_REPROBE (4)`；
+> 3. **零值语义分域辨析：** `*_NONE = 0` 在 `arcx_cap_confidence` 中为合法输出值（当 `state == UNKNOWN`），而容器/过滤中的具体“无”分别占 `1`（`ARCX_FMT_NONE = 1`、`ARCX_FLT_NONE = 1`），二者绝不与 `0` (`*_ANY`) 混淆。
 
-| 枚举类型 | 完整成员与固定数值 | 合法输入范围 | 合法输出范围 | `arcx_cap_enum_kind` 对应 |
+| 分类 | 枚举类型与数值成员 | 合法输入（`query_run` / `enum_name`） | 合法输出（`entry` / `backend_info`） | 拒绝输入（必返 `INVALID_ARGUMENT`） |
 |---|---|---|---|---|
-| **`arcx_format_id`** | `ANY=0`, `NONE=1`, `TAR_USTAR=2`, `TAR_PAX_RESTRICTED=3`, `TAR_PAX=4`, `TAR_GNUTAR=5`, `ZIP=6`, `7ZIP=7`, `EXT_BASE=1000`, `INVALID=0x7FFFFFFF` | `{0..7}`（拒 `1000`/`INVALID`） | `{1..7}`（**禁 `0`/`INVALID`**） | `ARCX_CAP_ENUM_FORMAT (1)` |
-| **`arcx_filter_id`** | `ANY=0`, `NONE=1`, `GZIP=2`, `ZSTD=3`, `XZ=4`, `LZMA=5`, `BZIP2=6`, `LZ4=7`, `ZIPCRYPT=8`, `AES128=9`, `AES256=10`, `EXT_BASE=1000`, `INVALID=0x7FFFFFFF` | `{0..10}` | `{1..10}`（**禁 `0`/`INVALID`**） | `ARCX_CAP_ENUM_FILTER (2)` |
-| **`arcx_cap_operation`** | `ANY=0`, `READ=1`, `WRITE=2`, `LIST=3`, `TEST=4`, `STREAM_READ=5`, `STREAM_WRITE=6`, `INVALID=0x7FFFFFFF` | `{0..6}` | `{1..6}`（**禁 `0`/`INVALID`**） | `ARCX_CAP_ENUM_OPERATION (3)` |
-| **`arcx_cap_feature`** | `ANY=0`, `CORE_OP=1`, `COMPRESSION_LEVEL=2`, `MULTITHREAD=3`, `ENCRYPTION_READ=4`, `ENCRYPTION_WRITE=5`, `ENCRYPTION_METADATA=6`, `SOLID_ARCHIVE=7`, `UNICODE_NAMES=8`, `LARGE_FILE=9`, `SPARSE_FILES=10`, `SYMLINK_METADATA=11`, `HARDLINK_METADATA=12`, `SEEK_REQUIRED=13`, `RANDOM_ACCESS=14`, `CODEC_MEMORY_LIMIT=15`, `EXT_BASE=1000`, `INVALID=0x7FFFFFFF` | `{0..15}` | `{1..15}`（**禁 `0`/`INVALID`**） | `ARCX_CAP_ENUM_FEATURE (4)` |
-| **`arcx_cap_state`** | `UNKNOWN=0`, `SUPPORTED=1`, `LIMITED=2`, `UNSUPPORTED=3`, `DISABLED=4`, `UNAVAILABLE=5` | 仅输出 | `{0..5}` | `ARCX_CAP_ENUM_STATE (5)` |
-| **`arcx_cap_confidence`** | `NONE=0`, `LOW=1`, `MEDIUM=2`, `HIGH=3` | 仅输出 | `{0..3}` | `ARCX_CAP_ENUM_CONFIDENCE (6)` |
-| **`arcx_cap_probe_mode`** | `UNSPECIFIED=0`, `SHALLOW=1`, `LAZY=2`, `FULL=3`, `FORCE_REPROBE=4` | `{1..4}`（**拒 `0`**） | 仅 Query 输入 | `ARCX_CAP_ENUM_PROBE_MODE (7)` |
-| **`arcx_backend_status`** | `UNAVAILABLE=0`, `READY=1`, `DEFERRED=2` | 仅输出 | `{0..2}` | `ARCX_CAP_ENUM_BACKEND_STATUS (8)` |
-| **`arcx_cap_eligibility`** | `NOT_EVALUATED=0`, `ELIGIBLE=1`, `REJECTED_RESOURCE_LIMIT=2` | 仅输出 | `{0..2}` | `ARCX_CAP_ENUM_ELIGIBILITY (9)` |
-| **`arcx_cap_enum_kind`** | `FORMAT=1`, `FILTER=2`, `OPERATION=3`, `FEATURE=4`, `STATE=5`, `CONFIDENCE=6`, `PROBE_MODE=7`, `BACKEND_STATUS=8`, `ELIGIBILITY=9` | `{1..9}`（`enum_name`） | 仅输入 | 自身为查找索引键 |
+| **值域 1 (`ENUM_FORMAT=1`)** | `arcx_format_id`: `ANY=0`, `NONE=1`, `TAR_USTAR=2`, `TAR_PAX_RESTRICTED=3`, `TAR_PAX=4`, `TAR_GNUTAR=5`, `ZIP=6`, `7ZIP=7`, `EXT_BASE=1000`, `INVALID=0x7FFFFFFF` | `{0..7}` | **`{1..7}`（禁 `0`, `1000`, `0x7FFFFFFF`）** | `<0`, `8..999`, `EXT_BASE(1000)`, `>=1001`, `INVALID` |
+| **值域 2 (`ENUM_FILTER=2`)** | `arcx_filter_id`: `ANY=0`, `NONE=1`, `GZIP=2`, `ZSTD=3`, `XZ=4`, `LZMA=5`, `BZIP2=6`, `LZ4=7`, `ZIPCRYPT=8`, `AES128=9`, `AES256=10`, `EXT_BASE=1000`, `INVALID=0x7FFFFFFF` | `{0..10}` | **`{1..10}`（禁 `0`, `1000`, `0x7FFFFFFF`）** | `<0`, `11..999`, `EXT_BASE(1000)`, `>=1001`, `INVALID` |
+| **值域 3 (`ENUM_OPERATION=3`)** | `arcx_cap_operation`: `ANY=0`, `READ=1`, `WRITE=2`, `LIST=3`, `TEST=4`, `STREAM_READ=5`, `STREAM_WRITE=6`, `INVALID=0x7FFFFFFF` | `{0..6}` | **`{1..6}`（禁 `0`, `0x7FFFFFFF`）** | `<0`, `>=7`, `INVALID` |
+| **值域 4 (`ENUM_FEATURE=4`)** | `arcx_cap_feature`: `ANY=0`, `CORE_OP=1`, `COMPRESSION_LEVEL=2`, `MULTITHREAD=3`, `ENCRYPTION_READ=4`, `ENCRYPTION_WRITE=5`, `ENCRYPTION_METADATA=6`, `SOLID_ARCHIVE=7`, `UNICODE_NAMES=8`, `LARGE_FILE=9`, `SPARSE_FILES=10`, `SYMLINK_METADATA=11`, `HARDLINK_METADATA=12`, `SEEK_REQUIRED=13`, `RANDOM_ACCESS=14`, `CODEC_MEMORY_LIMIT=15`, `EXT_BASE=1000`, `INVALID=0x7FFFFFFF` | `{0..15}` | **`{1..15}`（禁 `0`, `1000`, `0x7FFFFFFF`）** | `<0`, `16..999`, `EXT_BASE(1000)`, `>=1001`, `INVALID` |
+| **值域 5 (`ENUM_STATE=5`)** | `arcx_cap_state`: `UNKNOWN=0`, `SUPPORTED=1`, `LIMITED=2`, `UNSUPPORTED=3`, `DISABLED=4`, `UNAVAILABLE=5` | 仅输出（`enum_name` 接受 `{0..5}`） | `{0..5}` | N/A（非查询输入） |
+| **值域 6 (`ENUM_CONFIDENCE=6`)** | `arcx_cap_confidence`: `NONE=0`, `LOW=1`, `MEDIUM=2`, `HIGH=3` | 仅输出（`enum_name` 接受 `{0..3}`） | `{0..3}` | N/A（非查询输入） |
+| **值域 7 (`ENUM_PROBE_MODE=7`)** | `arcx_cap_probe_mode`: `UNSPECIFIED=0`, `SHALLOW=1`, `LAZY=2`, `FULL=3`, `FORCE_REPROBE=4` | **`{1..4}`**（`enum_name` 可查 `{0..4}`） | 仅 Query 输入 | **`UNSPECIFIED(0)`** 及非 `{1..4}` 一律拒绝 |
+| **值域 8 (`ENUM_BACKEND_STATUS=8`)** | `arcx_backend_status`: `UNAVAILABLE=0`, `READY=1`, `DEFERRED=2` | 仅输出（`enum_name` 接受 `{0..2}`） | `{0..2}` | N/A（非查询输入） |
+| **值域 9 (`ENUM_ELIGIBILITY=9`)** | `arcx_cap_eligibility`: `NOT_EVALUATED=0`, `ELIGIBLE=1`, `REJECTED_RESOURCE_LIMIT=2` | 仅输出（`enum_name` 接受 `{0..2}`） | `{0..2}` | N/A（非查询输入） |
+| **域选择器** | `arcx_cap_enum_kind`: `FORMAT=1`, `FILTER=2`, `OPERATION=3`, `FEATURE=4`, `STATE=5`, `CONFIDENCE=6`, `PROBE_MODE=7`, `BACKEND_STATUS=8`, `ELIGIBILITY=9` | **选择器：`{1..9}` 仅限 `arcx_capability_enum_name` 第 1 参数** | 非数据值域 | 非 `{1..9}` 时 `enum_name` 安全返回 `"UNKNOWN"` |
 
-> **编译期与运行期防重保证（进入 `include/arcx/capability.h` 与 `T-BM-01`）：** 头文件同时提供 `_Static_assert` / `static_assert`（验证 `ANY==0`、`NONE==1`、`ANY != NONE`、`STATE_UNKNOWN==0`、`INVALID==0x7FFFFFFF` 在 32 位有符号 `int` 内），且 `T-BM-01` 在运行期逐域遍历上述各枚举数组验证数值零重复、有序及输出项零哨兵泄漏。
+> **编译期与运行期防重保证（进入 `include/arcx/capability.h` 与 `T-BM-01`）：** 头文件同时提供 `_Static_assert` / `static_assert`（验证全部结构体大小/对齐/关键偏移、`*_ANY==0`、`*_NONE==1`、`*_INVALID==0x7FFFFFFF` 在 `int32_t` 范围内及枚举尺寸 `<= 4`），且 `T-BM-01` 在运行期逐域遍历上述 9 组枚举检查域内数值零重复、有序及输出项零哨兵泄漏。
 
 ---
 
@@ -404,7 +474,7 @@ typedef struct arcx_capability_report arcx_capability_report;
 | **`OPEN-02`** | **`PARTIAL` / `TO_VALIDATE`** | `libarchive 3.8.11` ZIP `mktime`/`localtime_r` 引发 `libc` TSan 竞态。**`0.1` 依然严禁多 `arcx_context` 并发 ZIP 头部操作**；`arcx_zip_probe_gate` 仅串行保护 Backend Manager 内部 L4 ZIP 探针。 |
 | **`OPEN-03`** | **`DEFERRED`** | macOS `APFS` 实卷与 `.dylib` 符号导出尚未上机实测。 |
 | **`OPEN-04`** | **`NOT_TESTED` / `PLANNED`** | `ARCX` 商标/包名/域名查重及正式私密安全响应通道尚未建立。 |
-| **`OPEN-CI-01`** | **`OPEN`** | GitHub Actions Windows Clang 使用回退版本 `LLVM 22.1.8`（`23.1.4` 下载返回 HTTP `404`），且外网安装包公式 SHA-256 校验仍未落实（本机 Windows 使用 `LLVM 23.1.4`）。 |
+| **`OPEN-CI-01`** | **`OPEN`** | Run `49280825916` 历史记录为云端 Windows Clang 回退使用 `LLVM 22.1.8`（`23.1.4` 404 缺校验）对比本机 `23.1.4`。现已在 `P1-03-01-R4` 将 [ci.yml](.github/workflows/ci.yml) 全矩阵升级为官方 **`LLVM 23.1.7`** + 官方 SHA-256 校验，待本机 Windows 与远端 8/8 CI 实测全绿后再评定是否关闭。 |
 | **`OPEN-P103-03`–`05`** | **`TO_VALIDATE`** | 待 `P1-03-02` 编码完成后实测：L4 冷启动/全量探针耗时、并发 `T-BM-13d` 零 suppression TSan `exit=0` 与 L2 运行时指纹变动失效。 |
 | **`TO_REVIEW`（`P1-02A` 旧项）** | **`UNFROZEN / TO_REVIEW`** | `arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 继续保留在原有 30 符号中，待 `0.2+` 操作层落地前复评去留。 |
 
@@ -418,6 +488,6 @@ typedef struct arcx_capability_report arcx_capability_report;
 
 > **批准签署检查项（待外部审查回复）：**
 > - [ ] 批准上述 **8** 个拟议公开函数原型及参数/错误契约（`P1-03-02` 白名单由 `30` 扩至 `38`）；
-> - [ ] 批准 `arcx_capability_query` / `arcx_backend_info` / `arcx_capability_entry` 结构体 ABI 布局及生命周期所有权契约；
-> - [ ] 批准 10 个枚举定值及 `*_ANY=0` / `*_INVALID=0x7FFFFFFF` / `execution_eligibility` 正交分离模型；
+> - [ ] 批准 `arcx_capability_query`（`48 B`）/ `arcx_backend_info`（`56 B`）/ `arcx_capability_entry`（`80 B`）固定宽度 `int32_t` ABI 布局、`0.1` 严格 `struct_size` 匹配策略与生命周期所有权契约；
+> - [ ] 批准 9 个能力语义枚举域 + `arcx_cap_enum_kind` 选择器定值及 `*_ANY=0` / `*_INVALID=0x7FFFFFFF` / `execution_eligibility` 正交分离模型；
 > - [ ] 批准按 `T-BM-01`–`T-BM-15` 授权启动 `P1-03-02` Backend Manager 实现阶段（仍维持 `ARCX_API_FROZEN == 0` 且不进入归档业务读写）。

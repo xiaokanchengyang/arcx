@@ -1,6 +1,6 @@
-# 文件清单（phase1-p1-02b-path-engine + P1-03-01 ACCEPTED/PASS + P1-03-02 API Approval Package）
+# 文件清单（phase1-p1-02b-path-engine + P1-03-01-R4 Toolchain/DLL Fixes + P1-03-02 API Approval Revised）
 
-本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 收口 `68184db` / 代码 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) 全 `8/8 PASS`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-02` 公共 API 审批包编制**（[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) `PROPOSED FOR EXTERNAL APPROVAL`；**未创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`，零新增导出符号**）。
+本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 首次 8/8 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) `ACCEPTED / PASS`，收口 `68184db`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-01-R4` 全平台官方 `LLVM 23.1.7` + SHA-256 统一与 `tests/consumer_smoke` Windows DLL 复制修复**，并完成 **`P1-03-02` API 审批包审前修订**（[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) `PROPOSED FOR EXTERNAL APPROVAL`，含 `48B/56B/80B` 固定宽度 ABI 与严格 `struct_size` 契约；**未创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`，零新增导出符号，Linux 全量 `GCC` + `Clang 23.1.7` 实测 `PASS`，待 Windows 单独验证及 8/8 远端 CI 复验**）。
 下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **464 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **464 个** 受控文件及 `MANIFEST.md` 自身（共 **465 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`

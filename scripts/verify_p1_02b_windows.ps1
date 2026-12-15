@@ -242,6 +242,10 @@ function Invoke-WinP102BLane {
             Write-LogLine "`n--- 5. Standalone find_package C11/C++17 Consumer Verification ---" $LaneLog
             $instRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--install", $BuildDir, "--prefix", $InstallDir) -LogFile $LaneLog
             if ($instRes.ExitCode -ne 0) { $laneOk = $false }
+            if ($laneOk -and -not (Test-Path (Join-Path $InstallDir "bin\arcx.dll"))) {
+                Write-LogLine "ERROR: Missing installed DLL at $InstallDir\bin\arcx.dll" $LaneLog
+                $laneOk = $false
+            }
 
             if ($laneOk) {
                 $scRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @(
@@ -255,11 +259,25 @@ function Invoke-WinP102BLane {
                 $sbRes = Invoke-NativeLogged -FilePath "cmake" -ArgumentList @("--build", $SmokeDefDir) -LogFile $LaneLog
                 if ($sbRes.ExitCode -ne 0) { $laneOk = $false }
             }
+            if ($laneOk -and -not (Test-Path (Join-Path $SmokeDefDir "arcx.dll"))) {
+                Write-LogLine "ERROR: Missing copied DLL at $SmokeDefDir\arcx.dll" $LaneLog
+                $laneOk = $false
+            }
             if ($laneOk) {
                 foreach ($exe in @("smoke_c11_default.exe", "smoke_cpp17_default.exe", "smoke_c11_shared.exe", "smoke_cpp17_shared.exe", "smoke_c11_static.exe", "smoke_cpp17_static.exe")) {
                     $exRes = Invoke-NativeLogged -FilePath (Join-Path $SmokeDefDir $exe) -ArgumentList @() -LogFile $LaneLog
                     Write-LogLine "CONSUMER_DEFAULT_RUN=$exe RC=$($exRes.ExitCode)" $LaneLog
                     if ($exRes.ExitCode -ne 0) { $laneOk = $false }
+                }
+            }
+            if ($laneOk) {
+                $StaticIsoDir = Join-Path $WorkDir "smoke_${LaneName}_static_isolated"
+                New-Item -ItemType Directory -Force -Path $StaticIsoDir | Out-Null
+                Copy-Item (Join-Path $SmokeDefDir "smoke_c11_static.exe"), (Join-Path $SmokeDefDir "smoke_cpp17_static.exe") -Destination $StaticIsoDir -Force
+                foreach ($exe in @("smoke_c11_static.exe", "smoke_cpp17_static.exe")) {
+                    $isoRes = Invoke-NativeLogged -FilePath (Join-Path $StaticIsoDir $exe) -ArgumentList @() -LogFile $LaneLog
+                    Write-LogLine "CONSUMER_STATIC_ISOLATED_RUN=$exe RC=$($isoRes.ExitCode)" $LaneLog
+                    if ($isoRes.ExitCode -ne 0) { $laneOk = $false }
                 }
             }
             if ($laneOk) {

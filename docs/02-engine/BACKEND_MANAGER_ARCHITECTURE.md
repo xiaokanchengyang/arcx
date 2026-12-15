@@ -125,34 +125,34 @@ stateDiagram-v2
 - **`arcx_cap_feature`：** `ANY=0`, `CORE_OP=1`, `COMPRESSION_LEVEL=2`, `MULTITHREAD=3`, `ENCRYPTION_READ=4`, `ENCRYPTION_WRITE=5`, `ENCRYPTION_METADATA=6`, `SOLID_ARCHIVE=7`, `UNICODE_NAMES=8`, `LARGE_FILE=9`, `SPARSE_FILES=10`, `SYMLINK_METADATA=11`, `HARDLINK_METADATA=12`, `SEEK_REQUIRED=13`, `RANDOM_ACCESS=14`, `CODEC_MEMORY_LIMIT=15`, `EXT_BASE=1000`, `INVALID=0x7FFFFFFF`
 - **`arcx_cap_state`：** `UNKNOWN=0`, `SUPPORTED=1`, `LIMITED=2`, `UNSUPPORTED=3`, `DISABLED=4`, `UNAVAILABLE=5`
 - **`arcx_cap_confidence`：** `NONE=0`, `LOW=1`, `MEDIUM=2`, `HIGH=3`
-- **`arcx_cap_probe_mode`（全仓唯一命名）：** `UNSPECIFIED=0`, `SHALLOW=1`, `LAZY=2`, `FULL=3`, `FORCE_REPROBE=4`
+- **`arcx_cap_probe_mode`（全仓唯一命名）：** `UNSPECIFIED=0`（**严格拒绝**，仅作未初始化哨兵）, `SHALLOW=1`, `LAZY=2`, `FULL=3`, `FORCE_REPROBE=4`
 - **`arcx_backend_status`：** `UNAVAILABLE=0`, `READY=1`, `DEFERRED=2`
-- **`arcx_cap_enum_kind`：** `FORMAT=1`, `FILTER=2`, `OPERATION=3`, `FEATURE=4`, `STATE=5`, `CONFIDENCE=6`, `PROBE_MODE=7`, `BACKEND_STATUS=8`, **`ELIGIBILITY=9`**
 - **`arcx_cap_eligibility`：** `NOT_EVALUATED=0`, `ELIGIBLE=1`, `REJECTED_RESOURCE_LIMIT=2`（**与 `arcx_cap_state` 正交分离：`capability_state != execution_eligibility`**）
+- **域选择器 `arcx_cap_enum_kind`（仅用于 `arcx_capability_enum_name` 索引上述 9 个值域，非第 10 个能力值域）：** `FORMAT=1`, `FILTER=2`, `OPERATION=3`, `FEATURE=4`, `STATE=5`, `CONFIDENCE=6`, `PROBE_MODE=7`, `BACKEND_STATUS=8`, **`ELIGIBILITY=9`**
 
 ### 3.2 状态约束优先级、诚实分层与 `execution_eligibility` 独立输出契约
 `DISABLED` > `UNAVAILABLE` > `UNSUPPORTED` > `UNKNOWN` > `LIMITED` > `SUPPORTED`。
 针对 `MULTITHREAD`（最高实证为 `THREAD_OPTION_ACCEPTED` -> **`LIMITED`**）与 `COMPRESSION_LEVEL`（无通用参数生效回读机制 -> **`LIMITED`**），全文严格禁止将“选项返回 `ARCHIVE_OK`”误报告为 `SUPPORTED + HIGH`。
 
 ```c
-/* include/arcx/capability.h 条目结构体草案（PROPOSED_NOT_IN_WHITELIST，保持 8 个拟议符号不变；完整原型见 P1_03_02_API_APPROVAL.md） */
+/* include/arcx/capability.h 条目结构体草案（PROPOSED_NOT_IN_WHITELIST，保持 8 个拟议符号不变；完整 48/56/80B 固定宽度 ABI 契约见 P1_03_02_API_APPROVAL.md） */
 typedef struct arcx_capability_entry {
     uint32_t struct_size;
     uint32_t version;
     const char *backend_id;          /* Owned by immutable report snapshot */
-    arcx_format_id format_id;
-    arcx_filter_id filter_id;
-    arcx_cap_operation operation;
-    arcx_cap_feature feature;
-    arcx_cap_state state;              /* 纯后端固有能力（永不被 Context 预算篡改） */
-    arcx_cap_confidence confidence;    /* state 的置信度 */
-    arcx_cap_eligibility eligibility;  /* Context 执行资格：NOT_EVALUATED / ELIGIBLE / REJECTED_RESOURCE_LIMIT */
-    uint32_t reserved0;                /* 显式对齐保留位，输出清零 */
+    int32_t  format_id;              /* arcx_format_id; NEVER ANY(0) or INVALID */
+    int32_t  filter_id;              /* arcx_filter_id; NEVER ANY(0) or INVALID */
+    int32_t  operation;              /* arcx_cap_operation; NEVER ANY(0) or INVALID */
+    int32_t  feature;                /* arcx_cap_feature; NEVER ANY(0) or INVALID */
+    int32_t  state;                  /* arcx_cap_state (intrinsic only; never altered by ctx budget) */
+    int32_t  confidence;             /* arcx_cap_confidence */
+    int32_t  eligibility;            /* arcx_cap_eligibility (NOT_EVALUATED/ELIGIBLE/REJECTED_RESOURCE_LIMIT) */
+    uint32_t reserved0;              /* 显式对齐保留位，输出清零 */
     const char *evidence_source;     /* Owned by immutable report snapshot */
     const char *reason;              /* Owned by immutable report snapshot */
     const char *eligibility_reason;  /* Context 拒绝具体原因（ELIGIBLE/NOT_EVALUATED 时为 ""） */
-    uint8_t reserved[8];               /* 显式扩展保留位，输出清零 */
-} arcx_capability_entry;
+    uint8_t  reserved[8];            /* 显式扩展保留位，输出清零 */
+} arcx_capability_entry;             /* 80B @ 64-bit, 0 hidden padding */
 ```
 
 ---

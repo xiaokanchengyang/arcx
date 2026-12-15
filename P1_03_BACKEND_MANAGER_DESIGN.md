@@ -10,7 +10,7 @@
   - **`P1-03-01` 依赖工程实建验收：** **`6335db885342f61d570752d106c549170ed0eaf0`** · Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（全 **8/8 Job `PASS`**；正式收口提交 `68184dbd96f2a3c4401bef6854535f7e34467c0d`，`ACCEPTED / PASS`）
   - **当前门禁阶段：** **`P1-03-02` API 审批准备就绪（`PENDING EXTERNAL APPROVAL`，完整 8 符号 C11 原型、ABI 布局、所有权与测试契约见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)；未获外部批准前绝不创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`）**
 - **公共 C API 状态：** **`ARCX_API_FROZEN == 0`**，当前保持 **30/30** 精确公开导出符号不变
-- **关联设计与决策：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
+- **关联设计与决策：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-18`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
 
 ---
 
@@ -109,7 +109,7 @@
    - 8 个拟议符号保持不变：`arcx_capability_query_init`、`arcx_capability_query_run`、`arcx_capability_report_free`、`arcx_capability_report_get_backend_count`、`arcx_capability_report_get_backend_info`、`arcx_capability_report_get_entry_count`、`arcx_capability_report_get_entry`、`arcx_capability_enum_name`；
    - **`arcx_capability_entry` 新增正交资格字段（`D-BM-15`）：** 在结构体内携带 `arcx_cap_state state`（纯固有能力，永不被 Context 预算篡改）以及独立的 `arcx_cap_eligibility eligibility`（`NOT_EVALUATED=0`、`ELIGIBLE=1`、`REJECTED_RESOURCE_LIMIT=2`）与 `const char *eligibility_reason`，同时将 `ARCX_CAP_ENUM_ELIGIBILITY=9` 纳入 `arcx_capability_enum_name`；
    - 统一仅用 `ARCX_CAP_PROBE_*`，`query.backend_id` 为调用期借用 NUL 结尾 ASCII（`NULL` 全选，`""` 拒报 `ARCX_ERR_INVALID_ARGUMENT`）；
-   - **完整枚举无冲突（含 `C11 _Static_assert`、`C++17 static_assert` 及运行期域内遍历判重检查）：** 全部数值详见架构文档 §3.1；`*_ANY (0)` 严禁出现在输出 `entry`；`*_INVALID (0x7FFFFFFF)` 严禁作为合法输入或输出。
+   - **完整枚举无冲突与固定宽度 ABI（`D-BM-18`）：** 公开结构体枚举字段统一使用 `int32_t`（`48B` / `56B` / `80B` @ 64-bit，0 隐藏填充，附 C11 `_Static_assert` + C++17 `static_assert` 核验 `sizeof`/`offsetof`/`_Alignof`），`0.1` 采用 `struct_size` 严格精确匹配策略，明确 `arcx_cap_enum_kind` 为 9 枚举域选择器而非第 10 域，详细审计表见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) §2；`*_ANY (0)` 严禁出现在输出 `entry`；`ARCX_CAP_PROBE_UNSPECIFIED (0)` 与 `*_INVALID (0x7FFFFFFF)` 严禁作为合法输入或输出。
 
 ---
 

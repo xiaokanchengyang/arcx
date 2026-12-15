@@ -24,6 +24,31 @@ function(arcx_smoke_apply_flags tgt)
     endif()
 endfunction()
 
+if(WIN32 AND TARGET arcx::libarcx_shared)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/check_runtime_dll.cmake"
+        "if(NOT EXISTS \"\${SRC_DLL}\")\n"
+        "    message(FATAL_ERROR \"Missing source runtime DLL: \${SRC_DLL}\")\n"
+        "endif()\n"
+        "if(NOT EXISTS \"\${DST_DLL}\")\n"
+        "    message(FATAL_ERROR \"Missing copied runtime DLL: \${DST_DLL}\")\n"
+        "endif()\n"
+    )
+
+    function(arcx_smoke_copy_runtime_dll tgt)
+        add_custom_command(TARGET "${tgt}" POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${tgt}>"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_FILE:arcx::libarcx_shared>"
+                "$<TARGET_FILE_DIR:${tgt}>/$<TARGET_FILE_NAME:arcx::libarcx_shared>"
+            COMMAND "${CMAKE_COMMAND}"
+                "-DSRC_DLL=$<TARGET_FILE:arcx::libarcx_shared>"
+                "-DDST_DLL=$<TARGET_FILE_DIR:${tgt}>/$<TARGET_FILE_NAME:arcx::libarcx_shared>"
+                -P "${CMAKE_CURRENT_BINARY_DIR}/check_runtime_dll.cmake"
+            VERBATIM
+        )
+    endfunction()
+endif()
+
 # 1. Default unified target (arcx::libarcx) - C11 and C++17
 add_executable(smoke_c11_default consumer_c11.c)
 target_link_libraries(smoke_c11_default PRIVATE arcx::libarcx)
@@ -44,17 +69,14 @@ if(TARGET arcx::libarcx_shared)
     arcx_smoke_apply_flags(smoke_cpp17_shared)
 
     if(WIN32)
-        foreach(exe smoke_c11_shared smoke_cpp17_shared)
-            add_custom_command(TARGET ${exe} POST_BUILD
-                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                    "$<TARGET_FILE:arcx::libarcx_shared>"
-                    "$<TARGET_FILE_DIR:${exe}>"
-            )
-        endforeach()
+        arcx_smoke_copy_runtime_dll(smoke_c11_shared)
+        arcx_smoke_copy_runtime_dll(smoke_cpp17_shared)
+        # Serialize shared-dir DLL copies to prevent Ninja parallel write races on Windows
+        add_dependencies(smoke_cpp17_shared smoke_c11_shared)
     endif()
 endif()
 
-# 3. Explicit static target (when installed)
+# 3. Explicit static target (when installed) - strictly NO DLL copy POST_BUILD commands
 if(TARGET arcx::libarcx_static)
     add_executable(smoke_c11_static consumer_c11.c)
     target_link_libraries(smoke_c11_static PRIVATE arcx::libarcx_static)
@@ -66,11 +88,8 @@ if(TARGET arcx::libarcx_static)
 endif()
 
 if(WIN32 AND TARGET arcx::libarcx_shared AND NOT ARCX_USE_STATIC_LIBS)
-    foreach(exe smoke_c11_default smoke_cpp17_default)
-        add_custom_command(TARGET ${exe} POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "$<TARGET_FILE:arcx::libarcx_shared>"
-                "$<TARGET_FILE_DIR:${exe}>"
-        )
-    endforeach()
+    arcx_smoke_copy_runtime_dll(smoke_c11_default)
+    arcx_smoke_copy_runtime_dll(smoke_cpp17_default)
+    add_dependencies(smoke_cpp17_default smoke_c11_default)
+    add_dependencies(smoke_c11_shared smoke_cpp17_default)
 endif()
