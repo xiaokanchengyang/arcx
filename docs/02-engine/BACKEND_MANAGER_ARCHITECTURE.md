@@ -3,7 +3,7 @@
 - **状态：** `PROPOSED_FOR_REVIEW`（**`P1-03-00-R2 DESIGN REVIEW REQUIRED`** — 本阶段**仅设计终审修订**，未实现任何 C 代码）
 - **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 前基线 `086d08d` (`48941701765`) · **R2-C1 修订提交 `df91476f8462844b246a5db754d5c205cdfbee48` (`48944499124`)** · **`P1-03-01` 依赖集成已正式 `ACCEPTED / PASS`（`6335db8`，Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) 全 8/8 `PASS`，收口 `68184db`）**
 - **阶段边界（`C2-05`）：** **`P1-03-01`** 已完成验收（零公共 API/零导出变更）；进入 **`P1-03-02`** 创建 `include/arcx/capability.h` 与实施 Backend Manager C 代码前，必须先经外部独立审批通过 [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)（8 个拟议导出符号及完整 ABI 契约）。
-- **关联文档：** [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)、[`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
+- **关联文档：** [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)、[`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-19`）、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
 
 ---
 
@@ -128,7 +128,7 @@ stateDiagram-v2
 - **`arcx_cap_probe_mode`（全仓唯一命名）：** `UNSPECIFIED=0`（**严格拒绝**，仅作未初始化哨兵）, `SHALLOW=1`, `LAZY=2`, `FULL=3`, `FORCE_REPROBE=4`
 - **`arcx_backend_status`：** `UNAVAILABLE=0`, `READY=1`, `DEFERRED=2`
 - **`arcx_cap_eligibility`：** `NOT_EVALUATED=0`, `ELIGIBLE=1`, `REJECTED_RESOURCE_LIMIT=2`（**与 `arcx_cap_state` 正交分离：`capability_state != execution_eligibility`**）
-- **域选择器 `arcx_cap_enum_kind`（仅用于 `arcx_capability_enum_name` 索引上述 9 个值域，非第 10 个能力值域）：** `FORMAT=1`, `FILTER=2`, `OPERATION=3`, `FEATURE=4`, `STATE=5`, `CONFIDENCE=6`, `PROBE_MODE=7`, `BACKEND_STATUS=8`, **`ELIGIBILITY=9`**
+- **域选择器 `arcx_cap_enum_kind`（仅用作 `arcx_capability_enum_name(int32_t kind, int32_t value)` 的语义常量，非第 10 个能力值域，`D-BM-19`）：** `FORMAT=1`, `FILTER=2`, `OPERATION=3`, `FEATURE=4`, `STATE=5`, `CONFIDENCE=6`, `PROBE_MODE=7`, `BACKEND_STATUS=8`, **`ELIGIBILITY=9`**（`kind` 参数使用固定宽度 `int32_t`，内部校验 `[1..9]`，越界统一返回 `"UNKNOWN"`）
 
 ### 3.2 状态约束优先级、诚实分层与 `execution_eligibility` 独立输出契约
 `DISABLED` > `UNAVAILABLE` > `UNSUPPORTED` > `UNKNOWN` > `LIMITED` > `SUPPORTED`。

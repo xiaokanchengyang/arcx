@@ -126,9 +126,7 @@ jobs:
             -DARCX_BUILD_TESTS=ON \
             -DARCX_WARNINGS_AS_ERRORS=ON
           if [ "${{ matrix.cc }}" = "clang" ]; then
-            grep -qxF "CMAKE_C_COMPILER:FILEPATH=/opt/arcx-llvm/bin/clang" build/CMakeCache.txt
-            grep -qxF "CMAKE_CXX_COMPILER:FILEPATH=/opt/arcx-llvm/bin/clang++" build/CMakeCache.txt
-            echo "LINUX_CMAKECACHE_LLVM_23_1_7=PASS"
+            ./scripts/verify_linux_cmakecache_clang.sh build/CMakeCache.txt /opt/arcx-llvm/bin/clang /opt/arcx-llvm/bin/clang++
           fi
           cmake --build build
           ctest --test-dir build --output-on-failure
@@ -167,6 +165,23 @@ jobs:
           cmake --build build_smoke_static
           ./build_smoke_static/smoke_c11_default
           ./build_smoke_static/smoke_cpp17_default
+
+          CC_BIN="$(command -v "${{ matrix.cc }}")"
+          CXX_BIN="$(command -v "${{ matrix.cxx }}")"
+          cmake -S tests/consumer_smoke -B build_smoke_short_enums -G Ninja \
+            -DCMAKE_C_COMPILER:FILEPATH="$CC_BIN" \
+            -DCMAKE_CXX_COMPILER:FILEPATH="$CXX_BIN" \
+            -DCMAKE_PREFIX_PATH="$PWD/install_prefix" \
+            -DCMAKE_C_FLAGS="-fshort-enums" \
+            -DCMAKE_CXX_FLAGS="-fshort-enums"
+          cmake --build build_smoke_short_enums
+          ./build_smoke_short_enums/smoke_c11_default
+          ./build_smoke_short_enums/smoke_cpp17_default
+          ./build_smoke_short_enums/smoke_c11_shared
+          ./build_smoke_short_enums/smoke_cpp17_shared
+          ./build_smoke_short_enums/smoke_c11_static
+          ./build_smoke_short_enums/smoke_cpp17_static
+          echo "SHORT_ENUMS_CONSUMER_SMOKE=PASS"
 
           PC_DIR="$(dirname "$(find "$PWD/install_prefix" -name arcx.pc | head -n 1)")"
           LIB_DIR="$(dirname "$PC_DIR")"
@@ -210,6 +225,9 @@ jobs:
               -DARCX_BUILD_SHARED=ON \
               -DARCX_BUILD_STATIC=ON \
               -DARCX_WARNINGS_AS_ERRORS=ON
+          if [ "${{ matrix.cc }}" = "clang" ]; then
+            ./scripts/verify_linux_cmakecache_clang.sh build_sys/CMakeCache.txt /opt/arcx-llvm/bin/clang /opt/arcx-llvm/bin/clang++
+          fi
           cmake --build build_sys
           LD_LIBRARY_PATH="$SYS_LIB_DIR:${LD_LIBRARY_PATH:-}" ctest --test-dir build_sys --output-on-failure
 
@@ -237,6 +255,7 @@ jobs:
             -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
             -DARCX_SANITIZER=ASAN_UBSAN \
             -DARCX_WARNINGS_AS_ERRORS=ON
+          ./scripts/verify_linux_cmakecache_clang.sh build_asan/CMakeCache.txt /opt/arcx-llvm/bin/clang /opt/arcx-llvm/bin/clang++
           cmake --build build_asan
           ASAN_OPTIONS="detect_leaks=1:halt_on_error=1" \
           UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
@@ -248,6 +267,7 @@ jobs:
             -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
             -DARCX_SANITIZER=TSAN \
             -DARCX_WARNINGS_AS_ERRORS=ON
+          ./scripts/verify_linux_cmakecache_clang.sh build_tsan/CMakeCache.txt /opt/arcx-llvm/bin/clang /opt/arcx-llvm/bin/clang++
           cmake --build build_tsan
           TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
           ctest --test-dir build_tsan --output-on-failure
@@ -686,9 +706,7 @@ jobs:
             -DARCX_BUILD_TESTS=ON \
             -DARCX_WARNINGS_AS_ERRORS=ON
           if [ "${{ matrix.cc }}" = "clang" ]; then
-            grep -qxF "CMAKE_C_COMPILER:FILEPATH=/opt/arcx-llvm/bin/clang" build/CMakeCache.txt
-            grep -qxF "CMAKE_CXX_COMPILER:FILEPATH=/opt/arcx-llvm/bin/clang++" build/CMakeCache.txt
-            echo "P1_03_01_LINUX_CMAKECACHE_LLVM_23_1_7=PASS"
+            ./scripts/verify_linux_cmakecache_clang.sh build/CMakeCache.txt /opt/arcx-llvm/bin/clang /opt/arcx-llvm/bin/clang++
           fi
           cmake --build build
           ctest --test-dir build --output-on-failure -V
@@ -761,6 +779,9 @@ jobs:
               -DARCX_BUILD_SHARED=ON \
               -DARCX_BUILD_STATIC=ON \
               -DARCX_WARNINGS_AS_ERRORS=ON
+          if [ "${{ matrix.cc }}" = "clang" ]; then
+            ./scripts/verify_linux_cmakecache_clang.sh build_sys/CMakeCache.txt /opt/arcx-llvm/bin/clang /opt/arcx-llvm/bin/clang++
+          fi
           cmake --build build_sys
           LD_LIBRARY_PATH="$SYS_LIB_DIR:${LD_LIBRARY_PATH:-}" ctest --test-dir build_sys --output-on-failure -V | tee build_sys_ctest.log
           grep -q "C2_03_BYTES_PER_BLOCK_ZERO=PASS" build_sys_ctest.log
@@ -782,6 +803,7 @@ jobs:
             -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
             -DARCX_SANITIZER=ASAN_UBSAN \
             -DARCX_WARNINGS_AS_ERRORS=ON
+          ./scripts/verify_linux_cmakecache_clang.sh build_asan/CMakeCache.txt /opt/arcx-llvm/bin/clang /opt/arcx-llvm/bin/clang++
           cmake --build build_asan
           ASAN_OPTIONS="detect_leaks=1:halt_on_error=1" \
           UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \

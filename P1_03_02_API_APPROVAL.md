@@ -4,8 +4,8 @@
 - **仓库与分支：** `https://github.com/xiaokanchengyang/arcx` · 分支 `phase1-p1-02b-path-engine`
 - **基线证据：**
   - `P1-03-01` 历史首次 8/8 验收：`6335db885342f61d570752d106c549170ed0eaf0` · GitHub Actions Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（全 **8/8 Job `PASS`**）与正式收口提交 `68184dbd96f2a3c4401bef6854535f7e34467c0d`（`ACCEPTED / PASS`）
-  - 本轮审批包初稿基线：`2770e7fc5244bc7fb9891b51551d17c2607ec6b6` · GitHub Actions Run [`49438292420`](https://github.com/xiaokanchengyang/arcx/actions/runs/49438292420)（Windows Clang standalone consumer `POST_BUILD` DLL 复制路径/并发竞态及全平台 LLVM `23.1.7` 统一已纳入 `P1-03-01-R4` 修订，待 Windows 本机与远端 8/8 复验通过）
-  - 设计基线：`df91476f8462844b246a5db754d5c205cdfbee48`（[`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) `D-BM-01`–`D-BM-18`、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)）
+  - `R4` 修订与复验基线：`5b38d2709492547e886fc7572733bb0f83d22b88` · GitHub Actions Run [`49447105013`](https://github.com/xiaokanchengyang/arcx/actions/runs/49447105013)（6/8 PASS：Windows 全 4 个 Job 及 Linux GCC 全数 `PASS`，仅两个 Linux Clang Job 因 `grep -qxF "CMAKE_C_COMPILER:FILEPATH=..."` 不容 `:STRING=` 失败；已在 **`R4-C1`** 改用正则+`realpath` 解析并补充 `-fshort-enums` 消费者验证）
+  - 设计基线：`df91476f8462844b246a5db754d5c205cdfbee48`（[`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) `D-BM-01`–`D-BM-19`、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)）
 - **当前 ABI 门禁状态：**
   - **`ARCX_API_FROZEN == 0`**（[version.h](include/arcx/version.h#L26)，`1.0` 发布前永不冻结）；
   - 当前导出符号精确维持 **30/30**（未创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`，未修改 `libarcx.map` 或 PE 白名单）；
@@ -181,22 +181,22 @@ ARCX_API arcx_result_status ARCX_CALL arcx_capability_report_get_entry(
 
 ---
 
-#### `(8) arcx_capability_enum_name`
+#### `(8) arcx_capability_enum_name`（`D-BM-19`）
 
 ```c
 ARCX_API const char * ARCX_CALL arcx_capability_enum_name(
-    arcx_cap_enum_kind kind,
+    int32_t kind,
     int32_t value
 );
 ```
 
-- **输入参数：** `kind`（`arcx_cap_enum_kind` 为 **9 个可查询语义值域的选择器**，本身不是第 10 个能力被查域）、`value`（强转自对应枚举的 `int32_t` 值）。
-- **输出行为：** 纯静态只读 `.rodata` 字面量查表，**线程安全、零堆分配、永不返回 `NULL`**：
+- **输入参数：** `kind`（`int32_t` 固定宽度 ABI 传参，语义常量来自 `arcx_cap_enum_kind` `{1..9}`，代表 **9 个可查询语义值域的选择器**而非第 10 个能力被查域）、`value`（`int32_t` 固定宽度值，语义常量来自对应枚举）。调用方即使使用 `-fshort-enums`（如 GCC/Clang 缩窄 `arcx_cap_enum_kind` 至 `1` 字节）编译，传参仍遵循 C 默认整数提升/`int32_t` ABI 与库侧 100% 二进制一致，彻底杜绝函数参数枚举宽度分歧！
+- **内部校验与输出行为：** 函数内部严格验证 `kind` 属于 `[1..9]`；纯静态只读 `.rodata` 字面量查表，**线程安全、零堆分配、永不返回 `NULL`**：
   - `*_ANY (0)` -> `"ANY"`（仅存在于 `FORMAT`/`FILTER`/`OPERATION`/`FEATURE`）；
   - `*_NONE` -> `"NONE"`（对应 `FORMAT`/`FILTER`/`CONFIDENCE`；注意 `CONFIDENCE_NONE == 0`，`FORMAT_NONE`/`FILTER_NONE == 1`）；
   - `*_INVALID (0x7FFFFFFF)` -> `"INVALID"`（对应 `FORMAT`/`FILTER`/`OPERATION`/`FEATURE`）；
   - 合法定义枚举值 -> 返回其固定大写/规范 ASCII 字面量（如 `"TAR_PAX"`、`"ZSTD"`、`"SUPPORTED"`、`"LIMITED"`、`"ELIGIBLE"`）；
-  - **未定义的 `kind`（非 `1..9`）或对应域内未映射/越界 `value`（如传给 `STATE` 的 `-1`、`99` 或 `0x7FFFFFFF`）**：统一返回 `"UNKNOWN"`，与 [error.c](src/libarcx/core/error.c) 中 `arcx_result_status_name()` / `arcx_error_category_name()` 保持 100% 一致约定。
+  - **未定义的 `kind`（`kind < 1 || kind > 9`）或对应域内未映射/越界 `value`（如传给 `STATE` 的 `-1`、`99` 或 `0x7FFFFFFF`）**：统一返回 `"UNKNOWN"`，与 [error.c](src/libarcx/core/error.c) 中 `arcx_result_status_name()` / `arcx_error_category_name()` 保持 100% 一致约定。
 
 ---
 
@@ -460,7 +460,7 @@ ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.
 | **`T-BM-12`** | **缓存键、Epoch 隔离与跳过禁缓存** | 两次 `LAZY`；指纹 4 维分别注入变化；`FORCE_REPROBE` 与慢冷探针并发撞 `epoch`；触发预算不足跳过 | 热命中 `0` 重探；指纹变动立即失效；`start_epoch != state.probe_epoch` 过时结果丢弃不入缓存；跳过不写缓存；旧 `report` 在 `FORCE_REPROBE` 后读值不变有效 | 白盒 `probe_counter` 与 `epoch` 计数器精确匹配 |
 | **`T-BM-13`** | **全阶段并发、共享预算、`T-BM-13d` ZIP 锁取消** | `T-BM-13a..13e`：`8` 线程 Single-Flight；ZIP+非 ZIP 共享 `<= 32 MiB`；A/B 交错读资格；`T-BM-13d` B 等待慢 ZIP Gate 期间被主线程 `request_cancel(ctx_b)` 同时 C 跑非 ZIP；销毁期唤醒所有等待者 | Single-Flight 仅跑 `1` 次；活跃预算峰值严格 `<= 32 MiB` 且退出归 `0`；C 零阻塞先完成；**B 在 `<= 30 ms` 返 `ARCX_STATUS_CANCELLED` 并彻底清理 `in_flight` 与预算**；TSan **零 suppression `exit=0`** | Linux Clang `TSan` `0` 警告退出 `0` + Windows MSVC/Clang 并行压测全过 |
 | **`T-BM-14`** | **OOM 故障注入 & 成对回滚** | 分配器故障注入遍历第 `0..N` 次 `malloc`/`realloc`（覆盖并发预约与 `in_flight` 占位中路径） | 任一点失败均返回 `ARCX_STATUS_ERROR`、`*out_report == NULL`、`out_err == NULL` 不崩、全局缓存零污染、`active_probe_budget_bytes == 0` | `LSan` `0` 泄漏、预算归 `0` 断言 100% 通过 |
-| **`T-BM-15`** | **C11/C++17 ABI 消费者与跨工具链矩阵** | Linux GCC/Clang（`PORTABLE`/`SYSTEM`、`ASan+UBSan`、零 suppression `TSan`）、Windows MSVC/Clang（`PORTABLE` `archive.lib`+`libzs.lib`）、独立 `find_package`/`pkg-config` C11/C++17 消费者 | 四平台 `-Werror` / `/WX` 零警告、`ARCX_API_FROZEN == 0`、独立包含 `<arcx/capability.h>` 无第三方头泄漏、`38/38` 白名单全过 | C11 & C++17 静态/动态消费者全部 `PASS` |
+| **`T-BM-15`** | **C11/C++17 ABI（含 `-fshort-enums`）与跨工具链矩阵** | Linux GCC/Clang（`PORTABLE`/`SYSTEM`、`ASan+UBSan`、零 suppression `TSan`）、Windows MSVC/Clang（`PORTABLE` `archive.lib`+`libzs.lib`）、独立 `find_package`/`pkg-config` 正常 C11/C++17 及 **`-fshort-enums` C11/C++17 消费者** | 四平台 `-Werror` / `/WX` 零警告、`ARCX_API_FROZEN == 0`、`-fshort-enums` 消费者链接正常构建库且结构体/参数 `int32_t` 无 ABI 偏移错误、`38/38` 白名单全过 | C11 & C++17（常规 + `-fshort-enums`）静态/动态消费者全部 `PASS` |
 
 ---
 
@@ -474,7 +474,7 @@ ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.
 | **`OPEN-02`** | **`PARTIAL` / `TO_VALIDATE`** | `libarchive 3.8.11` ZIP `mktime`/`localtime_r` 引发 `libc` TSan 竞态。**`0.1` 依然严禁多 `arcx_context` 并发 ZIP 头部操作**；`arcx_zip_probe_gate` 仅串行保护 Backend Manager 内部 L4 ZIP 探针。 |
 | **`OPEN-03`** | **`DEFERRED`** | macOS `APFS` 实卷与 `.dylib` 符号导出尚未上机实测。 |
 | **`OPEN-04`** | **`NOT_TESTED` / `PLANNED`** | `ARCX` 商标/包名/域名查重及正式私密安全响应通道尚未建立。 |
-| **`OPEN-CI-01`** | **`OPEN`** | Run `49280825916` 历史记录为云端 Windows Clang 回退使用 `LLVM 22.1.8`（`23.1.4` 404 缺校验）对比本机 `23.1.4`。现已在 `P1-03-01-R4` 将 [ci.yml](.github/workflows/ci.yml) 全矩阵升级为官方 **`LLVM 23.1.7`** + 官方 SHA-256 校验，待本机 Windows 与远端 8/8 CI 实测全绿后再评定是否关闭。 |
+| **`OPEN-CI-01`** | **`OPEN`** | Run `49280825916` 历史记录为云端 Windows Clang 回退 `LLVM 22.1.8`。`R4`（`5b38d27` Run `49447105013` 6/8）已证实 **Windows MSVC/Clang `LLVM 23.1.7`（官方 SHA-256）全通过**，仅 Linux Clang 因 `CMakeCache` 精确匹配 `:FILEPATH=` 失败；现已完成 `R4-C1` 正则+`realpath` 修复，待新 Run 全 8/8 `PASS` 后关闭。 |
 | **`OPEN-P103-03`–`05`** | **`TO_VALIDATE`** | 待 `P1-03-02` 编码完成后实测：L4 冷启动/全量探针耗时、并发 `T-BM-13d` 零 suppression TSan `exit=0` 与 L2 运行时指纹变动失效。 |
 | **`TO_REVIEW`（`P1-02A` 旧项）** | **`UNFROZEN / TO_REVIEW`** | `arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 继续保留在原有 30 符号中，待 `0.2+` 操作层落地前复评去留。 |
 
@@ -487,7 +487,7 @@ ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.
 4. **禁止开始** L1–L4 实际探测 C 业务代码及归档读写/压缩/解压实现。
 
 > **批准签署检查项（待外部审查回复）：**
-> - [ ] 批准上述 **8** 个拟议公开函数原型及参数/错误契约（`P1-03-02` 白名单由 `30` 扩至 `38`）；
+> - [ ] 批准上述 **8** 个拟议公开函数原型及参数/错误契约（含 `D-BM-19` `arcx_capability_enum_name(int32_t kind, int32_t value)`，维持 `8` 个符号不增，白名单由 `30` 扩至 `38`）；
 > - [ ] 批准 `arcx_capability_query`（`48 B`）/ `arcx_backend_info`（`56 B`）/ `arcx_capability_entry`（`80 B`）固定宽度 `int32_t` ABI 布局、`0.1` 严格 `struct_size` 匹配策略与生命周期所有权契约；
 > - [ ] 批准 9 个能力语义枚举域 + `arcx_cap_enum_kind` 选择器定值及 `*_ANY=0` / `*_INVALID=0x7FFFFFFF` / `execution_eligibility` 正交分离模型；
 > - [ ] 批准按 `T-BM-01`–`T-BM-15` 授权启动 `P1-03-02` Backend Manager 实现阶段（仍维持 `ARCX_API_FROZEN == 0` 且不进入归档业务读写）。

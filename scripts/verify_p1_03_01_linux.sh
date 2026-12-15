@@ -121,10 +121,28 @@ run_portable_lane() {
         "$sdir/smoke_c11_static"
         "$sdir/smoke_cpp17_static"
 
+        local sdir_short="$WORK_ROOT/smoke_${lane}_short_enums"
+        CC="$cc" CXX="$cxx" cmake -S "$ROOT/tests/consumer_smoke" -B "$sdir_short" -G Ninja \
+            -DCMAKE_PREFIX_PATH="$inst" \
+            -DCMAKE_C_FLAGS="-fshort-enums" \
+            -DCMAKE_CXX_FLAGS="-fshort-enums"
+        cmake --build "$sdir_short"
+        "$sdir_short/smoke_c11_default"
+        "$sdir_short/smoke_cpp17_default"
+        "$sdir_short/smoke_c11_shared"
+        "$sdir_short/smoke_cpp17_shared"
+        "$sdir_short/smoke_c11_static"
+        "$sdir_short/smoke_cpp17_static"
+        echo "SHORT_ENUMS_CONSUMER_SMOKE=PASS"
+
+        if [ "$lane" = "linux-clang" ]; then
+            "$ROOT/scripts/verify_linux_cmakecache_clang.sh" "$bdir/CMakeCache.txt" "$(command -v clang)" "$(command -v clang++)"
+        fi
+
         echo "LINUX_${lane^^}_PORTABLE=PASS"
     } >"$log" 2>&1
 
-    grep -E 'C2_03_bytes_per_block_0|C2_03_BYTES_PER_BLOCK_ZERO|tests passed|ELF_EXPORT_AUDIT_OK|LDD_STATIC_ISOLATION_OK|LINUX_.*_PORTABLE=' "$log" | tee -a "$SUMMARY_LOG"
+    grep -E 'C2_03_bytes_per_block_0|C2_03_BYTES_PER_BLOCK_ZERO|tests passed|ELF_EXPORT_AUDIT_OK|LDD_STATIC_ISOLATION_OK|SHORT_ENUMS_CONSUMER_SMOKE|LINUX_CMAKECACHE_LLVM_23_1_7|LINUX_.*_PORTABLE=' "$log" | tee -a "$SUMMARY_LOG"
 }
 
 echo "=== ARCX P1-03-01 Linux Verification ===" | tee -a "$SUMMARY_LOG"
