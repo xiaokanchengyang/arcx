@@ -7,9 +7,10 @@
   - **R2 初审基线：** `0f8debb` · GitHub Actions Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（4/4 PASS）
   - **R2-C1 修订前基线：** `086d08dcad09e78339f8fd05355cc08b7dede935` · Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)（4/4 PASS）
   - **R2-C1 最终一致性提交：** **`df91476f8462844b246a5db754d5c205cdfbee48`** · Run [`48944499124`](https://github.com/xiaokanchengyang/arcx/actions/runs/48944499124)（**仅验证既有 `P1-01A`/`P1-02A`/`P1-02B` 构建与流水线，不代表尚未实施的 Backend Manager 或 `libarchive` 集成**）
-  - **当前任务阶段：** **`P1-03-01`（`libarchive` 依赖工程与跨平台静态集成，不含 `Backend Manager` C 业务及新增导出符号）**
+  - **`P1-03-01` 依赖工程实建验收：** **`6335db885342f61d570752d106c549170ed0eaf0`** · Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（全 **8/8 Job `PASS`**；正式收口提交 `68184dbd96f2a3c4401bef6854535f7e34467c0d`，`ACCEPTED / PASS`）
+  - **当前门禁阶段：** **`P1-03-02` API 审批准备就绪（`PENDING EXTERNAL APPROVAL`，完整 8 符号 C11 原型、ABI 布局、所有权与测试契约见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)；未获外部批准前绝不创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`）**
 - **公共 C API 状态：** **`ARCX_API_FROZEN == 0`**，当前保持 **30/30** 精确公开导出符号不变
-- **关联设计与决策：** [`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
+- **关联设计与决策：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
 
 ---
 
@@ -104,6 +105,7 @@
 1. **`arcx_zip_probe_gate` 与零死锁取消：** 见 [`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md) §4。`zip_gate_mutex` 与 `cache_mutex` 永不嵌套；等待 `zip_gate_busy` 期间使用 `5 ms` `cond_timedwait`（零忙等），收到 `arcx_context_request_cancel(ctx)` 后及时清理 `in_flight` 及 `BudgetPool` 预留并返回 `ARCX_STATUS_CANCELLED`；**`OPEN-02`（`0.1` 禁用多 Context 并发 ZIP 头部操作）继续原样保留**。
 2. **结构化指纹：** `abi_magic + probe_protocol_version + dependency_mode + compile_version_num + runtime_version_num + details_siphash + probe_epoch`；包管理器升级通过新进程重建堆缓存，同进程测试重载由 `FORCE_REPROBE` / L2 差异驱动 `probe_epoch++`；旧 `epoch` 并发结果严禁写入新缓存。
 3. **公共 ABI（`include/arcx/capability.h` — 维持收敛后的 **8 个** 拟议符号，`PROPOSED_NOT_IN_WHITELIST`，零新增导出函数）：**
+   - **完整接口审批契约已独立成卷：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)（逐一冻结拟议 C11 原型、失败关闭输出规则、全部 10 组枚举、4 结构体 `struct_size`/`version`/`reserved` ABI 布局与 8 项生命周期/所有权解答）；
    - 8 个拟议符号保持不变：`arcx_capability_query_init`、`arcx_capability_query_run`、`arcx_capability_report_free`、`arcx_capability_report_get_backend_count`、`arcx_capability_report_get_backend_info`、`arcx_capability_report_get_entry_count`、`arcx_capability_report_get_entry`、`arcx_capability_enum_name`；
    - **`arcx_capability_entry` 新增正交资格字段（`D-BM-15`）：** 在结构体内携带 `arcx_cap_state state`（纯固有能力，永不被 Context 预算篡改）以及独立的 `arcx_cap_eligibility eligibility`（`NOT_EVALUATED=0`、`ELIGIBLE=1`、`REJECTED_RESOURCE_LIMIT=2`）与 `const char *eligibility_reason`，同时将 `ARCX_CAP_ENUM_ELIGIBILITY=9` 纳入 `arcx_capability_enum_name`；
    - 统一仅用 `ARCX_CAP_PROBE_*`，`query.backend_id` 为调用期借用 NUL 结尾 ASCII（`NULL` 全选，`""` 拒报 `ARCX_ERR_INVALID_ARGUMENT`）；
@@ -128,5 +130,5 @@
 ---
 
 > **最终结论：**
-> **`P1-03-00-R2 DESIGN REVIEW REQUIRED`**
-> 本轮仅完成最终设计修订，未创建 `src/libarcx/backend/`、`src/libarcx/capability/` 或 `include/arcx/capability.h`，保持 `ARCX_API_FROZEN == 0` 与精确 30 导出符号不变。等待外部独立审查批准后，再授权启动 `P1-03-01`。
+> **`P1-03-00-R2 DESIGN APPROVED FOR P1-03-01 DEPENDENCY CLOSURE; P1-03-02 API APPROVAL PENDING`**
+> `P1-03-01` 依赖集成已于 `6335db8`（Run `49280825916` 8/8 `PASS`，收口 `68184db`）达成 `ACCEPTED / PASS`。当前仍严格保持零 `src/libarcx/backend/`、`src/libarcx/capability/` 与 `include/arcx/capability.h` 代码、`ARCX_API_FROZEN == 0` 与精确 30 导出符号不变。等待外部独立审查正式批准 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 后，再授权开启 `P1-03-02` Backend Manager 实现。

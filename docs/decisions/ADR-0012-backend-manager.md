@@ -1,8 +1,8 @@
 # ADR-0012：Backend Manager、静态注册与四层能力探测架构（Rev.2-C1）
 
-- **状态：** `Proposed`（**`P1-03-00-R2 DESIGN REVIEW REQUIRED`** — 冻结并批准前不得启动 `P1-03-01` C 代码实现）
-- **日期：** 2026-12-12
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 前基线 `086d08d` (`48941701765`) · **R2-C1 提交 `df91476f8462844b246a5db754d5c205cdfbee48` (`48944499124`)**（注：上述云端 CI 仅验证既有构建与 `P1-02B`，不代表 `Backend Manager` 或 `libarchive` 集成）
+- **状态：** `Proposed`（`P1-03-01` 依赖集成已 **`ACCEPTED / PASS`**，[`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md) 已就绪 — **8 符号公共 API 审批包获批前不得开始 `P1-03-02` C 代码实现**）
+- **日期：** 2026-12-15
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 前基线 `086d08d` (`48941701765`) · R2-C1 提交 `df91476f8462844b246a5db754d5c205cdfbee48` (`48944499124`) · **`P1-03-01` R3 验收 `6335db885342f61d570752d106c549170ed0eaf0`（Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) 8/8 `PASS`，收口 `68184db`）**
 - **决策追踪：** [`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（保留 `D-BM-01`–`D-BM-13`，新增 R2-C1 **`D-BM-14`–`D-BM-17`**）
 - **关联 ADR：** `ADR-0001`、`ADR-0002`、`ADR-0003`、`ADR-0004`、`ADR-0006`、`ADR-0007`、`ADR-0010`（及保留暂缓的 `ADR-0011` 研究提案）
 
@@ -50,5 +50,5 @@
 
 ## 3. 分阶段退出与准入条件（`C2-05` 明确拆分 `P1-03-01` vs `P1-03-02`）
 
-1. **`P1-03-01` 准入（仅依赖工程 — 本轮执行）：** 只进行 `libarchive 3.8.11` 与传递依赖的离线准备、静态构建、安装前缀校验、`Arcx::*` Imported Target 集成及纯版本/符号 smoke test；**不创建 `include/arcx/capability.h` 或新增任何导出符号（8 个拟议 API 最终批复不作为 `P1-03-01` 开工条件）**，严格维持 `ARCX_API_FROZEN == 0` 与 30 符号白名单。
-2. **`P1-03-02` 准入（Backend Manager 编码与公开 API 扩展门槛）：** 在创建 `include/arcx/capability.h` 与对应公共 API 之前，**必须重新提交 8 个拟议符号的完整接口方案并获得明确批准**，且不得修改 `OPEN-01`–`OPEN-04` 与 `OPEN-CI-01` 真实状态。
+1. **`P1-03-01` 准入与完成状态（`ACCEPTED / PASS`，零 API 变更）：** 只进行 `libarchive 3.8.11` 与传递依赖的离线准备、静态构建、安装前缀校验、`Arcx::*` Imported Target 集成及纯版本/符号 smoke test，**已于提交 `6335db8`（Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) 全 8/8 `PASS`，收口 `68184db`）完成技术验收**；全程维持 `ARCX_API_FROZEN == 0` 与精确 30 符号白名单。
+2. **`P1-03-02` 准入（Backend Manager 编码与公开 API 扩展门槛）：** 在创建 `include/arcx/capability.h` 与对应公共 API 之前，**必须外部独立审批通过 [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md) 所载 8 个拟议符号的完整接口方案、ABI 布局与测试契约**，且不得修改 `OPEN-01`–`OPEN-04` 与 `OPEN-CI-01` 真实状态。

@@ -1,9 +1,9 @@
 # ARCX `Backend Manager` 与四层能力探测架构规范（`P1-03-00-R2`）
 
 - **状态：** `PROPOSED_FOR_REVIEW`（**`P1-03-00-R2 DESIGN REVIEW REQUIRED`** — 本阶段**仅设计终审修订**，未实现任何 C 代码）
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 前基线 `086d08d` (`48941701765`) · **R2-C1 修订提交 `df91476f8462844b246a5db754d5c205cdfbee48` (`48944499124`)**（注：上述 CI Run 仅验证既有构建与 `P1-02B`，不代表 `Backend Manager` 或 `libarchive` 已通过测试）
-- **阶段边界（`C2-05`）：** **`P1-03-01`** 仅实施依赖准备、静态构建、安装前缀与纯版本链接测试（**零公共 API/零导出变更，不需要 8 个新符号先行获批**）；进入 **`P1-03-02`** 创建 `include/arcx/capability.h` 前须先重新提交并获批 8 个拟议导出符号。
-- **关联文档：** [`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 前基线 `086d08d` (`48941701765`) · **R2-C1 修订提交 `df91476f8462844b246a5db754d5c205cdfbee48` (`48944499124`)** · **`P1-03-01` 依赖集成已正式 `ACCEPTED / PASS`（`6335db8`，Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) 全 8/8 `PASS`，收口 `68184db`）**
+- **阶段边界（`C2-05`）：** **`P1-03-01`** 已完成验收（零公共 API/零导出变更）；进入 **`P1-03-02`** 创建 `include/arcx/capability.h` 与实施 Backend Manager C 代码前，必须先经外部独立审批通过 [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)（8 个拟议导出符号及完整 ABI 契约）。
+- **关联文档：** [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)、[`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-17`）、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
 
 ---
 
@@ -135,7 +135,7 @@ stateDiagram-v2
 针对 `MULTITHREAD`（最高实证为 `THREAD_OPTION_ACCEPTED` -> **`LIMITED`**）与 `COMPRESSION_LEVEL`（无通用参数生效回读机制 -> **`LIMITED`**），全文严格禁止将“选项返回 `ARCHIVE_OK`”误报告为 `SUPPORTED + HIGH`。
 
 ```c
-/* include/arcx/capability.h 条目结构体草案（PROPOSED_NOT_IN_WHITELIST，保持 8 个拟议符号不变） */
+/* include/arcx/capability.h 条目结构体草案（PROPOSED_NOT_IN_WHITELIST，保持 8 个拟议符号不变；完整原型见 P1_03_02_API_APPROVAL.md） */
 typedef struct arcx_capability_entry {
     uint32_t struct_size;
     uint32_t version;
@@ -147,9 +147,11 @@ typedef struct arcx_capability_entry {
     arcx_cap_state state;              /* 纯后端固有能力（永不被 Context 预算篡改） */
     arcx_cap_confidence confidence;    /* state 的置信度 */
     arcx_cap_eligibility eligibility;  /* Context 执行资格：NOT_EVALUATED / ELIGIBLE / REJECTED_RESOURCE_LIMIT */
+    uint32_t reserved0;                /* 显式对齐保留位，输出清零 */
     const char *evidence_source;     /* Owned by immutable report snapshot */
     const char *reason;              /* Owned by immutable report snapshot */
     const char *eligibility_reason;  /* Context 拒绝具体原因（ELIGIBLE/NOT_EVALUATED 时为 ""） */
+    uint8_t reserved[8];               /* 显式扩展保留位，输出清零 */
 } arcx_capability_entry;
 ```
 

@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-02b-path-engine + P1-03-01 Closure ACCEPTED / PASS）
+# 文件清单（phase1-p1-02b-path-engine + P1-03-01 ACCEPTED/PASS + P1-03-02 API Approval Package）
 
-本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 首次 `f9fc3cc` Run `48966321015`、`R1` `bdf9f62` Run `49249113575` 6/8、`R2` `1f6dd14` Run `49267473956` 6/8、**`R3` `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) 全 `8/8 PASS`**，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），正式完成 **`P1-03-01` 依赖工程收口**（[`P1_03_01_DEPENDENCY_REPORT.md`](P1_03_01_DEPENDENCY_REPORT.md) `ACCEPTED / PASS`；**未启动 `P1-03-02` 编码，零 `Backend Manager` C 源码与零新增导出符号**）。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **463 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **463 个** 受控文件及 `MANIFEST.md` 自身（共 **464 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 收口 `68184db` / 代码 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) 全 `8/8 PASS`，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-02` 公共 API 审批包编制**（[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) `PROPOSED FOR EXTERNAL APPROVAL`；**未创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`，零新增导出符号**）。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **464 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **464 个** 受控文件及 `MANIFEST.md` 自身（共 **465 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -15,6 +15,7 @@
 - `P1_02B_COMPLETION_REPORT.md`
 - `P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`
 - `P1_03_01_DEPENDENCY_REPORT.md`
+- `P1_03_02_API_APPROVAL.md`
 - `P1_03_BACKEND_MANAGER_DESIGN.md`
 - `PHASE0_BATCH2_REPORT.md`
 - `PHASE0_BATCH3_REPORT.md`
