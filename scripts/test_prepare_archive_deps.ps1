@@ -101,7 +101,7 @@ echo %*>>"$SpyLog"
         param([string]$CacheDir)
         $leftovers = @(Get-ChildItem -Path $CacheDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.tmp.*' -or $_.Name -like '*.hdr.*' })
         if ($leftovers.Count -gt 0) {
-            throw "Leftover temp download files in $CacheDir: $($leftovers.Name -join ', ')"
+            throw "Leftover temp download files in ${CacheDir}: $($leftovers.Name -join ', ')"
         }
     }
 
@@ -174,6 +174,7 @@ echo %*>>"$SpyLog"
     $r1 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c1") -Urls "$BaseUrl/good/zlib-1.4.tar.xz" -Mode "download"
     if ($r1.ExitCode -ne 0 -or $r1.Text -notmatch "DEP_VERIFIED name=zlib .*source_kind=primary .*hash=$ZlibExpSha") { throw "Case 1 failed: $($r1.Text)" }
     if (-not (Test-Path (Join-Path $r1.SrcDir "zlib-1.4\zlib.h"))) { throw "Case 1 missing extracted zlib.h" }
+    if ((Get-Sha256Lower (Join-Path $r1.CacheDir "zlib-1.4.tar.xz")) -ne $ZlibExpSha) { throw "Case 1 cached SHA mismatch" }
     Assert-NoTmpFiles $r1.CacheDir
     Write-Output "DEP_REGRESSION_PASS [good_download_and_sha]"
 
@@ -189,7 +190,7 @@ echo %*>>"$SpyLog"
     # 3. 12 KB incomplete file rejected
     if (Test-Path $SpyLog) { Remove-Item $SpyLog -Force }
     $r3 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c3") -Urls "$BaseUrl/partial12k/zlib-1.4.tar.xz" -Mode "download" -UseSpy $true
-    if ($r3.ExitCode -eq 0 -or $r3.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or (Test-Path (Join-Path $r3.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r3.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
+    if ($r3.ExitCode -eq 0 -or $r3.Text -notmatch "category=ARCHIVE_INTEGRITY_ERROR" -or (Test-Path (Join-Path $r3.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r3.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
         throw "Case 3 failed (rc=$($r3.ExitCode)): $($r3.Text)"
     }
     Assert-NoTmpFiles $r3.CacheDir
@@ -205,25 +206,35 @@ echo %*>>"$SpyLog"
     Write-Output "DEP_REGRESSION_PASS [wrong_hash_rejected_before_extract]"
 
     # 5a. Retry recovery
+    $before5a = Get-ReqCount
     $r5a = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c5a") -Urls "$BaseUrl/flaky_html_then_good/zlib-1.4.tar.xz" -Mode "download"
-    if ($r5a.ExitCode -ne 0 -or $r5a.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or $r5a.Text -notmatch "DEP_VERIFIED name=zlib .*hash=$ZlibExpSha") {
-        throw "Case 5a failed: $($r5a.Text)"
+    $after5a = Get-ReqCount
+    if ($r5a.ExitCode -ne 0 -or ($after5a - $before5a) -ne 2 -or $r5a.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or $r5a.Text -notmatch "DEP_VERIFIED name=zlib .*hash=$ZlibExpSha") {
+        throw "Case 5a failed (req=$($after5a - $before5a)): $($r5a.Text)"
+    }
+    if (-not (Test-Path (Join-Path $r5a.SrcDir "zlib-1.4\zlib.h")) -or (Get-Sha256Lower (Join-Path $r5a.CacheDir "zlib-1.4.tar.xz")) -ne $ZlibExpSha) {
+        throw "Case 5a missing verified extracted tree or cached hash"
     }
     Assert-NoTmpFiles $r5a.CacheDir
     Write-Output "DEP_REGRESSION_PASS [same_url_retry_recovery]"
 
     # 5b. Fallback mirror recovery
+    $before5b = Get-ReqCount
     $r5b = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c5b") -Urls "$BaseUrl/html200/zlib-1.4.tar.xz $BaseUrl/good/zlib-1.4.tar.xz" -Mode "download"
-    if ($r5b.ExitCode -ne 0 -or $r5b.Text -notmatch "DOWNLOAD_FALLBACK_VERIFIED name=zlib source_kind=fallback_mirror" -or $r5b.Text -notmatch "bytes=1320316" -or $r5b.Text -notmatch "verification=PASS") {
-        throw "Case 5b failed: $($r5b.Text)"
+    $after5b = Get-ReqCount
+    if ($r5b.ExitCode -ne 0 -or ($after5b - $before5b) -ne 3 -or $r5b.Text -notmatch "DOWNLOAD_FALLBACK_VERIFIED name=zlib source_kind=fallback_mirror" -or $r5b.Text -notmatch "bytes=1320316" -or $r5b.Text -notmatch "verification=PASS") {
+        throw "Case 5b failed (req=$($after5b - $before5b)): $($r5b.Text)"
+    }
+    if (-not (Test-Path (Join-Path $r5b.SrcDir "zlib-1.4\zlib.h")) -or (Get-Sha256Lower (Join-Path $r5b.CacheDir "zlib-1.4.tar.xz")) -ne $ZlibExpSha) {
+        throw "Case 5b missing verified extracted tree or cached hash"
     }
     Assert-NoTmpFiles $r5b.CacheDir
     Write-Output "DEP_REGRESSION_PASS [fallback_mirror_recovery]"
 
-    # 6. All sources fail
+    # 6. All sources fail (covers all 4 failure categories)
     if (Test-Path $SpyLog) { Remove-Item $SpyLog -Force }
-    $r6 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c6") -Urls "$BaseUrl/http500/zlib-1.4.tar.xz $BaseUrl/html200/zlib-1.4.tar.xz $BaseUrl/wronghash/zlib-1.4.tar.xz" -Mode "download" -UseSpy $true
-    if ($r6.ExitCode -eq 0 -or $r6.Text -notmatch "category=HTTP_REQUEST_ERROR" -or $r6.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or $r6.Text -notmatch "category=HASH_MISMATCH" -or (Test-Path $SpyLog)) {
+    $r6 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c6") -Urls "$BaseUrl/http500/zlib-1.4.tar.xz $BaseUrl/html200/zlib-1.4.tar.xz $BaseUrl/partial12k/zlib-1.4.tar.xz $BaseUrl/wronghash/zlib-1.4.tar.xz" -Mode "download" -UseSpy $true
+    if ($r6.ExitCode -eq 0 -or $r6.Text -notmatch "category=HTTP_REQUEST_ERROR" -or $r6.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or $r6.Text -notmatch "category=ARCHIVE_INTEGRITY_ERROR" -or $r6.Text -notmatch "category=HASH_MISMATCH" -or (Test-Path (Join-Path $r6.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path $SpyLog)) {
         throw "Case 6 failed: $($r6.Text)"
     }
     Assert-NoTmpFiles $r6.CacheDir
@@ -265,6 +276,8 @@ echo %*>>"$SpyLog"
     }
     Write-Output "DEP_REGRESSION_PASS [existing_cache_preserved]"
 
+    Write-Output "DEP_REGRESSION_PASS=9/9"
+    Write-Output "WINDOWS_DEP_REGRESSION_PASS=9/9"
     Write-Output "ARCHIVE_DEP_DOWNLOAD_REGRESSION_TESTS=PASS (9/9 cases)"
 } finally {
     if ($null -ne $ServerProc -and -not $ServerProc.HasExited) {

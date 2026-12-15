@@ -14,7 +14,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CACHE_DIR="${ARCX_DEPS_CACHE_DIR:-$ROOT/third_party/cache}"
 SRC_BASE="${ARCX_DEPS_SRC_DIR:-$ROOT/third_party/src}"
 BUILD_BASE="${ARCX_DEPS_BUILD_DIR:-$ROOT/third_party/build}"
-LICENSE_DIR="$ROOT/third_party/licenses"
+LICENSE_DIR="${ARCX_DEPS_LICENSE_DIR:-$ROOT/third_party/licenses}"
 BZIP2_CMAKE="$ROOT/scripts/cmake/bzip2_1.0.8_CMakeLists.txt"
 
 MODE="offline"
@@ -23,6 +23,7 @@ BUILD_TYPE="Release"
 ENABLE_BZIP2="ON"
 SKIP_BUILD=0
 FAIL_ON_SRC_MISMATCH=0
+FORCE_REBUILD="${ARCX_FORCE_REBUILD:-0}"
 ONLY_DEPS=""
 DOWNLOAD_RETRIES="${ARCX_DOWNLOAD_RETRIES:-2}"
 DOWNLOAD_RETRY_DELAY="${ARCX_DOWNLOAD_RETRY_DELAY_SEC:-1}"
@@ -37,6 +38,7 @@ Usage: prepare_archive_deps.sh [OPTIONS]
   --enable-bzip2 ON|OFF   Include bzip2 1.0.8 static build (default: ON)
   --only LIST             Limit processing to comma/space-separated dep names (with --skip-build)
   --skip-build            Only verify and extract sources; do not configure/compile
+  --force-rebuild         Always recompile staged prefix even when provenance/SHA-256 already match
   --fail-on-src-mismatch  Fail instead of cleanly re-extracting if extracted source tree mismatches manifest
 EOF
 }
@@ -50,6 +52,7 @@ while [ "$#" -gt 0 ]; do
         --enable-bzip2) shift; ENABLE_BZIP2="${1:?missing value for --enable-bzip2}" ;;
         --only) shift; ONLY_DEPS="${ONLY_DEPS:+$ONLY_DEPS,}${1:?missing value for --only}" ;;
         --skip-build) SKIP_BUILD=1 ;;
+        --force-rebuild) FORCE_REBUILD=1 ;;
         --fail-on-src-mismatch) FAIL_ON_SRC_MISMATCH=1 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "ERROR: Unknown argument '$1'" >&2; usage >&2; exit 2 ;;
@@ -335,16 +338,16 @@ for prefix in (b"<!doctype", b"<html", b"<head", b"<body", b"<?xml", b"{"):
 
 if fname.endswith(".tar.xz"):
     if actual_bytes < 32:
-        fail("DOWNLOAD_CONTENT_INVALID", f"truncated .tar.xz payload ({actual_bytes} bytes < 32)")
+        fail("ARCHIVE_INTEGRITY_ERROR", f"truncated .tar.xz payload ({actual_bytes} bytes < 32)")
     if not head.startswith(b"\xfd7zXZ\x00"):
-        fail("DOWNLOAD_CONTENT_INVALID", f"invalid .tar.xz header magic (got {head[:6].hex()})")
+        fail("ARCHIVE_INTEGRITY_ERROR", f"invalid .tar.xz header magic (got {head[:6].hex()})")
     if tail2 != b"YZ":
-        fail("DOWNLOAD_CONTENT_INVALID", f"truncated or invalid .tar.xz footer magic (got {tail2.hex()})")
+        fail("ARCHIVE_INTEGRITY_ERROR", f"truncated or invalid .tar.xz footer magic (got {tail2.hex()})")
 elif fname.endswith(".tar.gz"):
     if actual_bytes < 20:
-        fail("DOWNLOAD_CONTENT_INVALID", f"truncated .tar.gz payload ({actual_bytes} bytes < 20)")
+        fail("ARCHIVE_INTEGRITY_ERROR", f"truncated .tar.gz payload ({actual_bytes} bytes < 20)")
     if len(head) < 3 or head[:2] != b"\x1f\x8b" or head[2] != 0x08:
-        fail("DOWNLOAD_CONTENT_INVALID", f"invalid .tar.gz header magic (got {head[:3].hex()})")
+        fail("ARCHIVE_INTEGRITY_ERROR", f"invalid .tar.gz header magic (got {head[:3].hex()})")
 
 print(f"CONTENT_OK|cl={content_length if content_length is not None else 'none'}|bytes={actual_bytes}")
 PY
@@ -395,12 +398,12 @@ download_single_attempt() {
 
     if [[ "$fname" == *.tar.xz ]] && command -v xz >/dev/null 2>&1; then
         if ! xz -t "$tmp_dl" >/dev/null 2>&1; then
-            echo "DOWNLOAD_REJECTED name=$name category=DOWNLOAD_CONTENT_INVALID url=$cand_url effective_url=$eff_url http_status=$http_code content_type='$ctype' bytes=$dl_bytes reason='xz -t container integrity test failed'"
+            echo "DOWNLOAD_REJECTED name=$name category=ARCHIVE_INTEGRITY_ERROR url=$cand_url effective_url=$eff_url http_status=$http_code content_type='$ctype' bytes=$dl_bytes reason='xz -t container integrity test failed'"
             return 1
         fi
     elif [[ "$fname" == *.tar.gz ]] && command -v gzip >/dev/null 2>&1; then
         if ! gzip -t "$tmp_dl" >/dev/null 2>&1; then
-            echo "DOWNLOAD_REJECTED name=$name category=DOWNLOAD_CONTENT_INVALID url=$cand_url effective_url=$eff_url http_status=$http_code content_type='$ctype' bytes=$dl_bytes reason='gzip -t container integrity test failed'"
+            echo "DOWNLOAD_REJECTED name=$name category=ARCHIVE_INTEGRITY_ERROR url=$cand_url effective_url=$eff_url http_status=$http_code content_type='$ctype' bytes=$dl_bytes reason='gzip -t container integrity test failed'"
             return 1
         fi
     fi
@@ -614,7 +617,7 @@ fetch_and_verify() {
     local man_cnt="${man_info#* }"
     echo "SRC_MANIFEST_VERIFIED name=$name files=$man_cnt sha256=$man_sha"
 
-    cp "$out_dir/$lic_src_rel" "$LICENSE_DIR/$lic_dst_name"
+    cp "$out_dir/$lic_src_rel" "$LICENSE_DIR/${lic_dst_name}.tmp.$$" && mv -f "$LICENSE_DIR/${lic_dst_name}.tmp.$$" "$LICENSE_DIR/$lic_dst_name"
     record_dep_input "$name" "$ver" "$url" "$fname" "$algo" "$exp_hash" "$actual_tar_hash" "$out_dir" "$man_sha" "$man_cnt" "$lic_id" "$LICENSE_DIR/$lic_dst_name" "$src_kind" "$used_url" "$eff_url" "$dl_bytes" "$http_status"
 }
 
@@ -671,6 +674,59 @@ NINJA_RESOLVED="$(command -v ninja)"
 CMAKE_VERSION_STR="$(cmake --version | head -n 1)"
 NINJA_VERSION_STR="$("$NINJA_RESOLVED" --version)"
 CC_VERSION_STR="$("$CC_RESOLVED" --version | head -n 1)"
+
+if [ "$FORCE_REBUILD" != "1" ] && [ -f "$STAGED_PREFIX/.arcx_deps_provenance.json" ] && [ -f "$STAGED_PREFIX/.arcx_deps_manifest.sha256" ]; then
+    if python3 - "$STAGED_PREFIX" "$TOOLCHAIN" "$CC_RESOLVED" "$CC_VERSION_STR" "$BUILD_TYPE" "$ENABLE_BZIP2" "$PROV_META_JSON" <<'PY'
+import hashlib, json, pathlib, sys
+
+prefix = pathlib.Path(sys.argv[1])
+tc, cc_path, cc_ver, btype, en_bz2_s, meta_p = sys.argv[2:8]
+en_bz2 = (en_bz2_s == "ON")
+
+try:
+    prov = json.loads((prefix / ".arcx_deps_provenance.json").read_text(encoding="utf-8"))
+    dep_inputs = json.loads(pathlib.Path(meta_p).read_text(encoding="utf-8"))
+except Exception:
+    raise SystemExit(1)
+
+if prov.get("toolchain") != tc:
+    raise SystemExit(1)
+if prov.get("compiler") != cc_path or prov.get("compiler_version") != cc_ver:
+    raise SystemExit(1)
+if prov.get("build_type") != btype or bool(prov.get("enable_bzip2")) != en_bz2:
+    raise SystemExit(1)
+if prov.get("libarchive_version_number") != 3008011:
+    raise SystemExit(1)
+
+p_deps = prov.get("dependencies", {})
+if set(p_deps.keys()) != set(dep_inputs.keys()):
+    raise SystemExit(1)
+for k, cur in dep_inputs.items():
+    prev = p_deps.get(k, {})
+    for field in ("expected_hash", "actual_hash", "source_manifest_hash"):
+        if prev.get(field) != cur.get(field):
+            raise SystemExit(1)
+
+manifest_lines = [l.strip() for l in (prefix / ".arcx_deps_manifest.sha256").read_text(encoding="utf-8").splitlines() if l.strip()]
+if not manifest_lines:
+    raise SystemExit(1)
+for line in manifest_lines:
+    parts = line.split("  ", 1)
+    if len(parts) != 2 or len(parts[0]) != 64:
+        raise SystemExit(1)
+    f = prefix / parts[1]
+    if not f.is_file():
+        raise SystemExit(1)
+    if hashlib.sha256(f.read_bytes()).hexdigest() != parts[0]:
+        raise SystemExit(1)
+
+print(f"STAGED_REUSE_VERIFIED prefix={prefix} files={len(manifest_lines)} (all input/manifest/artifact SHA-256 matched; pass --force-rebuild to recompile)")
+PY
+    then
+        exit 0
+    fi
+fi
+
 echo "BUILDING_TOOLCHAIN=$TOOLCHAIN CC=$CC_RESOLVED ($CC_VERSION_STR) CMAKE=$CMAKE_VERSION_STR NINJA=$NINJA_RESOLVED ($NINJA_VERSION_STR) BUILD_TYPE=$BUILD_TYPE STAGED_PREFIX=$STAGED_PREFIX"
 
 COMMON_CMAKE_ARGS=(
@@ -684,35 +740,64 @@ COMMON_CMAKE_ARGS=(
     "-DCMAKE_INSTALL_LIBDIR=lib"
 )
 
-build_cmake_dep() {
+build_cmake_dep_compile() {
     local dep="$1"
     local src="$2"
     shift 2
     local bdir="$TOOL_BUILD_DIR/$dep"
     local log="$LOG_DIR/${dep}.log"
     rm -rf "$bdir"
-    echo "=== Building $dep ($TOOLCHAIN) -> $STAGED_PREFIX ==="
+    echo "=== Configuring & Compiling $dep ($TOOLCHAIN) -> $TOOL_BUILD_DIR/$dep ==="
     {
         echo "# TOOLCHAIN=$TOOLCHAIN CC=$CC_RESOLVED ($CC_VERSION_STR)"
         echo "# SRC=$src"
         echo "# ARGS=$*"
         cmake -S "$src" -B "$bdir" "${COMMON_CMAKE_ARGS[@]}" "$@"
         cmake --build "$bdir"
-        cmake --install "$bdir"
     } >"$log" 2>&1 || {
         echo "ERROR: Build failed for $dep. Tail of $log:" >&2
+        tail -n 60 "$log" >&2
+        return 1
+    }
+}
+
+build_cmake_dep_install() {
+    local dep="$1"
+    local bdir="$TOOL_BUILD_DIR/$dep"
+    local log="$LOG_DIR/${dep}.log"
+    echo "=== Installing $dep ($TOOLCHAIN) -> $STAGED_PREFIX ==="
+    cmake --install "$bdir" >>"$log" 2>&1 || {
+        echo "ERROR: Install failed for $dep. Tail of $log:" >&2
         tail -n 60 "$log" >&2
         exit 1
     }
 }
 
-build_cmake_dep "zlib" "$SRC_BASE/zlib-$ZLIB_VER" \
+build_cmake_dep() {
+    local dep="$1"
+    build_cmake_dep_compile "$@" || exit 1
+    build_cmake_dep_install "$dep"
+}
+
+if [ "$ENABLE_BZIP2" = "ON" ]; then
+    if grep -q "  CMakeLists.txt$" "$SRC_BASE/bzip2-$BZ2_VER/.arcx_src_manifest.sha256"; then
+        echo "ERROR: bzip2 upstream manifest unexpectedly contains CMakeLists.txt" >&2
+        exit 1
+    fi
+    cp "$BZIP2_CMAKE" "$SRC_BASE/bzip2-$BZ2_VER/CMakeLists.txt"
+fi
+
+declare -a CODEC_PIDS=()
+declare -a CODEC_NAMES=()
+
+build_cmake_dep_compile "zlib" "$SRC_BASE/zlib-$ZLIB_VER" \
     -DZLIB_BUILD_TESTING=OFF \
     -DZLIB_BUILD_SHARED=OFF \
     -DZLIB_BUILD_STATIC=ON \
-    -DZLIB_INSTALL=ON
+    -DZLIB_INSTALL=ON &
+CODEC_PIDS+=($!); CODEC_NAMES+=("zlib")
 
-build_cmake_dep "zstd" "$SRC_BASE/zstd-$ZSTD_VER/build/cmake" \
+build_cmake_dep_compile "zstd" "$SRC_BASE/zstd-$ZSTD_VER/build/cmake" \
     -DZSTD_BUILD_PROGRAMS=OFF \
     -DZSTD_BUILD_TESTS=OFF \
     -DZSTD_BUILD_CONTRIB=OFF \
@@ -720,9 +805,10 @@ build_cmake_dep "zstd" "$SRC_BASE/zstd-$ZSTD_VER/build/cmake" \
     -DZSTD_BUILD_STATIC=ON \
     -DZSTD_LEGACY_SUPPORT=OFF \
     -DZSTD_MULTITHREAD_SUPPORT=ON \
-    -DZSTD_USE_STATIC_RUNTIME=OFF
+    -DZSTD_USE_STATIC_RUNTIME=OFF &
+CODEC_PIDS+=($!); CODEC_NAMES+=("zstd")
 
-build_cmake_dep "xz" "$SRC_BASE/xz-$XZ_VER" \
+build_cmake_dep_compile "xz" "$SRC_BASE/xz-$XZ_VER" \
     -DBUILD_SHARED_LIBS=OFF \
     -DBUILD_TESTING=OFF \
     -DXZ_NLS=OFF \
@@ -733,22 +819,36 @@ build_cmake_dep "xz" "$SRC_BASE/xz-$XZ_VER" \
     -DXZ_TOOL_SCRIPTS=OFF \
     -DXZ_DOC=OFF \
     -DXZ_TOOL_SYMLINKS=OFF \
-    -DXZ_TOOL_SYMLINKS_LZMA=OFF
+    -DXZ_TOOL_SYMLINKS_LZMA=OFF &
+CODEC_PIDS+=($!); CODEC_NAMES+=("xz")
 
-build_cmake_dep "lz4" "$SRC_BASE/lz4-$LZ4_VER/build/cmake" \
+build_cmake_dep_compile "lz4" "$SRC_BASE/lz4-$LZ4_VER/build/cmake" \
     -DLZ4_BUILD_CLI=OFF \
     -DBUILD_SHARED_LIBS=OFF \
     -DBUILD_STATIC_LIBS=ON \
-    -DLZ4_POSITION_INDEPENDENT_LIB=ON
+    -DLZ4_POSITION_INDEPENDENT_LIB=ON &
+CODEC_PIDS+=($!); CODEC_NAMES+=("lz4")
+
+if [ "$ENABLE_BZIP2" = "ON" ]; then
+    build_cmake_dep_compile "bzip2" "$SRC_BASE/bzip2-$BZ2_VER" &
+    CODEC_PIDS+=($!); CODEC_NAMES+=("bzip2")
+fi
+
+codec_fail=0
+for idx in "${!CODEC_PIDS[@]}"; do
+    if ! wait "${CODEC_PIDS[$idx]}"; then
+        echo "ERROR: Parallel codec build failed for '${CODEC_NAMES[$idx]}'" >&2
+        codec_fail=1
+    fi
+done
+[ "$codec_fail" -eq 0 ] || exit 1
+
+for dep in "${CODEC_NAMES[@]}"; do
+    build_cmake_dep_install "$dep"
+done
 
 BZ2_LA_FLAGS=()
 if [ "$ENABLE_BZIP2" = "ON" ]; then
-    if grep -q "  CMakeLists.txt$" "$SRC_BASE/bzip2-$BZ2_VER/.arcx_src_manifest.sha256"; then
-        echo "ERROR: bzip2 upstream manifest unexpectedly contains CMakeLists.txt" >&2
-        exit 1
-    fi
-    cp "$BZIP2_CMAKE" "$SRC_BASE/bzip2-$BZ2_VER/CMakeLists.txt"
-    build_cmake_dep "bzip2" "$SRC_BASE/bzip2-$BZ2_VER"
     BZ2_LIB_PATH="$STAGED_PREFIX/lib/libbz2.a"
     [ -f "$BZ2_LIB_PATH" ] || { echo "ERROR: Missing $BZ2_LIB_PATH" >&2; exit 1; }
     BZ2_LA_FLAGS=(

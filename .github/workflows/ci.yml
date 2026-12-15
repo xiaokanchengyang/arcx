@@ -893,6 +893,12 @@ jobs:
           }
           Write-Host "P1_03_01_WINDOWS_LLVM_VERSION_EXACT=23.1.7"
 
+      - name: PowerShell Parser Gate (Zero ParserErrors Required)
+        shell: pwsh
+        run: |
+          & .\scripts\check_ps_parser.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Stage & Hash-Verify Offline Tarballs + Compile Static Dependencies (${{ matrix.tc }})
         shell: pwsh
         run: |

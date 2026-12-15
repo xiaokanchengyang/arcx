@@ -248,23 +248,23 @@ function Test-DownloadedArchivePayload {
 
     if ($FileName.EndsWith(".tar.xz")) {
         if ($actualBytes -lt 32) {
-            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "truncated .tar.xz payload ($actualBytes bytes < 32)"; ActualBytes = $actualBytes }
+            return [pscustomobject]@{ Ok = $false; Category = "ARCHIVE_INTEGRITY_ERROR"; Reason = "truncated .tar.xz payload ($actualBytes bytes < 32)"; ActualBytes = $actualBytes }
         }
         $isXzHdr = ($headBytes[0] -eq 0xFD -and $headBytes[1] -eq 0x37 -and $headBytes[2] -eq 0x7A -and $headBytes[3] -eq 0x58 -and $headBytes[4] -eq 0x5A -and $headBytes[5] -eq 0x00)
         if (-not $isXzHdr) {
             $gotHex = ([System.BitConverter]::ToString($headBytes, 0, [Math]::Min(6, $headLen)) -replace '-', '').ToLowerInvariant()
-            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "invalid .tar.xz header magic (got $gotHex)"; ActualBytes = $actualBytes }
+            return [pscustomobject]@{ Ok = $false; Category = "ARCHIVE_INTEGRITY_ERROR"; Reason = "invalid .tar.xz header magic (got $gotHex)"; ActualBytes = $actualBytes }
         }
         if ($tailBytes[0] -ne 0x59 -or $tailBytes[1] -ne 0x5A) {
             $gotTail = ([System.BitConverter]::ToString($tailBytes) -replace '-', '').ToLowerInvariant()
-            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "truncated or invalid .tar.xz footer magic (got $gotTail)"; ActualBytes = $actualBytes }
+            return [pscustomobject]@{ Ok = $false; Category = "ARCHIVE_INTEGRITY_ERROR"; Reason = "truncated or invalid .tar.xz footer magic (got $gotTail)"; ActualBytes = $actualBytes }
         }
     } elseif ($FileName.EndsWith(".tar.gz")) {
         if ($actualBytes -lt 20) {
-            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "truncated .tar.gz payload ($actualBytes bytes < 20)"; ActualBytes = $actualBytes }
+            return [pscustomobject]@{ Ok = $false; Category = "ARCHIVE_INTEGRITY_ERROR"; Reason = "truncated .tar.gz payload ($actualBytes bytes < 20)"; ActualBytes = $actualBytes }
         }
         if ($headLen -lt 3 -or $headBytes[0] -ne 0x1F -or $headBytes[1] -ne 0x8B -or $headBytes[2] -ne 0x08) {
-            return [pscustomobject]@{ Ok = $false; Category = "DOWNLOAD_CONTENT_INVALID"; Reason = "invalid .tar.gz header magic"; ActualBytes = $actualBytes }
+            return [pscustomobject]@{ Ok = $false; Category = "ARCHIVE_INTEGRITY_ERROR"; Reason = "invalid .tar.gz header magic"; ActualBytes = $actualBytes }
         }
     }
 
@@ -340,6 +340,36 @@ function Invoke-DownloadSingleAttempt {
     if (-not $chk.Ok) {
         Write-Output "DOWNLOAD_REJECTED name=$Name category=$($chk.Category) url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) reason='$($chk.Reason)'"
         return [pscustomobject]@{ Ok = $false }
+    }
+
+    if ($FileName.EndsWith(".tar.xz")) {
+        $xzCmd = Get-Command xz -ErrorAction SilentlyContinue
+        if ($null -ne $xzCmd) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            & $xzCmd.Source -t $TmpPath 2>$null
+            $xzRc = $LASTEXITCODE
+            $ErrorActionPreference = $prevEap
+            $global:LASTEXITCODE = 0
+            if ($xzRc -ne 0) {
+                Write-Output "DOWNLOAD_REJECTED name=$Name category=ARCHIVE_INTEGRITY_ERROR url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) reason='xz -t container integrity test failed'"
+                return [pscustomobject]@{ Ok = $false }
+            }
+        }
+    } elseif ($FileName.EndsWith(".tar.gz")) {
+        $gzCmd = Get-Command gzip -ErrorAction SilentlyContinue
+        if ($null -ne $gzCmd) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            & $gzCmd.Source -t $TmpPath 2>$null
+            $gzRc = $LASTEXITCODE
+            $ErrorActionPreference = $prevEap
+            $global:LASTEXITCODE = 0
+            if ($gzRc -ne 0) {
+                Write-Output "DOWNLOAD_REJECTED name=$Name category=ARCHIVE_INTEGRITY_ERROR url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) reason='gzip -t container integrity test failed'"
+                return [pscustomobject]@{ Ok = $false }
+            }
+        }
     }
 
     $actHash = Get-FileHashLower -Path $TmpPath -Algorithm $Algo

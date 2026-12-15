@@ -135,7 +135,7 @@ out3="$(run_prep_isolated "$c3" "$BASE_URL/partial12k/zlib-1.4.tar.xz" "--downlo
 rc3=$?
 set -e
 [ "$rc3" -ne 0 ]
-printf '%s\n' "$out3" | grep -q "category=DOWNLOAD_CONTENT_INVALID"
+printf '%s\n' "$out3" | grep -q "category=ARCHIVE_INTEGRITY_ERROR"
 [ ! -e "$c3/cache/zlib-1.4.tar.xz" ]
 [ ! -d "$c3/src/zlib-1.4" ]
 [ ! -s "$SPY_LOG" ]
@@ -161,36 +161,45 @@ echo "DEP_REGRESSION_PASS [wrong_hash_rejected_before_extract]"
 # Case 5a: Retry recovery on same URL (attempt 1 HTTP 200 HTML -> attempt 2 good archive)
 c5a="$TMP/c5a"
 mkdir -p "$c5a/cache" "$c5a/src" "$c5a/build"
+before_req5a="$(req_count)"
 out5a="$(run_prep_isolated "$c5a" "$BASE_URL/flaky_html_then_good/zlib-1.4.tar.xz" "--download" "0" 2>&1)"
+after_req5a="$(req_count)"
+[ "$((after_req5a - before_req5a))" -eq 2 ]
 printf '%s\n' "$out5a" | grep -q "category=DOWNLOAD_CONTENT_INVALID"
 printf '%s\n' "$out5a" | grep -qE "DEP_VERIFIED name=zlib .*hash=$ZLIB_EXP_SHA"
 [ -f "$c5a/src/zlib-1.4/zlib.h" ]
+[ "$(sha256sum "$c5a/cache/zlib-1.4.tar.xz" | awk '{print $1}')" = "$ZLIB_EXP_SHA" ]
 assert_no_tmp_files "$c5a/cache"
 echo "DEP_REGRESSION_PASS [same_url_retry_recovery]"
 
 # Case 5b: Fallback mirror recovery when primary serves bad payload
 c5b="$TMP/c5b"
 mkdir -p "$c5b/cache" "$c5b/src" "$c5b/build"
+before_req5b="$(req_count)"
 out5b="$(run_prep_isolated "$c5b" "$BASE_URL/html200/zlib-1.4.tar.xz $BASE_URL/good/zlib-1.4.tar.xz" "--download" "0" 2>&1)"
+after_req5b="$(req_count)"
+[ "$((after_req5b - before_req5b))" -eq 3 ]
 printf '%s\n' "$out5b" | grep -q "DOWNLOAD_FALLBACK_VERIFIED name=zlib source_kind=fallback_mirror"
 printf '%s\n' "$out5b" | grep -q "used_url=$BASE_URL/good/zlib-1.4.tar.xz"
 printf '%s\n' "$out5b" | grep -q "bytes=1320316"
 printf '%s\n' "$out5b" | grep -q "verification=PASS"
 [ -f "$c5b/src/zlib-1.4/zlib.h" ]
+[ "$(sha256sum "$c5b/cache/zlib-1.4.tar.xz" | awk '{print $1}')" = "$ZLIB_EXP_SHA" ]
 assert_no_tmp_files "$c5b/cache"
 echo "DEP_REGRESSION_PASS [fallback_mirror_recovery]"
 
-# Case 6: All sources fail (HTTP 500, HTML 200, wrong hash) -> fail closed
+# Case 6: All sources fail (covers HTTP_REQUEST_ERROR, DOWNLOAD_CONTENT_INVALID, ARCHIVE_INTEGRITY_ERROR, HASH_MISMATCH) -> fail closed
 c6="$TMP/c6"
 mkdir -p "$c6/cache" "$c6/src" "$c6/build"
 : > "$SPY_LOG"
 set +e
-out6="$(run_prep_isolated "$c6" "$BASE_URL/http500/zlib-1.4.tar.xz $BASE_URL/html200/zlib-1.4.tar.xz $BASE_URL/wronghash/zlib-1.4.tar.xz" "--download" "1" 2>&1)"
+out6="$(run_prep_isolated "$c6" "$BASE_URL/http500/zlib-1.4.tar.xz $BASE_URL/html200/zlib-1.4.tar.xz $BASE_URL/partial12k/zlib-1.4.tar.xz $BASE_URL/wronghash/zlib-1.4.tar.xz" "--download" "1" 2>&1)"
 rc6=$?
 set -e
 [ "$rc6" -ne 0 ]
 printf '%s\n' "$out6" | grep -q "category=HTTP_REQUEST_ERROR"
 printf '%s\n' "$out6" | grep -q "category=DOWNLOAD_CONTENT_INVALID"
+printf '%s\n' "$out6" | grep -q "category=ARCHIVE_INTEGRITY_ERROR"
 printf '%s\n' "$out6" | grep -q "category=HASH_MISMATCH"
 [ ! -e "$c6/cache/zlib-1.4.tar.xz" ]
 [ ! -s "$SPY_LOG" ]
@@ -247,4 +256,6 @@ printf '%s\n' "$out8c" | grep -q "Refusing to overwrite corrupted file"
 [ "$(sha256sum "$c8c/cache/zlib-1.4.tar.xz" | awk '{print $1}')" = "$corrupt_sha" ]
 echo "DEP_REGRESSION_PASS [existing_cache_preserved]"
 
+echo "DEP_REGRESSION_PASS=9/9"
+echo "LINUX_DEP_REGRESSION_PASS=9/9"
 echo "ARCHIVE_DEP_DOWNLOAD_REGRESSION_TESTS=PASS (9/9 cases)"

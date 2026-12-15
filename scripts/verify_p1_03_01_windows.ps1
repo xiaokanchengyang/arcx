@@ -67,6 +67,17 @@ function Invoke-NativeLogged {
     return [pscustomobject]@{ ExitCode = $rc; Combined = $combined }
 }
 
+Write-LogLine "`n--- 0. PowerShell Parser Gate (Zero ParserErrors Required) ---" $SummaryLog
+$psHostCmd = (Get-Command pwsh -ErrorAction SilentlyContinue)
+if (-not $psHostCmd) { $psHostCmd = Get-Command powershell -ErrorAction Stop }
+$parseRes = Invoke-NativeLogged -FilePath $psHostCmd.Source -ArgumentList @(
+    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\check_ps_parser.ps1")
+) -LogFile $SummaryLog
+if ($parseRes.ExitCode -ne 0 -or ($parseRes.Combined -notmatch 'POWERSHELL_PARSE_PASS=prepare_archive_deps\.ps1') -or ($parseRes.Combined -notmatch 'POWERSHELL_PARSE_PASS=test_prepare_archive_deps\.ps1')) {
+    Write-LogLine "POWERSHELL_PARSE_GATE=FAIL" $SummaryLog
+    exit 1
+}
+
 function Invoke-ExpectedCMakeFailure {
     param(
         [string[]]$CMakeArgs,
@@ -424,10 +435,10 @@ if (-not $srcTamperOk) {
 }
 
 Write-LogLine "`n--- 4. Archive Dependency Download Regression Tests (R4-C3) ---" $SummaryLog
-$depRegRes = Invoke-NativeLogged -FilePath "powershell" -ArgumentList @(
+$depRegRes = Invoke-NativeLogged -FilePath $psHostCmd.Source -ArgumentList @(
     "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\test_prepare_archive_deps.ps1")
 ) -LogFile $SummaryLog
-if ($depRegRes.ExitCode -ne 0 -or ($depRegRes.Combined -notmatch 'ARCHIVE_DEP_DOWNLOAD_REGRESSION_TESTS=PASS')) {
+if ($depRegRes.ExitCode -ne 0 -or ($depRegRes.Combined -notmatch 'WINDOWS_DEP_REGRESSION_PASS=9/9')) {
     Write-LogLine "WIN_ARCHIVE_DEP_DOWNLOAD_REGRESSION=FAIL" $SummaryLog
     exit 1
 }

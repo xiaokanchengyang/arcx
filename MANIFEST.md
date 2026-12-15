@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-02b-path-engine + P1-03-01-R4-C3 + P1-03-02 API Approval D-BM-19）
+# 文件清单（phase1-p1-02b-path-engine + P1-03-01-R4-C3-F1 + P1-03-02 API Approval D-BM-19）
 
-本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 首次 8/8 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) `ACCEPTED / PASS`，收口 `68184db`，`R4` `5b38d27` Run [`49447105013`](https://github.com/xiaokanchengyang/arcx/actions/runs/49447105013) 6/8，`R4-C1` `9b39e96` Run [`49450586106`](https://github.com/xiaokanchengyang/arcx/actions/runs/49450586106) 7/8，`R4-C2` `35c3c5a` Run [`49480114681`](https://github.com/xiaokanchengyang/arcx/actions/runs/49480114681) 7/8，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-01-R4-C3` 依赖下载有限重试、失败分类、官方镜像回退（`github.com/madler/zlib`）与 9 用例本地 HTTP 回归测试**，并保留 **`P1-03-02` API 审批包 `D-BM-19`**（`arcx_capability_enum_name(int32_t kind, int32_t value)`，见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) `PROPOSED FOR EXTERNAL APPROVAL`；**未创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`，零新增导出符号，待远端 `R4-C3` 8/8 CI 复验**）。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **469 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **469 个** 受控文件及 `MANIFEST.md` 自身（共 **470 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 首次 8/8 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) `ACCEPTED / PASS`，收口 `68184db`，`R4` `5b38d27` Run [`49447105013`](https://github.com/xiaokanchengyang/arcx/actions/runs/49447105013) 6/8，`R4-C1` `9b39e96` Run [`49450586106`](https://github.com/xiaokanchengyang/arcx/actions/runs/49450586106) 7/8，`R4-C2` `35c3c5a` Run [`49480114681`](https://github.com/xiaokanchengyang/arcx/actions/runs/49480114681) 7/8，`R4-C3` `4f0bbbe` Run [`49523356541`](https://github.com/xiaokanchengyang/arcx/actions/runs/49523356541) 6/8，`ARCX_API_FROZEN == 0`，精确 **30** 导出符号），完成 **`P1-03-01-R4-C3-F1` PowerShell `ParserError` 修复、静态解析门禁（`check_ps_parser.ps1`）、Bash/PowerShell 4 类失败语义对齐（含 `ARCHIVE_INTEGRITY_ERROR`）与 9/9 回归增强**，并保留 **`P1-03-02` API 审批包 `D-BM-19`**（`arcx_capability_enum_name(int32_t kind, int32_t value)`，见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) `PROPOSED FOR EXTERNAL APPROVAL`；**未创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`，零新增导出符号，待本机 Windows 复验及远端 `R4-C3-F1` 8/8 CI 验收**）。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **470 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **470 个** 受控文件及 `MANIFEST.md` 自身（共 **471 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -88,6 +88,7 @@
 - `include/arcx/export.h`
 - `include/arcx/types.h`
 - `include/arcx/version.h`
+- `scripts/check_ps_parser.ps1`
 - `scripts/cmake/bzip2_1.0.8_CMakeLists.txt`
 - `scripts/mock_dep_http_server.py`
 - `scripts/prepare_archive_deps.ps1`

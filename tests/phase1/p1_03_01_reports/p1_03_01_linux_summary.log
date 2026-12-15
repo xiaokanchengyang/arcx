@@ -1,29 +1,29 @@
 === ARCX P1-03-01 Linux Verification ===
-2026-12-15T18:48:29+08:00
+2026-12-15T19:05:47+08:00
 100% tests passed out of 11
 12: C2_03_bytes_per_block_0 set=0 open=0 close=0 free=0 err=none
 12: C2_03_BYTES_PER_BLOCK_ZERO=PASS
 100% tests passed out of 13
-ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
-LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
-LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-gcc_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-gcc_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
 SHORT_ENUMS_CONSUMER_SMOKE=PASS
 LINUX_LINUX-GCC_PORTABLE=PASS
 100% tests passed out of 11
 12: C2_03_bytes_per_block_0 set=0 open=0 close=0 free=0 err=none
 12: C2_03_BYTES_PER_BLOCK_ZERO=PASS
 100% tests passed out of 13
-ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-ELF_EXPORT_AUDIT_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
-LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
-LDD_STATIC_ISOLATION_OK (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-clang_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-clang_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_30/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
 SHORT_ENUMS_CONSUMER_SMOKE=PASS
-LINUX_CMAKECACHE_LLVM_23_1_7=PASS (/home/sora/agy/ARCX-Design-Documents-v1.0.5/arcx-design-pack/build_p1_03_01_verify/build_linux-clang_portable/CMakeCache.txt)
+LINUX_CMAKECACHE_LLVM_23_1_7=PASS (/dev/shm/arcx_p1_03_01_verify_30/build_linux-clang_portable/CMakeCache.txt)
 LINUX_LINUX-CLANG_PORTABLE=PASS
 --- 5. BZip2=OFF Build Toggle Test (linux-gcc in isolated prefix) ---
 12: codec_bzlib=(null)
@@ -66,5 +66,7 @@ DEP_REGRESSION_PASS [fallback_mirror_recovery]
 DEP_REGRESSION_PASS [all_sources_fail_rejected]
 DEP_REGRESSION_PASS [offline_mode_zero_network]
 DEP_REGRESSION_PASS [existing_cache_preserved]
+DEP_REGRESSION_PASS=9/9
+LINUX_DEP_REGRESSION_PASS=9/9
 ARCHIVE_DEP_DOWNLOAD_REGRESSION_TESTS=PASS (9/9 cases)
 ALL_LINUX_P1_03_01_CHECKS=PASS
