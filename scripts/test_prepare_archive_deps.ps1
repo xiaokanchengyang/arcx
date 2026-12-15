@@ -1,5 +1,6 @@
 param(
-    [string]$GoodZlibPath = ""
+    [string]$GoodZlibPath = "",
+    [string]$PythonExe = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,9 +39,70 @@ if ($gotGoodSha -ne $ZlibExpSha) {
     throw "Fixture '$GoodZlibPath' does not match expected zlib 1.4 SHA-256 ($gotGoodSha)"
 }
 
-$pyCmd = Get-Command python -ErrorAction SilentlyContinue
-if (-not $pyCmd) { $pyCmd = Get-Command python3 -ErrorAction SilentlyContinue }
-if (-not $pyCmd) { throw "Python 3 is required to run local mock HTTP fixture server." }
+function Resolve-Python3Exe {
+    param([string]$PreferredPath)
+
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($PreferredPath)) { $candidates.Add($PreferredPath) }
+    if (-not [string]::IsNullOrWhiteSpace($env:ARCX_PYTHON_EXE)) { $candidates.Add($env:ARCX_PYTHON_EXE) }
+
+    foreach ($cmdName in @("python", "python3")) {
+        $found = @(Get-Command -All $cmdName -ErrorAction SilentlyContinue)
+        foreach ($c in $found) {
+            if ($c.Source -and ($c.Source -notlike '*\WindowsApps\*')) {
+                $candidates.Add($c.Source)
+            }
+        }
+    }
+
+    $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
+    if ($pyLauncher -and ($pyLauncher.Source -notlike '*\WindowsApps\*')) {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $resolvedFromPy = & $pyLauncher.Source -3 -c "import sys; print(sys.executable)" 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($resolvedFromPy)) {
+                $candidates.Add(($resolvedFromPy | Select-Object -First 1).Trim())
+            }
+        } finally {
+            $ErrorActionPreference = $prevEap
+            $global:LASTEXITCODE = 0
+        }
+    }
+
+    foreach ($glob in @(
+        "$env:LOCALAPPDATA\Programs\Python\Python*\python.exe",
+        "C:\Python3*\python.exe",
+        "C:\Program Files\Python3*\python.exe"
+    )) {
+        if (-not [string]::IsNullOrWhiteSpace($glob)) {
+            foreach ($hit in (Get-Item -Path $glob -ErrorAction SilentlyContinue)) {
+                $candidates.Add($hit.FullName)
+            }
+        }
+    }
+
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($cand in $candidates) {
+        if ([string]::IsNullOrWhiteSpace($cand) -or -not (Test-Path $cand)) { continue }
+        if ($cand -like '*\WindowsApps\*') { continue }
+        if (-not $seen.Add($cand)) { continue }
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            & $cand -c "import sys, http.server; sys.exit(0 if sys.version_info[0] >= 3 else 1)" 2>$null
+            $rc = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+            $global:LASTEXITCODE = 0
+        }
+        if ($rc -eq 0) { return $cand }
+    }
+
+    throw "Working Python 3 interpreter (with http.server) not found (ignored Microsoft Store WindowsApps stub). Install Python 3 or set `$env:ARCX_PYTHON_EXE."
+}
+
+$PyExe = Resolve-Python3Exe -PreferredPath $PythonExe
 
 $psHost = (Get-Command pwsh -ErrorAction SilentlyContinue)
 if (-not $psHost) { $psHost = Get-Command powershell -ErrorAction Stop }
@@ -76,7 +138,7 @@ echo %*>>"$SpyLog"
     $ReqLog = Join-Path $Tmp "http_requests.log"
     New-Item -ItemType File -Force -Path $ReqLog | Out-Null
 
-    $ServerProc = Start-Process -FilePath $pyCmd.Source -ArgumentList @(
+    $ServerProc = Start-Process -FilePath $PyExe -ArgumentList @(
         $MockServer,
         "--port-file", $PortFile,
         "--req-log", $ReqLog,
@@ -118,29 +180,27 @@ echo %*>>"$SpyLog"
         $bDir = Join-Path $CaseDir "build"
         New-Item -ItemType Directory -Force -Path $cDir, $sDir, $bDir | Out-Null
 
-        $savedEnv = @{
-            PATH = $env:PATH
-            HTTP_PROXY = $env:HTTP_PROXY
-            HTTPS_PROXY = $env:HTTPS_PROXY
-            http_proxy = $env:http_proxy
-            https_proxy = $env:https_proxy
-            NO_PROXY = $env:NO_PROXY
-            no_proxy = $env:no_proxy
-            ARCX_DEPS_CACHE_DIR = $env:ARCX_DEPS_CACHE_DIR
-            ARCX_DEPS_SRC_DIR = $env:ARCX_DEPS_SRC_DIR
-            ARCX_DEPS_BUILD_DIR = $env:ARCX_DEPS_BUILD_DIR
-            ARCX_DOWNLOAD_RETRIES = $env:ARCX_DOWNLOAD_RETRIES
-            ARCX_DOWNLOAD_RETRY_DELAY_SEC = $env:ARCX_DOWNLOAD_RETRY_DELAY_SEC
-            ARCX_ZLIB_URLS = $env:ARCX_ZLIB_URLS
-            ARCX_ZLIB_TARBALL = $env:ARCX_ZLIB_TARBALL
+        $envKeys = @(
+            "PATH",
+            "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+            "http_proxy", "https_proxy", "no_proxy",
+            "ARCX_DEPS_CACHE_DIR", "ARCX_DEPS_SRC_DIR", "ARCX_DEPS_BUILD_DIR",
+            "ARCX_DOWNLOAD_RETRIES", "ARCX_DOWNLOAD_RETRY_DELAY_SEC",
+            "ARCX_ZLIB_URLS", "ARCX_ZLIB_TARBALL"
+        )
+        $savedEnv = New-Object 'System.Collections.Generic.Dictionary[string, object]' ([System.StringComparer]::Ordinal)
+        foreach ($ek in $envKeys) {
+            $savedEnv[$ek] = [System.Environment]::GetEnvironmentVariable($ek)
         }
         $prevEap = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
-            if ($UseSpy) { $env:PATH = "$SpyDir;$($savedEnv.PATH)" }
-            Remove-Item Env:HTTP_PROXY, Env:HTTPS_PROXY, Env:http_proxy, Env:https_proxy -ErrorAction SilentlyContinue
-            $env:NO_PROXY = "127.0.0.1,localhost"
-            $env:no_proxy = "127.0.0.1,localhost"
+            if ($UseSpy) { $env:PATH = "$SpyDir;$($savedEnv['PATH'])" }
+            foreach ($pk in @("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")) {
+                [System.Environment]::SetEnvironmentVariable($pk, $null)
+            }
+            [System.Environment]::SetEnvironmentVariable("NO_PROXY", "127.0.0.1,localhost")
+            [System.Environment]::SetEnvironmentVariable("no_proxy", "127.0.0.1,localhost")
             $env:ARCX_DEPS_CACHE_DIR = $cDir
             $env:ARCX_DEPS_SRC_DIR = $sDir
             $env:ARCX_DEPS_BUILD_DIR = $bDir
@@ -160,12 +220,8 @@ echo %*>>"$SpyLog"
             return [pscustomobject]@{ ExitCode = $rc; Text = $txt; CacheDir = $cDir; SrcDir = $sDir }
         } finally {
             $ErrorActionPreference = $prevEap
-            foreach ($k in $savedEnv.Keys) {
-                if ($null -eq $savedEnv[$k]) {
-                    Remove-Item -Path "Env:$k" -ErrorAction SilentlyContinue
-                } else {
-                    Set-Item -Path "Env:$k" -Value $savedEnv[$k]
-                }
+            foreach ($ek in $envKeys) {
+                [System.Environment]::SetEnvironmentVariable($ek, $savedEnv[$ek])
             }
         }
     }
