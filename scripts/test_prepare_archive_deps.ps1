@@ -1,6 +1,7 @@
 param(
     [string]$GoodZlibPath = "",
-    [string]$PythonExe = ""
+    [string]$PythonExe = "",
+    [switch]$RunLiveFallbackCheck
 )
 
 $ErrorActionPreference = "Stop"
@@ -103,6 +104,8 @@ function Resolve-Python3Exe {
 }
 
 $PyExe = Resolve-Python3Exe -PreferredPath $PythonExe
+$pyVerOut = (& $PyExe --version 2>&1 | Select-Object -First 1)
+Write-Output "MOCK_SERVER_PYTHON=$PyExe ($pyVerOut)"
 
 $psHost = (Get-Command pwsh -ErrorAction SilentlyContinue)
 if (-not $psHost) { $psHost = Get-Command powershell -ErrorAction Stop }
@@ -136,6 +139,8 @@ echo %*>>"$SpyLog"
 
     $PortFile = Join-Path $Tmp "server.port"
     $ReqLog = Join-Path $Tmp "http_requests.log"
+    $ServerOutLog = Join-Path $Tmp "mock_server.stdout.log"
+    $ServerErrLog = Join-Path $Tmp "mock_server.stderr.log"
     New-Item -ItemType File -Force -Path $ReqLog | Out-Null
 
     $ServerProc = Start-Process -FilePath $PyExe -ArgumentList @(
@@ -144,15 +149,52 @@ echo %*>>"$SpyLog"
         "--req-log", $ReqLog,
         "--good-zlib", $GoodZlibPath,
         "--wrong-hash-xz", $WrongHashXz
-    ) -PassThru -NoNewWindow
+    ) -RedirectStandardOutput $ServerOutLog -RedirectStandardError $ServerErrLog -PassThru -NoNewWindow
 
     for ($i = 0; $i -lt 50; $i++) {
+        if ($ServerProc.HasExited) {
+            $sOut = if (Test-Path $ServerOutLog) { Get-Content -Path $ServerOutLog -Raw } else { "" }
+            $sErr = if (Test-Path $ServerErrLog) { Get-Content -Path $ServerErrLog -Raw } else { "" }
+            throw "Mock HTTP server exited prematurely (exit=$($ServerProc.ExitCode)). stdout=[$sOut] stderr=[$sErr]"
+        }
         if ((Test-Path $PortFile) -and ((Get-Item $PortFile).Length -gt 0)) { break }
         Start-Sleep -Milliseconds 100
     }
-    if (-not (Test-Path $PortFile)) { throw "Mock HTTP server failed to start" }
-    $Port = (Get-Content -Path $PortFile -Raw).Trim()
-    $BaseUrl = "http://127.0.0.1:$Port"
+    if (-not (Test-Path $PortFile)) {
+        $sOut = if (Test-Path $ServerOutLog) { Get-Content -Path $ServerOutLog -Raw } else { "" }
+        $sErr = if (Test-Path $ServerErrLog) { Get-Content -Path $ServerErrLog -Raw } else { "" }
+        throw "Mock HTTP server did not create port file '$PortFile'. stdout=[$sOut] stderr=[$sErr]"
+    }
+    $PortText = (Get-Content -Path $PortFile -Raw).Trim()
+    [int]$PortNum = 0
+    if ($PortText -notmatch '^\d+$' -or -not [int]::TryParse($PortText, [ref]$PortNum) -or $PortNum -lt 1 -or $PortNum -gt 65535) {
+        throw "Invalid mock HTTP server port in '$PortFile': '$PortText'"
+    }
+    $BaseUrl = "http://127.0.0.1:$PortNum"
+
+    # Active readiness check on /__healthz before starting tests
+    try { Add-Type -AssemblyName System.Net.Http -ErrorAction Stop } catch {}
+    $hcHandler = New-Object System.Net.Http.HttpClientHandler
+    $hcHandler.UseProxy = $false
+    $hcClient = New-Object System.Net.Http.HttpClient($hcHandler)
+    $hcClient.Timeout = [TimeSpan]::FromSeconds(5)
+    try {
+        $healthResp = $hcClient.GetAsync("$BaseUrl/__healthz").GetAwaiter().GetResult()
+        $healthCode = [int]$healthResp.StatusCode
+        $healthBody = $healthResp.Content.ReadAsStringAsync().GetAwaiter().GetResult().Trim()
+        $healthResp.Dispose()
+        if ($healthCode -ne 200 -or $healthBody -ne "OK") {
+            throw "Unexpected healthz response: code=$healthCode body='$healthBody'"
+        }
+    } catch {
+        $sOut = if (Test-Path $ServerOutLog) { Get-Content -Path $ServerOutLog -Raw } else { "" }
+        $sErr = if (Test-Path $ServerErrLog) { Get-Content -Path $ServerErrLog -Raw } else { "" }
+        throw "Mock HTTP server health check failed at $BaseUrl/__healthz ($($_.Exception.Message)). stdout=[$sOut] stderr=[$sErr]"
+    } finally {
+        $hcClient.Dispose()
+        $hcHandler.Dispose()
+    }
+    Write-Output "MOCK_SERVER_READY=$BaseUrl"
 
     function Get-ReqCount {
         if (-not (Test-Path $ReqLog)) { return 0 }
@@ -167,13 +209,136 @@ echo %*>>"$SpyLog"
         }
     }
 
+    # --- TASK-02: Function Output Contract Tests for Invoke-DownloadSingleAttempt ---
+    $contractTmpDir = Join-Path $Tmp "contract"
+    New-Item -ItemType Directory -Force -Path $contractTmpDir | Out-Null
+
+    . $PrepScript -FunctionsOnly
+
+    function Assert-AttemptResultContract {
+        param(
+            [object[]]$StreamItems,
+            [bool]$ExpectedOk,
+            [string]$ExpectedCategory,
+            [string]$CaseLabel
+        )
+        if ($null -eq $StreamItems -or $StreamItems.Count -ne 1) {
+            $cnt = if ($null -eq $StreamItems) { 0 } else { $StreamItems.Count }
+            throw "Contract [$CaseLabel]: expected exactly 1 object on Success stream, got $cnt (items=$($StreamItems | Out-String))"
+        }
+        $obj = $StreamItems[0]
+        if ($obj -isnot [pscustomobject]) {
+            throw "Contract [$CaseLabel]: expected PSCustomObject, got $($obj.GetType().FullName)"
+        }
+        $reqFields = @("Ok", "Category", "Reason", "HttpStatus", "ContentType", "ActualBytes", "EffectiveUrl", "UsedUrl", "Hash")
+        $propNames = @($obj.PSObject.Properties | ForEach-Object { $_.Name })
+        foreach ($rf in $reqFields) {
+            if ($propNames -notcontains $rf) {
+                throw "Contract [$CaseLabel]: missing property '$rf' on result object"
+            }
+        }
+        if ($obj.Ok -isnot [bool] -or $obj.Ok -ne $ExpectedOk) {
+            throw "Contract [$CaseLabel]: Ok mismatch (got=$($obj.Ok), expected=$ExpectedOk)"
+        }
+        foreach ($strField in @("Category", "Reason", "HttpStatus", "ContentType", "EffectiveUrl", "UsedUrl", "Hash")) {
+            if ($obj.$strField -isnot [string]) {
+                throw "Contract [$CaseLabel]: property '$strField' is not [string]"
+            }
+        }
+        if ($obj.ActualBytes -isnot [long]) {
+            throw "Contract [$CaseLabel]: property 'ActualBytes' is not [long]"
+        }
+        if ($obj.Category -ne $ExpectedCategory) {
+            throw "Contract [$CaseLabel]: Category mismatch (got='$($obj.Category)', expected='$ExpectedCategory', reason='$($obj.Reason)')"
+        }
+        if (-not $ExpectedOk -and [string]::IsNullOrWhiteSpace($obj.Reason)) {
+            throw "Contract [$CaseLabel]: failure path must provide non-empty Reason"
+        }
+        return $obj
+    }
+
+    $savedContractEnv = New-Object 'System.Collections.Generic.Dictionary[string, object]' ([System.StringComparer]::Ordinal)
+    $contractEnvKeys = @("PATH", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "NO_PROXY", "no_proxy")
+    foreach ($ek in $contractEnvKeys) {
+        $savedContractEnv[$ek] = [System.Environment]::GetEnvironmentVariable($ek)
+    }
+    try {
+        foreach ($pk in @("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")) {
+            [System.Environment]::SetEnvironmentVariable($pk, $null)
+        }
+        [System.Environment]::SetEnvironmentVariable("NO_PROXY", "127.0.0.1,localhost")
+        [System.Environment]::SetEnvironmentVariable("no_proxy", "127.0.0.1,localhost")
+
+        # C1: HTTP 200 HTML page
+        $ct1 = Join-Path $contractTmpDir "c1.tmp"
+        $s1 = @(Invoke-DownloadSingleAttempt -Name "zlib" -FileName "zlib-1.4.tar.xz" -CandidateUrl "$BaseUrl/html200/zlib-1.4.tar.xz" -Algo "SHA256" -ExpectedHash $ZlibExpSha -TmpPath $ct1)
+        $rC1 = Assert-AttemptResultContract -StreamItems $s1 -ExpectedOk $false -ExpectedCategory "DOWNLOAD_CONTENT_INVALID" -CaseLabel "http200_html"
+        if ($rC1.HttpStatus -ne "200" -or $rC1.ActualBytes -ne 12189) { throw "Contract [http200_html]: unexpected status/bytes ($($rC1.HttpStatus)/$($rC1.ActualBytes))" }
+
+        # C2: HTTP 500
+        $ct2 = Join-Path $contractTmpDir "c2.tmp"
+        $s2 = @(Invoke-DownloadSingleAttempt -Name "zlib" -FileName "zlib-1.4.tar.xz" -CandidateUrl "$BaseUrl/http500/zlib-1.4.tar.xz" -Algo "SHA256" -ExpectedHash $ZlibExpSha -TmpPath $ct2)
+        $rC2 = Assert-AttemptResultContract -StreamItems $s2 -ExpectedOk $false -ExpectedCategory "HTTP_REQUEST_ERROR" -CaseLabel "http500"
+        if ($rC2.HttpStatus -ne "500") { throw "Contract [http500]: expected HttpStatus=500, got $($rC2.HttpStatus)" }
+
+        # C3: Incomplete 12 KB XZ
+        $ct3 = Join-Path $contractTmpDir "c3.tmp"
+        $s3 = @(Invoke-DownloadSingleAttempt -Name "zlib" -FileName "zlib-1.4.tar.xz" -CandidateUrl "$BaseUrl/partial12k/zlib-1.4.tar.xz" -Algo "SHA256" -ExpectedHash $ZlibExpSha -TmpPath $ct3)
+        $rC3 = Assert-AttemptResultContract -StreamItems $s3 -ExpectedOk $false -ExpectedCategory "ARCHIVE_INTEGRITY_ERROR" -CaseLabel "incomplete_xz"
+        if ($rC3.ActualBytes -ne 12189) { throw "Contract [incomplete_xz]: expected 12189 bytes, got $($rC3.ActualBytes)" }
+
+        # C4: Valid XZ with wrong SHA
+        $ct4 = Join-Path $contractTmpDir "c4.tmp"
+        $s4 = @(Invoke-DownloadSingleAttempt -Name "zlib" -FileName "zlib-1.4.tar.xz" -CandidateUrl "$BaseUrl/wronghash/zlib-1.4.tar.xz" -Algo "SHA256" -ExpectedHash $ZlibExpSha -TmpPath $ct4)
+        $rC4 = Assert-AttemptResultContract -StreamItems $s4 -ExpectedOk $false -ExpectedCategory "HASH_MISMATCH" -CaseLabel "wrong_sha"
+        if ([string]::IsNullOrWhiteSpace($rC4.Hash) -or $rC4.Hash -eq $ZlibExpSha) { throw "Contract [wrong_sha]: invalid Hash field '$($rC4.Hash)'" }
+
+        # C5: Valid archive + right SHA
+        $ct5 = Join-Path $contractTmpDir "c5.tmp"
+        $s5 = @(Invoke-DownloadSingleAttempt -Name "zlib" -FileName "zlib-1.4.tar.xz" -CandidateUrl "$BaseUrl/good/zlib-1.4.tar.xz" -Algo "SHA256" -ExpectedHash $ZlibExpSha -TmpPath $ct5)
+        $rC5 = Assert-AttemptResultContract -StreamItems $s5 -ExpectedOk $true -ExpectedCategory "" -CaseLabel "valid_archive"
+        if ($rC5.HttpStatus -ne "200" -or $rC5.ActualBytes -ne 1320316 -or $rC5.Hash -ne $ZlibExpSha) {
+            throw "Contract [valid_archive]: unexpected metadata status=$($rC5.HttpStatus) bytes=$($rC5.ActualBytes) hash=$($rC5.Hash)"
+        }
+
+        # C6: xz -t integrity tool failure (deterministic via temporary xz.cmd shim on PATH)
+        $xzShimDir = Join-Path $Tmp "xz_shim"
+        New-Item -ItemType Directory -Force -Path $xzShimDir | Out-Null
+        "@echo off`r`nexit /b 1`r`n" | Set-Content -Path (Join-Path $xzShimDir "xz.cmd") -Encoding ASCII
+        $env:PATH = "$xzShimDir;$($savedContractEnv['PATH'])"
+        try {
+            $ct6 = Join-Path $contractTmpDir "c6.tmp"
+            $s6 = @(Invoke-DownloadSingleAttempt -Name "zlib" -FileName "zlib-1.4.tar.xz" -CandidateUrl "$BaseUrl/corrupt_xz_body/zlib-1.4.tar.xz" -Algo "SHA256" -ExpectedHash $ZlibExpSha -TmpPath $ct6)
+            $rC6 = Assert-AttemptResultContract -StreamItems $s6 -ExpectedOk $false -ExpectedCategory "ARCHIVE_INTEGRITY_ERROR" -CaseLabel "xz_tool_failure"
+            if ($rC6.Reason -notmatch 'xz -t') { throw "Contract [xz_tool_failure]: expected 'xz -t' reason, got '$($rC6.Reason)'" }
+        } finally {
+            [System.Environment]::SetEnvironmentVariable("PATH", $savedContractEnv["PATH"])
+        }
+
+        # C7: Temp file unwritable + Test-DownloadedArchivePayload missing file check
+        $ct7Unwritable = Join-Path $contractTmpDir "missing_parent_dir\sub\c7.tmp"
+        $s7 = @(Invoke-DownloadSingleAttempt -Name "zlib" -FileName "zlib-1.4.tar.xz" -CandidateUrl "$BaseUrl/good/zlib-1.4.tar.xz" -Algo "SHA256" -ExpectedHash $ZlibExpSha -TmpPath $ct7Unwritable)
+        [void](Assert-AttemptResultContract -StreamItems $s7 -ExpectedOk $false -ExpectedCategory "DOWNLOAD_CONTENT_INVALID" -CaseLabel "unwritable_tmp_file")
+        $missingChk = Test-DownloadedArchivePayload -FileName "zlib-1.4.tar.xz" -TmpPath (Join-Path $contractTmpDir "never_created.tmp") -HttpStatus 200 -ContentType "application/x-xz" -ContentLength $null
+        if ($missingChk.Ok -or $missingChk.Category -ne "DOWNLOAD_CONTENT_INVALID") {
+            throw "Contract [missing_tmp_file]: expected DOWNLOAD_CONTENT_INVALID for missing file"
+        }
+
+        Write-Output "PS_CONTRACT_TESTS=PASS (7/7 cases)"
+    } finally {
+        foreach ($ek in $contractEnvKeys) {
+            [System.Environment]::SetEnvironmentVariable($ek, $savedContractEnv[$ek])
+        }
+    }
+
     function Invoke-PrepIsolated {
         param(
             [string]$CaseDir,
             [string]$Urls,
             [string]$Mode,
             [bool]$UseSpy = $false,
-            [string]$CustomTar = ""
+            [string]$CustomTar = "",
+            [bool]$PreserveProxies = $false
         )
         $cDir = Join-Path $CaseDir "cache"
         $sDir = Join-Path $CaseDir "src"
@@ -182,8 +347,8 @@ echo %*>>"$SpyLog"
 
         $envKeys = @(
             "PATH",
-            "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
-            "http_proxy", "https_proxy", "no_proxy",
+            "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+            "http_proxy", "https_proxy", "all_proxy", "no_proxy",
             "ARCX_DEPS_CACHE_DIR", "ARCX_DEPS_SRC_DIR", "ARCX_DEPS_BUILD_DIR",
             "ARCX_DOWNLOAD_RETRIES", "ARCX_DOWNLOAD_RETRY_DELAY_SEC",
             "ARCX_ZLIB_URLS", "ARCX_ZLIB_TARBALL"
@@ -196,11 +361,18 @@ echo %*>>"$SpyLog"
         $ErrorActionPreference = "Continue"
         try {
             if ($UseSpy) { $env:PATH = "$SpyDir;$($savedEnv['PATH'])" }
-            foreach ($pk in @("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")) {
-                [System.Environment]::SetEnvironmentVariable($pk, $null)
+            if (-not $PreserveProxies) {
+                foreach ($pk in @("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")) {
+                    [System.Environment]::SetEnvironmentVariable($pk, $null)
+                }
+                [System.Environment]::SetEnvironmentVariable("NO_PROXY", "127.0.0.1,localhost")
+                [System.Environment]::SetEnvironmentVariable("no_proxy", "127.0.0.1,localhost")
+            } else {
+                $curNp = [System.Environment]::GetEnvironmentVariable("NO_PROXY")
+                $npVal = if ([string]::IsNullOrWhiteSpace($curNp)) { "127.0.0.1,localhost" } else { "127.0.0.1,localhost,$curNp" }
+                [System.Environment]::SetEnvironmentVariable("NO_PROXY", $npVal)
+                [System.Environment]::SetEnvironmentVariable("no_proxy", $npVal)
             }
-            [System.Environment]::SetEnvironmentVariable("NO_PROXY", "127.0.0.1,localhost")
-            [System.Environment]::SetEnvironmentVariable("no_proxy", "127.0.0.1,localhost")
             $env:ARCX_DEPS_CACHE_DIR = $cDir
             $env:ARCX_DEPS_SRC_DIR = $sDir
             $env:ARCX_DEPS_BUILD_DIR = $bDir
@@ -226,37 +398,47 @@ echo %*>>"$SpyLog"
         }
     }
 
+    # --- TASK-03: 9 Regression Scenarios ---
     # 1. Good download + SHA
+    $before1 = Get-ReqCount
     $r1 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c1") -Urls "$BaseUrl/good/zlib-1.4.tar.xz" -Mode "download"
-    if ($r1.ExitCode -ne 0 -or $r1.Text -notmatch "DEP_VERIFIED name=zlib .*source_kind=primary .*hash=$ZlibExpSha") { throw "Case 1 failed: $($r1.Text)" }
+    $after1 = Get-ReqCount
+    $c1Tar = Join-Path $r1.CacheDir "zlib-1.4.tar.xz"
+    if ($r1.ExitCode -ne 0 -or ($after1 - $before1) -ne 1 -or $r1.Text -notmatch "DEP_VERIFIED name=zlib .*source_kind=primary .*hash=$ZlibExpSha") { throw "Case 1 failed: $($r1.Text)" }
     if (-not (Test-Path (Join-Path $r1.SrcDir "zlib-1.4\zlib.h"))) { throw "Case 1 missing extracted zlib.h" }
-    if ((Get-Sha256Lower (Join-Path $r1.CacheDir "zlib-1.4.tar.xz")) -ne $ZlibExpSha) { throw "Case 1 cached SHA mismatch" }
+    if ((Get-Item -Path $c1Tar).Length -ne 1320316 -or (Get-Sha256Lower $c1Tar) -ne $ZlibExpSha) { throw "Case 1 cached size/SHA mismatch" }
     Assert-NoTmpFiles $r1.CacheDir
     Write-Output "DEP_REGRESSION_PASS [good_download_and_sha]"
 
     # 2. HTTP 200 HTML page rejected
     if (Test-Path $SpyLog) { Remove-Item $SpyLog -Force }
+    $before2 = Get-ReqCount
     $r2 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c2") -Urls "$BaseUrl/html200/zlib-1.4.tar.xz" -Mode "download" -UseSpy $true
-    if ($r2.ExitCode -eq 0 -or $r2.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or (Test-Path (Join-Path $r2.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r2.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
-        throw "Case 2 failed (rc=$($r2.ExitCode)): $($r2.Text)"
+    $after2 = Get-ReqCount
+    if ($r2.ExitCode -eq 0 -or ($after2 - $before2) -ne 2 -or $r2.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or (Test-Path (Join-Path $r2.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r2.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
+        throw "Case 2 failed (rc=$($r2.ExitCode), req=$($after2 - $before2)): $($r2.Text)"
     }
     Assert-NoTmpFiles $r2.CacheDir
     Write-Output "DEP_REGRESSION_PASS [http200_html_error_page_rejected]"
 
     # 3. 12 KB incomplete file rejected
     if (Test-Path $SpyLog) { Remove-Item $SpyLog -Force }
+    $before3 = Get-ReqCount
     $r3 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c3") -Urls "$BaseUrl/partial12k/zlib-1.4.tar.xz" -Mode "download" -UseSpy $true
-    if ($r3.ExitCode -eq 0 -or $r3.Text -notmatch "category=ARCHIVE_INTEGRITY_ERROR" -or (Test-Path (Join-Path $r3.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r3.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
-        throw "Case 3 failed (rc=$($r3.ExitCode)): $($r3.Text)"
+    $after3 = Get-ReqCount
+    if ($r3.ExitCode -eq 0 -or ($after3 - $before3) -ne 2 -or $r3.Text -notmatch "category=ARCHIVE_INTEGRITY_ERROR" -or (Test-Path (Join-Path $r3.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r3.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
+        throw "Case 3 failed (rc=$($r3.ExitCode), req=$($after3 - $before3)): $($r3.Text)"
     }
     Assert-NoTmpFiles $r3.CacheDir
     Write-Output "DEP_REGRESSION_PASS [incomplete_12kb_file_rejected]"
 
     # 4. Valid xz wrong hash rejected
     if (Test-Path $SpyLog) { Remove-Item $SpyLog -Force }
+    $before4 = Get-ReqCount
     $r4 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c4") -Urls "$BaseUrl/wronghash/zlib-1.4.tar.xz" -Mode "download" -UseSpy $true
-    if ($r4.ExitCode -eq 0 -or $r4.Text -notmatch "category=HASH_MISMATCH" -or (Test-Path (Join-Path $r4.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r4.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
-        throw "Case 4 failed (rc=$($r4.ExitCode)): $($r4.Text)"
+    $after4 = Get-ReqCount
+    if ($r4.ExitCode -eq 0 -or ($after4 - $before4) -ne 2 -or $r4.Text -notmatch "category=HASH_MISMATCH" -or (Test-Path (Join-Path $r4.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r4.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
+        throw "Case 4 failed (rc=$($r4.ExitCode), req=$($after4 - $before4)): $($r4.Text)"
     }
     Assert-NoTmpFiles $r4.CacheDir
     Write-Output "DEP_REGRESSION_PASS [wrong_hash_rejected_before_extract]"
@@ -265,11 +447,12 @@ echo %*>>"$SpyLog"
     $before5a = Get-ReqCount
     $r5a = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c5a") -Urls "$BaseUrl/flaky_html_then_good/zlib-1.4.tar.xz" -Mode "download"
     $after5a = Get-ReqCount
+    $c5aTar = Join-Path $r5a.CacheDir "zlib-1.4.tar.xz"
     if ($r5a.ExitCode -ne 0 -or ($after5a - $before5a) -ne 2 -or $r5a.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or $r5a.Text -notmatch "DEP_VERIFIED name=zlib .*hash=$ZlibExpSha") {
         throw "Case 5a failed (req=$($after5a - $before5a)): $($r5a.Text)"
     }
-    if (-not (Test-Path (Join-Path $r5a.SrcDir "zlib-1.4\zlib.h")) -or (Get-Sha256Lower (Join-Path $r5a.CacheDir "zlib-1.4.tar.xz")) -ne $ZlibExpSha) {
-        throw "Case 5a missing verified extracted tree or cached hash"
+    if (-not (Test-Path (Join-Path $r5a.SrcDir "zlib-1.4\zlib.h")) -or (Get-Item -Path $c5aTar).Length -ne 1320316 -or (Get-Sha256Lower $c5aTar) -ne $ZlibExpSha) {
+        throw "Case 5a missing verified extracted tree, size, or cached hash"
     }
     Assert-NoTmpFiles $r5a.CacheDir
     Write-Output "DEP_REGRESSION_PASS [same_url_retry_recovery]"
@@ -278,20 +461,23 @@ echo %*>>"$SpyLog"
     $before5b = Get-ReqCount
     $r5b = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c5b") -Urls "$BaseUrl/html200/zlib-1.4.tar.xz $BaseUrl/good/zlib-1.4.tar.xz" -Mode "download"
     $after5b = Get-ReqCount
+    $c5bTar = Join-Path $r5b.CacheDir "zlib-1.4.tar.xz"
     if ($r5b.ExitCode -ne 0 -or ($after5b - $before5b) -ne 3 -or $r5b.Text -notmatch "DOWNLOAD_FALLBACK_VERIFIED name=zlib source_kind=fallback_mirror" -or $r5b.Text -notmatch "bytes=1320316" -or $r5b.Text -notmatch "verification=PASS") {
         throw "Case 5b failed (req=$($after5b - $before5b)): $($r5b.Text)"
     }
-    if (-not (Test-Path (Join-Path $r5b.SrcDir "zlib-1.4\zlib.h")) -or (Get-Sha256Lower (Join-Path $r5b.CacheDir "zlib-1.4.tar.xz")) -ne $ZlibExpSha) {
-        throw "Case 5b missing verified extracted tree or cached hash"
+    if (-not (Test-Path (Join-Path $r5b.SrcDir "zlib-1.4\zlib.h")) -or (Get-Item -Path $c5bTar).Length -ne 1320316 -or (Get-Sha256Lower $c5bTar) -ne $ZlibExpSha) {
+        throw "Case 5b missing verified extracted tree, size, or cached hash"
     }
     Assert-NoTmpFiles $r5b.CacheDir
     Write-Output "DEP_REGRESSION_PASS [fallback_mirror_recovery]"
 
-    # 6. All sources fail (covers all 4 failure categories)
+    # 6. All sources fail (covers all 4 failure categories and preserves per-attempt details)
     if (Test-Path $SpyLog) { Remove-Item $SpyLog -Force }
+    $before6 = Get-ReqCount
     $r6 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c6") -Urls "$BaseUrl/http500/zlib-1.4.tar.xz $BaseUrl/html200/zlib-1.4.tar.xz $BaseUrl/partial12k/zlib-1.4.tar.xz $BaseUrl/wronghash/zlib-1.4.tar.xz" -Mode "download" -UseSpy $true
-    if ($r6.ExitCode -eq 0 -or $r6.Text -notmatch "category=HTTP_REQUEST_ERROR" -or $r6.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or $r6.Text -notmatch "category=ARCHIVE_INTEGRITY_ERROR" -or $r6.Text -notmatch "category=HASH_MISMATCH" -or (Test-Path (Join-Path $r6.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path $SpyLog)) {
-        throw "Case 6 failed: $($r6.Text)"
+    $after6 = Get-ReqCount
+    if ($r6.ExitCode -eq 0 -or ($after6 - $before6) -ne 8 -or $r6.Text -notmatch "category=HTTP_REQUEST_ERROR" -or $r6.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or $r6.Text -notmatch "category=ARCHIVE_INTEGRITY_ERROR" -or $r6.Text -notmatch "category=HASH_MISMATCH" -or $r6.Text -notmatch "Details: .*src#0.*src#1.*src#2.*src#3" -or (Test-Path (Join-Path $r6.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r6.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
+        throw "Case 6 failed (rc=$($r6.ExitCode), req=$($after6 - $before6)): $($r6.Text)"
     }
     Assert-NoTmpFiles $r6.CacheDir
     Write-Output "DEP_REGRESSION_PASS [all_sources_fail_rejected]"
@@ -300,7 +486,9 @@ echo %*>>"$SpyLog"
     $before7 = Get-ReqCount
     $r7 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c7") -Urls "$BaseUrl/good/zlib-1.4.tar.xz" -Mode "offline"
     $after7 = Get-ReqCount
-    if ($r7.ExitCode -eq 0 -or $after7 -ne $before7) { throw "Case 7 failed (rc=$($r7.ExitCode), req=$before7->$after7)" }
+    if ($r7.ExitCode -eq 0 -or $after7 -ne $before7 -or (Test-Path (Join-Path $r7.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r7.SrcDir "zlib-1.4"))) {
+        throw "Case 7 failed (rc=$($r7.ExitCode), req=$before7->$after7)"
+    }
     Write-Output "DEP_REGRESSION_PASS [offline_mode_zero_network]"
 
     # 8. Existing valid & corrupted cache preserved
@@ -335,6 +523,20 @@ echo %*>>"$SpyLog"
     Write-Output "DEP_REGRESSION_PASS=9/9"
     Write-Output "WINDOWS_DEP_REGRESSION_PASS=9/9"
     Write-Output "ARCHIVE_DEP_DOWNLOAD_REGRESSION_TESTS=PASS (9/9 cases)"
+
+    # --- TASK-07: Optional Live GitHub Mirror Fallback Integration Test ---
+    if ($RunLiveFallbackCheck -or $env:ARCX_RUN_LIVE_FALLBACK_TEST -eq "1") {
+        $liveUrls = "$BaseUrl/http500/zlib-1.4.tar.xz https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz"
+        $rLive = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "live_gh") -Urls $liveUrls -Mode "download" -PreserveProxies $true
+        $liveTar = Join-Path $rLive.CacheDir "zlib-1.4.tar.xz"
+        if ($rLive.ExitCode -ne 0 -or $rLive.Text -notmatch "DOWNLOAD_FALLBACK_VERIFIED name=zlib source_kind=fallback_mirror" -or $rLive.Text -notmatch "bytes=1320316" -or $rLive.Text -notmatch "hash=$ZlibExpSha") {
+            throw "Live GitHub fallback check failed (rc=$($rLive.ExitCode)): $($rLive.Text)"
+        }
+        if (-not (Test-Path (Join-Path $rLive.SrcDir "zlib-1.4\zlib.h")) -or (Get-Item -Path $liveTar).Length -ne 1320316 -or (Get-Sha256Lower $liveTar) -ne $ZlibExpSha) {
+            throw "Live GitHub fallback artifact verification failed"
+        }
+        Write-Output "LIVE_GITHUB_FALLBACK_TEST=PASS"
+    }
 } finally {
     if ($null -ne $ServerProc -and -not $ServerProc.HasExited) {
         Stop-Process -Id $ServerProc.Id -Force -ErrorAction SilentlyContinue

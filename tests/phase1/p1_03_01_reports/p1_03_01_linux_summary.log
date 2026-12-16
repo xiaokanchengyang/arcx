@@ -1,29 +1,29 @@
 === ARCX P1-03-01 Linux Verification ===
-2026-12-15T19:27:16+08:00
+2026-12-16T10:26:40+08:00
 100% tests passed out of 11
 12: C2_03_bytes_per_block_0 set=0 open=0 close=0 free=0 err=none
 12: C2_03_BYTES_PER_BLOCK_ZERO=PASS
 100% tests passed out of 13
-ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-gcc_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-gcc_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
-LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
-LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-gcc_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-gcc_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-gcc_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
 SHORT_ENUMS_CONSUMER_SMOKE=PASS
 LINUX_LINUX-GCC_PORTABLE=PASS
 100% tests passed out of 11
 12: C2_03_bytes_per_block_0 set=0 open=0 close=0 free=0 err=none
 12: C2_03_BYTES_PER_BLOCK_ZERO=PASS
 100% tests passed out of 13
-ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-clang_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-clang_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
-LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
-LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
-LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_32/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-clang_portable/libarcx.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-clang_portable/libtest_export_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+ELF_EXPORT_AUDIT_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so -> exact 30/30 symbols, 0 codec/libarchive/utf8proc leaks)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/libtest_p1_03_01_dep_visibility.so)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_c11)
+LDD_STATIC_ISOLATION_OK (/dev/shm/arcx_p1_03_01_verify_27/build_linux-clang_portable/tests/phase1/p1_03_01_dependencies/p1_03_01_dep_smoke_cpp17)
 SHORT_ENUMS_CONSUMER_SMOKE=PASS
-LINUX_CMAKECACHE_LLVM_23_1_7=PASS (/dev/shm/arcx_p1_03_01_verify_32/build_linux-clang_portable/CMakeCache.txt)
+LINUX_CMAKECACHE_LLVM_23_1_7=PASS (/dev/shm/arcx_p1_03_01_verify_27/build_linux-clang_portable/CMakeCache.txt)
 LINUX_LINUX-CLANG_PORTABLE=PASS
 --- 5. BZip2=OFF Build Toggle Test (linux-gcc in isolated prefix) ---
 12: codec_bzlib=(null)
@@ -57,6 +57,8 @@ REGRESSION_PASS_REJECT [cxx_compiler_wrong_version] (rc=1)
 REGRESSION_PASS_REJECT [c_only_wrong_expected_cxx_ver] (rc=1)
 CMAKECACHE_VALIDATOR_REGRESSION_TESTS=PASS (8/8 cases)
 --- 10. Archive Dependency Download Regression Tests (R4-C3) ---
+MOCK_SERVER_PYTHON=/usr/bin/python3 (Python 3.14.10)
+MOCK_SERVER_READY=http://127.0.0.1:33565
 DEP_REGRESSION_PASS [good_download_and_sha]
 DEP_REGRESSION_PASS [http200_html_error_page_rejected]
 DEP_REGRESSION_PASS [incomplete_12kb_file_rejected]

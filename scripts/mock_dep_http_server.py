@@ -25,6 +25,7 @@ def main() -> int:
 
     good_bytes = pathlib.Path(args.good_zlib).read_bytes()
     partial_12k_bytes = good_bytes[:12189]
+    corrupt_xz_body_bytes = b"\xfd7zXZ\x00" + (b"CORRUPT_XZ_PAYLOAD_" * 16) + b"YZ"
     wrong_bytes = pathlib.Path(args.wrong_hash_xz).read_bytes()
     html_12k_bytes = make_html_12189()
     req_log = pathlib.Path(args.req_log)
@@ -39,6 +40,10 @@ def main() -> int:
             return
 
         def do_GET(self):
+            if self.path == "/__healthz":
+                self._send(200, "text/plain", b"OK\n")
+                return
+
             with lock:
                 state["seq"] += 1
                 seq = state["seq"]
@@ -53,6 +58,8 @@ def main() -> int:
                 self._send(200, "text/html; charset=utf-8", html_12k_bytes)
             elif self.path == "/partial12k/zlib-1.4.tar.xz":
                 self._send(200, "application/x-xz", partial_12k_bytes)
+            elif self.path == "/corrupt_xz_body/zlib-1.4.tar.xz":
+                self._send(200, "application/x-xz", corrupt_xz_body_bytes)
             elif self.path == "/wronghash/zlib-1.4.tar.xz":
                 self._send(200, "application/x-xz", wrong_bytes)
             elif self.path == "/http500/zlib-1.4.tar.xz":

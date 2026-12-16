@@ -3,7 +3,10 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Targets = @(
     "scripts\prepare_archive_deps.ps1",
-    "scripts\test_prepare_archive_deps.ps1"
+    "scripts\test_prepare_archive_deps.ps1",
+    "scripts\prepare_utf8proc.ps1",
+    "scripts\verify_p1_03_01_windows.ps1",
+    "scripts\check_ps_parser.ps1"
 )
 
 $hasErrors = $false

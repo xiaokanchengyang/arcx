@@ -73,7 +73,12 @@ if (-not $psHostCmd) { $psHostCmd = Get-Command powershell -ErrorAction Stop }
 $parseRes = Invoke-NativeLogged -FilePath $psHostCmd.Source -ArgumentList @(
     "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\check_ps_parser.ps1")
 ) -LogFile $SummaryLog
-if ($parseRes.ExitCode -ne 0 -or ($parseRes.Combined -notmatch 'POWERSHELL_PARSE_PASS=prepare_archive_deps\.ps1') -or ($parseRes.Combined -notmatch 'POWERSHELL_PARSE_PASS=test_prepare_archive_deps\.ps1')) {
+if ($parseRes.ExitCode -ne 0 -or
+    ($parseRes.Combined -notmatch 'POWERSHELL_PARSE_PASS=prepare_archive_deps\.ps1') -or
+    ($parseRes.Combined -notmatch 'POWERSHELL_PARSE_PASS=test_prepare_archive_deps\.ps1') -or
+    ($parseRes.Combined -notmatch 'POWERSHELL_PARSE_PASS=prepare_utf8proc\.ps1') -or
+    ($parseRes.Combined -notmatch 'POWERSHELL_PARSE_PASS=verify_p1_03_01_windows\.ps1') -or
+    ($parseRes.Combined -notmatch 'POWERSHELL_PARSE_PASS=check_ps_parser\.ps1')) {
     Write-LogLine "POWERSHELL_PARSE_GATE=FAIL" $SummaryLog
     exit 1
 }
@@ -438,7 +443,7 @@ Write-LogLine "`n--- 4. Archive Dependency Download Regression Tests (R4-C3) ---
 $depRegRes = Invoke-NativeLogged -FilePath $psHostCmd.Source -ArgumentList @(
     "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Root "scripts\test_prepare_archive_deps.ps1")
 ) -LogFile $SummaryLog
-if ($depRegRes.ExitCode -ne 0 -or ($depRegRes.Combined -notmatch 'WINDOWS_DEP_REGRESSION_PASS=9/9')) {
+if ($depRegRes.ExitCode -ne 0 -or ($depRegRes.Combined -notmatch 'PS_CONTRACT_TESTS=PASS \(7/7 cases\)') -or ($depRegRes.Combined -notmatch 'DEP_REGRESSION_PASS=9/9') -or ($depRegRes.Combined -notmatch 'WINDOWS_DEP_REGRESSION_PASS=9/9')) {
     Write-LogLine "WIN_ARCHIVE_DEP_DOWNLOAD_REGRESSION=FAIL" $SummaryLog
     exit 1
 }

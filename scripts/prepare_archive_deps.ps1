@@ -9,7 +9,8 @@
     [string]$EnableBZip2 = "ON",
     [string]$OnlyDeps = "",
     [switch]$SkipBuild,
-    [switch]$FailOnSrcMismatch
+    [switch]$FailOnSrcMismatch,
+    [switch]$FunctionsOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,8 +49,10 @@ $StagedPrefix = if ($env:ARCX_ARCHIVE_STAGED_PREFIX) { $env:ARCX_ARCHIVE_STAGED_
 $ToolBuildDir = Join-Path $BuildBase $Toolchain
 $LogDir = if ($env:ARCX_DEPS_LOG_DIR) { $env:ARCX_DEPS_LOG_DIR } else { Join-Path $ToolBuildDir "logs" }
 
-foreach ($d in @($CacheDir, $SrcBase, $ToolBuildDir, $StagedPrefix, $LicenseDir, $LogDir)) {
-    New-Item -ItemType Directory -Path $d -Force | Out-Null
+if (-not $FunctionsOnly) {
+    foreach ($d in @($CacheDir, $SrcBase, $ToolBuildDir, $StagedPrefix, $LicenseDir, $LogDir)) {
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+    }
 }
 
 function Get-FileHashLower {
@@ -271,6 +274,31 @@ function Test-DownloadedArchivePayload {
     return [pscustomobject]@{ Ok = $true; Category = ""; Reason = ""; ActualBytes = $actualBytes }
 }
 
+function New-DownloadAttemptResult {
+    param(
+        [bool]$Ok,
+        [string]$Category = "",
+        [string]$Reason = "",
+        [string]$HttpStatus = "000",
+        [string]$ContentType = "none",
+        [long]$ActualBytes = 0,
+        [string]$EffectiveUrl = "",
+        [string]$UsedUrl = "",
+        [string]$Hash = ""
+    )
+    return [pscustomobject]@{
+        Ok           = $Ok
+        Category     = $Category
+        Reason       = $Reason
+        HttpStatus   = $HttpStatus
+        ContentType  = $ContentType
+        ActualBytes  = $ActualBytes
+        EffectiveUrl = $EffectiveUrl
+        UsedUrl      = $UsedUrl
+        Hash         = $Hash
+    }
+}
+
 function Invoke-DownloadSingleAttempt {
     param(
         [string]$Name,
@@ -287,7 +315,7 @@ function Invoke-DownloadSingleAttempt {
     $handler.AutomaticDecompression = [System.Net.DecompressionMethods]::None
     $client = New-Object System.Net.Http.HttpClient($handler)
     $client.Timeout = [TimeSpan]::FromSeconds(300)
-    $client.DefaultRequestHeaders.UserAgent.ParseAdd("ARCX-DepFetcher/1.0")
+    [void]$client.DefaultRequestHeaders.UserAgent.TryParseAdd("ARCX-DepFetcher/1.0")
 
     $httpStatus = 0
     $effUrl = $CandidateUrl
@@ -299,8 +327,7 @@ function Invoke-DownloadSingleAttempt {
             $resp = $client.GetAsync($CandidateUrl, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
         } catch {
             $msg = $_.Exception.Message -replace "`r|`n", " "
-            Write-Output "DOWNLOAD_REJECTED name=$Name category=HTTP_REQUEST_ERROR url=$CandidateUrl effective_url=$effUrl http_status=000 content_type=none bytes=0 reason='$msg'"
-            return [pscustomobject]@{ Ok = $false }
+            return (New-DownloadAttemptResult -Ok $false -Category "HTTP_REQUEST_ERROR" -Reason $msg -HttpStatus "000" -ContentType "none" -ActualBytes 0 -EffectiveUrl $effUrl -UsedUrl $CandidateUrl -Hash "")
         }
         try {
             $httpStatus = [int]$resp.StatusCode
@@ -314,19 +341,23 @@ function Invoke-DownloadSingleAttempt {
                 $contentLength = $resp.Content.Headers.ContentLength
             }
             if ($httpStatus -lt 200 -or $httpStatus -ge 400) {
-                Write-Output "DOWNLOAD_REJECTED name=$Name category=HTTP_REQUEST_ERROR url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=0 reason='unexpected HTTP status $httpStatus'"
-                return [pscustomobject]@{ Ok = $false }
+                return (New-DownloadAttemptResult -Ok $false -Category "HTTP_REQUEST_ERROR" -Reason "unexpected HTTP status $httpStatus" -HttpStatus "$httpStatus" -ContentType $contentType -ActualBytes 0 -EffectiveUrl $effUrl -UsedUrl $CandidateUrl -Hash "")
             }
-            $inStream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
             try {
-                $outStream = [System.IO.File]::Create($TmpPath)
+                $inStream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
                 try {
-                    $inStream.CopyTo($outStream)
+                    $outStream = [System.IO.File]::Create($TmpPath)
+                    try {
+                        $inStream.CopyTo($outStream)
+                    } finally {
+                        $outStream.Dispose()
+                    }
                 } finally {
-                    $outStream.Dispose()
+                    $inStream.Dispose()
                 }
-            } finally {
-                $inStream.Dispose()
+            } catch {
+                $ioMsg = $_.Exception.Message -replace "`r|`n", " "
+                return (New-DownloadAttemptResult -Ok $false -Category "DOWNLOAD_CONTENT_INVALID" -Reason "failed writing temp download file '$TmpPath': $ioMsg" -HttpStatus "$httpStatus" -ContentType $contentType -ActualBytes 0 -EffectiveUrl $effUrl -UsedUrl $CandidateUrl -Hash "")
             }
         } finally {
             $resp.Dispose()
@@ -338,8 +369,7 @@ function Invoke-DownloadSingleAttempt {
 
     $chk = Test-DownloadedArchivePayload -FileName $FileName -TmpPath $TmpPath -HttpStatus $httpStatus -ContentType $contentType -ContentLength $contentLength
     if (-not $chk.Ok) {
-        Write-Output "DOWNLOAD_REJECTED name=$Name category=$($chk.Category) url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) reason='$($chk.Reason)'"
-        return [pscustomobject]@{ Ok = $false }
+        return (New-DownloadAttemptResult -Ok $false -Category $chk.Category -Reason $chk.Reason -HttpStatus "$httpStatus" -ContentType $contentType -ActualBytes $chk.ActualBytes -EffectiveUrl $effUrl -UsedUrl $CandidateUrl -Hash "")
     }
 
     if ($FileName.EndsWith(".tar.xz")) {
@@ -347,13 +377,12 @@ function Invoke-DownloadSingleAttempt {
         if ($null -ne $xzCmd) {
             $prevEap = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
-            & $xzCmd.Source -t $TmpPath 2>$null
+            $null = & $xzCmd.Source -t $TmpPath 2>$null
             $xzRc = $LASTEXITCODE
             $ErrorActionPreference = $prevEap
             $global:LASTEXITCODE = 0
             if ($xzRc -ne 0) {
-                Write-Output "DOWNLOAD_REJECTED name=$Name category=ARCHIVE_INTEGRITY_ERROR url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) reason='xz -t container integrity test failed'"
-                return [pscustomobject]@{ Ok = $false }
+                return (New-DownloadAttemptResult -Ok $false -Category "ARCHIVE_INTEGRITY_ERROR" -Reason "xz -t container integrity test failed" -HttpStatus "$httpStatus" -ContentType $contentType -ActualBytes $chk.ActualBytes -EffectiveUrl $effUrl -UsedUrl $CandidateUrl -Hash "")
             }
         }
     } elseif ($FileName.EndsWith(".tar.gz")) {
@@ -361,32 +390,27 @@ function Invoke-DownloadSingleAttempt {
         if ($null -ne $gzCmd) {
             $prevEap = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
-            & $gzCmd.Source -t $TmpPath 2>$null
+            $null = & $gzCmd.Source -t $TmpPath 2>$null
             $gzRc = $LASTEXITCODE
             $ErrorActionPreference = $prevEap
             $global:LASTEXITCODE = 0
             if ($gzRc -ne 0) {
-                Write-Output "DOWNLOAD_REJECTED name=$Name category=ARCHIVE_INTEGRITY_ERROR url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) reason='gzip -t container integrity test failed'"
-                return [pscustomobject]@{ Ok = $false }
+                return (New-DownloadAttemptResult -Ok $false -Category "ARCHIVE_INTEGRITY_ERROR" -Reason "gzip -t container integrity test failed" -HttpStatus "$httpStatus" -ContentType $contentType -ActualBytes $chk.ActualBytes -EffectiveUrl $effUrl -UsedUrl $CandidateUrl -Hash "")
             }
         }
     }
 
-    $actHash = Get-FileHashLower -Path $TmpPath -Algorithm $Algo
+    try {
+        $actHash = Get-FileHashLower -Path $TmpPath -Algorithm $Algo
+    } catch {
+        $hMsg = $_.Exception.Message -replace "`r|`n", " "
+        return (New-DownloadAttemptResult -Ok $false -Category "DOWNLOAD_CONTENT_INVALID" -Reason "failed hashing temp download file '$TmpPath': $hMsg" -HttpStatus "$httpStatus" -ContentType $contentType -ActualBytes $chk.ActualBytes -EffectiveUrl $effUrl -UsedUrl $CandidateUrl -Hash "")
+    }
     if ($actHash -ne $ExpectedHash) {
-        Write-Output "DOWNLOAD_REJECTED name=$Name category=HASH_MISMATCH url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) actual_$Algo=$actHash expected_$Algo=$ExpectedHash reason='cryptographic digest mismatch'"
-        return [pscustomobject]@{ Ok = $false }
+        return (New-DownloadAttemptResult -Ok $false -Category "HASH_MISMATCH" -Reason "cryptographic digest mismatch" -HttpStatus "$httpStatus" -ContentType $contentType -ActualBytes $chk.ActualBytes -EffectiveUrl $effUrl -UsedUrl $CandidateUrl -Hash $actHash)
     }
 
-    Write-Output "DOWNLOAD_RESPONSE name=$Name url=$CandidateUrl effective_url=$effUrl http_status=$httpStatus content_type='$contentType' bytes=$($chk.ActualBytes) $Algo=$actHash verification=PASS"
-    return [pscustomobject]@{
-        Ok           = $true
-        Bytes        = $chk.ActualBytes
-        HttpStatus   = "$httpStatus"
-        EffectiveUrl = $effUrl
-        UsedUrl      = $CandidateUrl
-        Hash         = $actHash
-    }
+    return (New-DownloadAttemptResult -Ok $true -Category "" -Reason "" -HttpStatus "$httpStatus" -ContentType $contentType -ActualBytes $chk.ActualBytes -EffectiveUrl $effUrl -UsedUrl $CandidateUrl -Hash $actHash)
 }
 
 function Invoke-FetchAndVerify {
@@ -464,6 +488,7 @@ function Invoke-FetchAndVerify {
 
         $TmpDl = "$TargetTar.tmp.$([System.Guid]::NewGuid().ToString('N'))"
         $downloadedOk = $false
+        $attemptFailures = New-Object System.Collections.Generic.List[string]
         try {
             for ($srcIdx = 0; $srcIdx -lt $candidates.Count; $srcIdx++) {
                 $cand = $candidates[$srcIdx]
@@ -473,10 +498,11 @@ function Invoke-FetchAndVerify {
                     $res = Invoke-DownloadSingleAttempt -Name $Name -FileName $FileName -CandidateUrl $cand -Algo $Algo -ExpectedHash $ExpectedHash -TmpPath $TmpDl
                     if ($res.Ok) {
                         $ActualTarHash = $res.Hash
-                        $DlBytes = $res.Bytes
+                        $DlBytes = $res.ActualBytes
                         $HttpStatusOut = $res.HttpStatus
                         $UsedUrl = $res.UsedUrl
                         $EffUrl = $res.EffectiveUrl
+                        Write-Output "DOWNLOAD_RESPONSE name=$Name url=$UsedUrl effective_url=$EffUrl http_status=$HttpStatusOut content_type='$($res.ContentType)' bytes=$DlBytes $Algo=$ActualTarHash verification=PASS"
                         if ($srcIdx -eq 0) {
                             $SourceKind = "primary"
                         } else {
@@ -486,6 +512,9 @@ function Invoke-FetchAndVerify {
                         $downloadedOk = $true
                         break
                     }
+                    $hashInfo = if ([string]::IsNullOrWhiteSpace($res.Hash)) { "" } else { " actual_$Algo=$($res.Hash) expected_$Algo=$ExpectedHash" }
+                    Write-Output "DOWNLOAD_REJECTED name=$Name category=$($res.Category) url=$($res.UsedUrl) effective_url=$($res.EffectiveUrl) http_status=$($res.HttpStatus) content_type='$($res.ContentType)' bytes=$($res.ActualBytes)$hashInfo reason='$($res.Reason)'"
+                    $attemptFailures.Add("src#$srcIdx attempt#$attempt url=$cand category=$($res.Category) reason=$($res.Reason)")
                     Remove-Item -Path $TmpDl -Force -ErrorAction SilentlyContinue
                     if ($attempt -lt $DownloadRetries -and $DownloadRetryDelaySec -gt 0) {
                         Start-Sleep -Seconds $DownloadRetryDelaySec
@@ -495,7 +524,7 @@ function Invoke-FetchAndVerify {
             }
 
             if (-not $downloadedOk) {
-                throw "[$Name] All download attempts ($($candidates.Count) source(s) x $DownloadRetries attempt(s)) FAILED validation against $Algo=$ExpectedHash. Aborted before extraction."
+                throw "[$Name] All download attempts ($($candidates.Count) source(s) x $DownloadRetries attempt(s)) FAILED validation against $Algo=$ExpectedHash. Details: $($attemptFailures -join '; '). Aborted before extraction."
             }
             Move-Item -Path $TmpDl -Destination $TargetTar -Force
         } finally {
@@ -580,6 +609,10 @@ function Invoke-FetchAndVerify {
         license_identifier     = $LicenseId
         license_file           = (Get-RelativePosixPath -BaseDir $Root -TargetPath $LicDst)
     }
+}
+
+if ($FunctionsOnly) {
+    return
 }
 
 $Deps = @(

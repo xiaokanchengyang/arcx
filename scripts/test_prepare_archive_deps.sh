@@ -4,7 +4,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PREP="$ROOT/scripts/prepare_archive_deps.sh"
 MOCK_SERVER="$ROOT/scripts/mock_dep_http_server.py"
-GOOD_ZLIB="${1:-${ARCX_TEST_ZLIB_TARBALL:-$ROOT/third_party/cache/zlib-1.4.tar.xz}}"
+RUN_LIVE_FALLBACK="${ARCX_RUN_LIVE_FALLBACK_TEST:-0}"
+GOOD_ZLIB=""
+for arg in "$@"; do
+    case "$arg" in
+        --live-fallback) RUN_LIVE_FALLBACK=1 ;;
+        *) [ -z "$GOOD_ZLIB" ] && GOOD_ZLIB="$arg" ;;
+    esac
+done
+GOOD_ZLIB="${GOOD_ZLIB:-${ARCX_TEST_ZLIB_TARBALL:-$ROOT/third_party/cache/zlib-1.4.tar.xz}}"
 ZLIB_EXP_SHA="4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"
 
 if [ ! -f "$GOOD_ZLIB" ]; then
@@ -46,26 +54,47 @@ exec "$REAL_TAR" "\$@"
 EOF
 chmod +x "$SPY_BIN/tar"
 
+PY_BIN="$(command -v python3)"
+echo "MOCK_SERVER_PYTHON=$PY_BIN ($("$PY_BIN" --version 2>&1))"
+
 PORT_FILE="$TMP/server.port"
 REQ_LOG="$TMP/http_requests.log"
+SERVER_LOG="$TMP/mock_server.log"
 : > "$REQ_LOG"
-python3 "$MOCK_SERVER" \
+"$PY_BIN" "$MOCK_SERVER" \
     --port-file "$PORT_FILE" \
     --req-log "$REQ_LOG" \
     --good-zlib "$GOOD_ZLIB" \
-    --wrong-hash-xz "$TMP/wrong_hash.tar.xz" &
+    --wrong-hash-xz "$TMP/wrong_hash.tar.xz" >"$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 
 for _ in $(seq 1 50); do
+    if ! kill -0 "$SERVER_PID" >/dev/null 2>&1; then
+        echo "ERROR: Mock HTTP server exited prematurely. Server log:" >&2
+        cat "$SERVER_LOG" >&2 || true
+        exit 1
+    fi
     [ -s "$PORT_FILE" ] && break
     sleep 0.1
 done
 if [ ! -s "$PORT_FILE" ]; then
-    echo "ERROR: Mock HTTP server failed to bind" >&2
+    echo "ERROR: Mock HTTP server failed to write port file. Server log:" >&2
+    cat "$SERVER_LOG" >&2 || true
     exit 1
 fi
-PORT="$(cat "$PORT_FILE")"
+PORT="$(tr -d '\r\n' < "$PORT_FILE")"
+if ! [[ "$PORT" =~ ^[0-9]+$ ]] || [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then
+    echo "ERROR: Invalid mock HTTP server port '$PORT'" >&2
+    exit 1
+fi
 BASE_URL="http://127.0.0.1:$PORT"
+health_body="$(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost curl -fsS --noproxy '*' "$BASE_URL/__healthz" || true)"
+if [ "$health_body" != "OK" ]; then
+    echo "ERROR: Mock HTTP server healthz check failed at $BASE_URL/__healthz (got='$health_body')" >&2
+    cat "$SERVER_LOG" >&2 || true
+    exit 1
+fi
+echo "MOCK_SERVER_READY=$BASE_URL"
 
 req_count() {
     wc -l < "$REQ_LOG" | tr -d ' '
@@ -259,3 +288,25 @@ echo "DEP_REGRESSION_PASS [existing_cache_preserved]"
 echo "DEP_REGRESSION_PASS=9/9"
 echo "LINUX_DEP_REGRESSION_PASS=9/9"
 echo "ARCHIVE_DEP_DOWNLOAD_REGRESSION_TESTS=PASS (9/9 cases)"
+
+if [ "$RUN_LIVE_FALLBACK" = "1" ]; then
+    c_live="$TMP/live_gh"
+    mkdir -p "$c_live/cache" "$c_live/src" "$c_live/build"
+    out_live="$(
+        NO_PROXY="127.0.0.1,localhost${NO_PROXY:+,$NO_PROXY}" \
+        no_proxy="127.0.0.1,localhost${no_proxy:+,$no_proxy}" \
+        ARCX_DEPS_CACHE_DIR="$c_live/cache" \
+        ARCX_DEPS_SRC_DIR="$c_live/src" \
+        ARCX_DEPS_BUILD_DIR="$c_live/build" \
+        ARCX_DOWNLOAD_RETRIES="2" \
+        ARCX_DOWNLOAD_RETRY_DELAY_SEC="1" \
+        ARCX_ZLIB_URLS="$BASE_URL/http500/zlib-1.4.tar.xz https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz" \
+        "$PREP" --download --skip-build --only zlib 2>&1
+    )"
+    printf '%s\n' "$out_live" | grep -q "DOWNLOAD_FALLBACK_VERIFIED name=zlib source_kind=fallback_mirror"
+    printf '%s\n' "$out_live" | grep -q "bytes=1320316"
+    printf '%s\n' "$out_live" | grep -q "hash=$ZLIB_EXP_SHA"
+    [ -f "$c_live/src/zlib-1.4/zlib.h" ]
+    [ "$(sha256sum "$c_live/cache/zlib-1.4.tar.xz" | awk '{print $1}')" = "$ZLIB_EXP_SHA" ]
+    echo "LIVE_GITHUB_FALLBACK_TEST=PASS"
+fi
