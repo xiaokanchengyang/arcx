@@ -1,10 +1,10 @@
 # ARCX `P1-03-02` Backend Manager 公共 API 审批包（API Approval Package）
 
-- **审批状态：** **`PROPOSED FOR EXTERNAL APPROVAL (PENDING_APPROVAL)`**
+- **审批状态：** **`PENDING_APPROVAL`**（`P1-03-02 DESIGN CONDITIONS RESOLVED / READY FOR FORMAL EXTERNAL APPROVAL` — **`COND-01`–`COND-04` 已全部收敛为 `RESOLVED`**；在取得正式独立批准前继续维持 `ARCX_API_FROZEN == 0`、`EXPORT SYMBOLS = 30` 与零 C 业务实现）
 - **仓库与分支：** `https://github.com/xiaokanchengyang/arcx` · 分支 `phase1-p1-02b-path-engine`
 - **基线证据：**
   - `P1-03-01` 历史首次 8/8 验收：`6335db885342f61d570752d106c549170ed0eaf0` · GitHub Actions Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（全 **8/8 Job `PASS`**）与正式收口提交 `68184dbd96f2a3c4401bef6854535f7e34467c0d`（`ACCEPTED / PASS`）
-  - `R4`–`R4-C3-F2` 收口追踪（保留历史失败）：`5b38d27`（Run [`49447105013`](https://github.com/xiaokanchengyang/arcx/actions/runs/49447105013) 6/8）、`9b39e96`（Run [`49450586106`](https://github.com/xiaokanchengyang/arcx/actions/runs/49450586106) 7/8）、`35c3c5a`（Run [`49480114681`](https://github.com/xiaokanchengyang/arcx/actions/runs/49480114681) 7/8）、`4f0bbbe`（Run [`49523356541`](https://github.com/xiaokanchengyang/arcx/actions/runs/49523356541) 6/8）、`210f47a`（Run [`49529812007`](https://github.com/xiaokanchengyang/arcx/actions/runs/49529812007) 6/8）；**`433459f3aabb139f19404639c5b9df2e088deef8` 已取得 Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) 全 `8/8 Job PASS`**，正式收口报告见 [`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md)，独立审查意见（**`APPROVED WITH CONDITIONS`**：`COND-01`–`COND-04`）见 [`P1-03-02-EXTERNAL-REVIEW.md`](P1-03-02-EXTERNAL-REVIEW.md)
+  - `R4`–`R4-C3-F2` 收口追踪（保留历史失败）：`5b38d27`（Run [`49447105013`](https://github.com/xiaokanchengyang/arcx/actions/runs/49447105013) 6/8）、`9b39e96`（Run [`49450586106`](https://github.com/xiaokanchengyang/arcx/actions/runs/49450586106) 7/8）、`35c3c5a`（Run [`49480114681`](https://github.com/xiaokanchengyang/arcx/actions/runs/49480114681) 7/8）、`4f0bbbe`（Run [`49523356541`](https://github.com/xiaokanchengyang/arcx/actions/runs/49523356541) 6/8）、`210f47a`（Run [`49529812007`](https://github.com/xiaokanchengyang/arcx/actions/runs/49529812007) 6/8）；**`R4` 代码验证基线 `433459f3aabb139f19404639c5b9df2e088deef8`（Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) `8/8 PASS`）**与上一文档基线 `ca5c2649e609c178b6b14085d86bc13573faa4c0`（Run [`49760050682`](https://github.com/xiaokanchengyang/arcx/actions/runs/49760050682) **`8/8 PASS`**），正式收口报告见 [`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md)，独立审查意见（审查建议 `APPROVED WITH CONDITIONS` -> 4 项条件已在 `P1-03-02-COND-CLOSE` 收敛，**正式批准仍为 `PENDING_APPROVAL`**）见 [`P1-03-02-EXTERNAL-REVIEW.md`](P1-03-02-EXTERNAL-REVIEW.md)
   - 设计基线：`df91476f8462844b246a5db754d5c205cdfbee48`（[`P1_03_BACKEND_MANAGER_DESIGN.md`](P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](docs/decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) `D-BM-01`–`D-BM-19`、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)）
 - **当前 ABI 门禁状态：**
   - **`ARCX_API_FROZEN == 0`**（[version.h](include/arcx/version.h#L26)，`1.0` 发布前永不冻结）；
@@ -95,8 +95,9 @@ ARCX_API arcx_result_status ARCX_CALL arcx_capability_query_run(
      - `query->struct_size != sizeof(arcx_capability_query)` 或 `query->version != ARCX_API_DRAFT_VERSION` -> `ARCX_ERR_INVALID_ARGUMENT`；
      - `query->flags != 0u` 或任意 `query->reserved[i] != 0u` -> `ARCX_ERR_INVALID_ARGUMENT`；
      - `query->mode` 不在 `{SHALLOW, LAZY, FULL, FORCE_REPROBE}`（含 `ARCX_CAP_PROBE_UNSPECIFIED == 0`） -> `ARCX_ERR_INVALID_ARGUMENT`；
-     - `query->backend_id != NULL` 且 `query->backend_id[0] == '\0'`（空串），或非合法 ASCII 标识符，或未匹配任何静态注册后端 -> `ARCX_ERR_INVALID_ARGUMENT`；
-     - `format_id`、`filter_id`、`operation`、`feature` 必须落在各自合法定义值（`*_ANY = 0` 允许，`*_INVALID = 0x7FFFFFFF` 及未定义整数值全部拒为 `ARCX_ERR_INVALID_ARGUMENT`）。
+       - **严格 `SHALLOW` 模式契约（`COND-03`）：** `ARCX_CAP_PROBE_SHALLOW` **仅执行静态注册表 + L1 + L2 + L3，绝不主动执行 L4；即使进程全局固有缓存中已有某条目的 L4 热结果，`SHALLOW` 也严格只返回 L1–L3 状态（不返回热 L4 结果）**，确保行为完全确定且不随查询顺序变化；
+     - `query->backend_id != NULL`（**`COND-04` 有界校验固定规则**）：最大允许长度 **`64` 字节**，允许字符严格限定为 **`[a-z0-9_]`**；实现必须采用至多 `65` 字节的有界扫描（**禁止不受限制的 `strlen()`**）；空串 `""`、长度 `> 64` 字节、非 ASCII 字节（`>= 0x80`）或含 `[a-z0-9_]` 以外字符一律拒为 `ARCX_ERR_INVALID_ARGUMENT`；通过字符与长度校验后再精确匹配静态注册表，未匹配已注册后端同样返回 `ARCX_ERR_INVALID_ARGUMENT`；
+     - `format_id`、`filter_id`、`operation`、`feature` 必须落在各自合法定义值（`*_ANY = 0` 允许，`*_INVALID = 0x7FFFFFFF`、未定义整数值及 `EXT_BASE = 1000` 全部拒为 `ARCX_ERR_INVALID_ARGUMENT`）；其中 `(ARCX_FMT_NONE, ARCX_FLT_NONE)` 及其他合法但非 `0.1` 候选之不存在格式组合返回 `ARCX_STATUS_OK` 且 **`entry_count == 0`**（严禁由通配规则合成不存在组合，详见 §2.4）。
   3. 参数合法后立即调用 `arcx_context_check_checkpoint(ctx, start_ns, out_err)`：若 `ctx` 已取消返回 `ARCX_STATUS_CANCELLED`（`ARCX_ERR_CANCELLED`）；若单调时钟失败返回 `ARCX_STATUS_ERROR`（`ARCX_ERR_INTERNAL`）。
 - **返回值：**
   - `ARCX_STATUS_OK`：成功产生独立不可变快照 `*out_report != NULL`（`*out_err == NULL`）。*注：即便 `libarchive` 未链接/缺失（`archive_version_number() == 0`），只要查询流程正常执行，仍返 `ARCX_STATUS_OK`，并将对应后端与条目诚实标为 `UNAVAILABLE`（`T-BM-02`）。*
@@ -196,7 +197,7 @@ ARCX_API const char * ARCX_CALL arcx_capability_enum_name(
   - `*_NONE` -> `"NONE"`（对应 `FORMAT`/`FILTER`/`CONFIDENCE`；注意 `CONFIDENCE_NONE == 0`，`FORMAT_NONE`/`FILTER_NONE == 1`）；
   - `*_INVALID (0x7FFFFFFF)` -> `"INVALID"`（对应 `FORMAT`/`FILTER`/`OPERATION`/`FEATURE`）；
   - 合法定义枚举值 -> 返回其固定大写/规范 ASCII 字面量（如 `"TAR_PAX"`、`"ZSTD"`、`"SUPPORTED"`、`"LIMITED"`、`"ELIGIBLE"`）；
-  - **未定义的 `kind`（`kind < 1 || kind > 9`）或对应域内未映射/越界 `value`（如传给 `STATE` 的 `-1`、`99` 或 `0x7FFFFFFF`）**：统一返回 `"UNKNOWN"`，与 [error.c](src/libarcx/core/error.c) 中 `arcx_result_status_name()` / `arcx_error_category_name()` 保持 100% 一致约定。
+  - **未定义的 `kind`（`kind < 1 || kind > 9`）或对应域内未映射/越界 `value`（如传给 `STATE` 的 `-1`、`99` 或 `0x7FFFFFFF`）**：统一返回 `"UNKNOWN"`，与 [error.c](src/libarcx/core/error.c) 中 `arcx_result_status_name()` / `arcx_error_category_name()` 保持 100% 一致约定。**明确契约边界（`COND-04`）：** `arcx_capability_enum_name()` 返回 `"UNKNOWN"` 同时覆盖合法的 `ARCX_CAP_STATE_UNKNOWN (0)` 与未映射/非法输入，因此它**不能**唯一标识原始枚举值；调用方（如 Policy Engine）必须直接读取 `arcx_capability_entry` / `arcx_backend_info` 中的数值字段进行逻辑分支，严禁通过字符串回比判断状态。
 
 ---
 
@@ -363,6 +364,20 @@ ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.
 
 > **编译期与运行期防重保证（进入 `include/arcx/capability.h` 与 `T-BM-01`）：** 头文件同时提供 `_Static_assert` / `static_assert`（验证全部结构体大小/对齐/关键偏移、`*_ANY==0`、`*_NONE==1`、`*_INVALID==0x7FFFFFFF` 在 `int32_t` 范围内及枚举尺寸 `<= 4`），且 `T-BM-01` 在运行期逐域遍历上述 9 组枚举检查域内数值零重复、有序及输出项零哨兵泄漏。
 
+### 2.4 `0.1` `(format_id, filter_id)` 组合矩阵与 `NONE` 边界规则（`COND-03`）
+
+`Backend Manager` 不允许对 `(format_id, filter_id)` 做无约束笛卡尔积合成；`*_ANY (0)` 通配查询严格只遍历显式静态候选矩阵 **`k_libarchive_candidates[]`**：
+
+| 组合类别 | `(format_id, filter_id)` 集合 | 枚举边界与归属结论 | 查询行为（显式查询 vs `*_ANY`） |
+|---|---|---|---|
+| **双无组合** | `(ARCX_FMT_NONE, ARCX_FLT_NONE)` | 合法枚举输入，**非** `0.1` 能力条目 | 显式查询返 `ARCX_STATUS_OK`、**`entry_count == 0`**（`*out_err == NULL`）；`*_ANY` 绝不生成 |
+| **裸滤器流（Raw Filter Stream）** | `(ARCX_FMT_NONE, ARCX_FLT_{GZIP, ZSTD, XZ, LZMA, BZIP2, LZ4})` | **`0.1` 显式候选能力项**（单滤器流读写与编解码参数/内存边界） | 参与 `k_libarchive_candidates[]` 探测并输出有效条目 |
+| **TAR 容器 × 压缩滤器** | `{TAR_USTAR, TAR_PAX_RESTRICTED, TAR_PAX, TAR_GNUTAR}` × `{NONE, GZIP, ZSTD, XZ, LZMA, BZIP2, LZ4}` | **`0.1` 显式候选能力项** | 参与 L1–L4 探测并输出 |
+| **ZIP 容器 × 压缩/加密滤器** | `ZIP` × `{NONE (store/deflate), ZSTD, XZ, LZMA, BZIP2, ZIPCRYPT, AES128, AES256}` | **`0.1` 显式候选能力项**（注：`ZipCrypto`/`AES` 写入受 `POLICY_INVARIANT` 保持 `DISABLED`） | 参与 L1–L4 探测并输出（加密读按平台真实依赖与样本判定） |
+| **7ZIP 容器** | `(ARCX_FMT_7ZIP, ARCX_FLT_NONE)` | **`0.1` 显式候选能力项**（内置默认编码器与可寻址/流式差异） | 参与 L1–L4 探测并输出 |
+| **非候选 / 不存在组合** | - `(ARCX_FMT_NONE, ARCX_FLT_{ZIPCRYPT, AES128, AES256})`<br>- `(TAR_*, ARCX_FLT_{ZIPCRYPT, AES128, AES256})`<br>- `(ARCX_FMT_ZIP, ARCX_FLT_LZ4)`<br>- `(ARCX_FMT_7ZIP, ARCX_FLT_{GZIP, ZSTD, BZIP2, LZ4, ZIPCRYPT, AES128, AES256})` | 枚举语法合法但**不存在 / 非 `0.1` 候选**（不产生结果） | 显式查询返 `ARCX_STATUS_OK`、**`entry_count == 0`**；**`*_ANY` 严禁合成此类不存在组合进入输出快照** |
+| **非法整数 / 越界枚举** | `< 0`、`EXT_BASE(1000)`、未定义枚举号、`*_INVALID(0x7FFFFFFF)` | **必须拒绝** | 立即返 `ARCX_STATUS_ERROR` + `ARCX_ERR_INVALID_ARGUMENT`、`*out_report == NULL` |
+
 ---
 
 ## 3. B3：对象生命周期、分配责任与所有权矩阵
@@ -392,14 +407,20 @@ ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.
    - 缓存键仅由 `(backend_id, format_id, filter_id, operation, feature, runtime_fingerprint_digest, probe_protocol_version)` 构成。
    - **绝对不将 `ctx->limits`（`max_codec_memory_bytes`、`max_total_size_bytes`、`max_elapsed_ms` 等）放入缓存键**。
    - 只有完整基于事实（L1–L4 + 版本受限 L3）客观证明的固有能力才可进入缓存并反映在 `entry.state`。低预算 `Context` 绝不允许把已知固有状态（例如 `xz MULTITHREAD == LIMITED`）改写为 `UNKNOWN`。
-2. **每 `Context` 执行资格评估（`Context Execution Constraints` -> `entry.eligibility`）：**
+2. **每 `Context` 执行资格评估（`Context Execution Constraints` -> `entry.eligibility`，`COND-01` 已收敛）：**
    - 在 `arcx_capability_query_run(ctx, ...)` 将缓存或实时探测到的固有条目深拷贝至本次 `report` 快照时，按 `ctx->limits` 正交计算：
+   - **明确 `0.1` `MULTITHREAD` 与 `max_threads` 语义分界（`COND-01`）：**
+     1. 现行 `0.1` [`arcx_context_create()`](src/libarcx/core/context.c#L93-L106) 将 `max_threads == 0` 归一化为 `1` 并拒绝任何 `max_threads > 1`；
+     2. `0.1` 中 `ARCX_CAP_FEAT_MULTITHREAD` 最高仅证明 `THREAD_OPTION_ACCEPTED`（不代表实际启动并发工作线程）；
+     3. 因此在 `0.1` 阶段，`MULTITHREAD` 条目的 `execution_eligibility` **仅检验编解码估算内存与当前 Context 是否要求无法提供的硬性内存限制，绝不因 `ctx->limits.max_threads == 1` 自动将 `THREAD_OPTION_ACCEPTED` 判为 `REJECTED_RESOURCE_LIMIT`**；
+     4. 真实多线程并发执行资源规划和 `max_threads` 线程数校验统一延后至 `0.2+` 执行计划阶段（Phase 2+）；
+     5. `entry.state` 始终客观反映后端固有能力，绝不被 Context 预算或 `max_threads` 改写。
 
 | `arcx_cap_eligibility` | 数值 | 产生条件 | `entry.state` 是否改变 | `eligibility_reason` 约定 |
 |---|---:|---|---|---|
 | **`ARCX_CAP_ELIG_NOT_EVALUATED`** | `0` | 固有能力 `entry.state` 为 `UNKNOWN`、`UNSUPPORTED`、`DISABLED` 或 `UNAVAILABLE`（尚未具可用执行基础，不进行 Context 限额放行判定） | 保持原值不变 | `""`（固有原因见 `entry.reason`） |
-| **`ARCX_CAP_ELIG_ELIGIBLE`** | `1` | 固有 `entry.state` 为 `SUPPORTED` 或 `LIMITED`，且与当前 `ctx->limits`（如 `max_codec_memory_bytes`、`max_threads`）兼容 | 保持原值不变 | `""` |
-| **`ARCX_CAP_ELIG_REJECTED_RESOURCE_LIMIT`** | `2` | 固有 `entry.state` 为 `SUPPORTED` 或 `LIMITED`（后端确实有该能力），但受限于当前 `ctx->limits` 不准许在本 `Context` 使用（例如 `Context A` 配置 `max_codec_memory_bytes = 256 KiB` 低于所需估算边界，或要求硬性内存限制而当前编解码器只具备 `LIMITED` 约束能力） | **绝对保持原值（如 `LIMITED`/`SUPPORTED`），绝不篡改为 `UNKNOWN`！** | 非空可读诊断（如 `"ctx.max_codec_memory_bytes (262144) below codec requirement"`） |
+| **`ARCX_CAP_ELIG_ELIGIBLE`** | `1` | 固有 `entry.state` 为 `SUPPORTED` 或 `LIMITED`，且符合当前 `ctx->limits` 编解码内存约束及硬内存限额兼容性（`0.1` `max_threads == 1` 不拒 `THREAD_OPTION_ACCEPTED`） | 保持原值不变 | `""` |
+| **`ARCX_CAP_ELIG_REJECTED_RESOURCE_LIMIT`** | `2` | 固有 `entry.state` 为 `SUPPORTED` 或 `LIMITED`（后端确实有该能力），但受限于当前 `ctx->limits`（如 `max_codec_memory_bytes = 256 KiB` 低于编解码估算下限，或要求强限而编解码器无法提供硬性上限）不准许在本 `Context` 使用 | **绝对保持原值（如 `LIMITED`/`SUPPORTED`），绝不篡改为 `UNKNOWN`！** | 非空可读诊断（如 `"ctx.max_codec_memory_bytes (262144) below codec requirement"`） |
 
 ### 4.2 调用方（如 Policy Engine / `doctor` / `formats`）正确判读准则
 
@@ -416,7 +437,7 @@ ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.
    - **唯一跨线程允许接口：** 仅 `arcx_context_request_cancel(ctx)` 可从其他工作/控制线程并发调用（通过原子 `release` 置位，非异步信号安全）；`arcx_context_destroy(ctx)` 开始前，调用方必须先同步回收所有可能调用 `request_cancel` 的外部线程。
    - **`OPEN-02` 红线维持不变：** 严禁宣称 `0.1` 支持多 `arcx_context` 并发执行用户态 ZIP 归档头部读写。
 2. **两级无环锁序、Single-Flight 与可取消 `arcx_zip_probe_gate`（`D-BM-11`）：**
-   - **细粒度微秒级 `cache_mutex` + `probe_cond`：** 仅保护 L2 指纹核对、热缓存快照拷贝、`in_flight` 表登记与 `active_probe_budget_bytes` 预留会计；**不在持锁状态下执行任何耗时 L4 探针**。同一冷键的多线程并发查询通过 `in_flight` 合并为 **1 次** L4 实探（Single-Flight）。
+   - **细粒度微秒级 `cache_mutex` + `probe_cond` 与 `(cache_key, epoch)` 槽位所有权（`COND-02`）：** 仅保护 L2 指纹核对、热缓存快照拷贝、`in_flight` 表登记与 `active_probe_budget_bytes` 预留会计；**不在持锁状态下执行任何耗时 L4 探针**。同一 `probe_epoch` 内同一冷键的并发请求通过 `(cache_key, epoch)` `in_flight` 槽位合并为 **1 次** L4 实探（Single-Flight）。当其他线程调用 `FORCE_REPROBE` 递增 `epoch`（`1 -> 2`）并清空缓存后，新一代冷探针可立即创建 `(cache_key, 2)` 新槽位；旧探针（`start_epoch = 1`）返回时**仅允许**按 `(cache_key, start_epoch)` 精确清理自己创建的旧槽位及自身预留预算并禁入缓存，**绝不允许**删除、覆盖或误唤醒新 `epoch` 槽位。
    - **零锁嵌套：`cache_mutex` 与 `zip_gate_mutex` 永不嵌套！** 持有 `cache_mutex` 时绝不请求 `zip_gate_mutex`；持有或等待 `zip_gate_mutex` 时绝不持有 `cache_mutex`。
    - **可取消 `arcx_zip_probe_gate`：** 全部 `ARCX_FMT_ZIP` L4 探针在执行时由 `zip_gate_mutex + zip_gate_cond` 串行保护。竞争线程在 `zip_gate_busy == 1` 时调用 `platform/` `arcx_plat_cond_timedwait_ms(..., 5)`（POSIX `CLOCK_MONOTONIC` / Win32 `SleepConditionVariable*`，零 CPU 空转，零 `pthread_barrier_t`）；一旦收到 `arcx_context_request_cancel(ctx)`，线程在 `<= 5 ms` 唤醒周期内（测试预期 `<= 30 ms`）退出等待，释放预算预留，并在重新持 `cache_mutex` 后摘除自己的 `in_flight` 槽位、广播 `probe_cond` 并返 `ARCX_STATUS_CANCELLED`（不阻塞同周期的非 ZIP `tar+zstd` 并行探针）。
    - **同步第三方 CPU 调用不可强行中断：** 一旦已经进入 `libarchive` 同步 C 压缩/解压调用，协同取消只发生在探针循环间隙、自定义流回调与门控等待期，**绝不宣称可强行抢占或 `pthread_cancel` 终止运行中的第三方函数**。
@@ -446,18 +467,18 @@ ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.
 
 | 测试 ID | 覆盖主题 | 测试方法 | 预期能力状态 / 资格 / 错误码 | 量化验收标准 |
 |---|---|---|---|---|
-| **`T-BM-01`** | **API 生命周期、输入校验与枚举防重** | 1) `query_init` 错 `struct_size`/`NULL` 负向测试；2) 遍历 9 个枚举域全部成员值及 `enum_name`；3) 输入 `backend_id=""`/`flags!=0`/`reserved!=0`/`mode=UNSPECIFIED`/`*_INVALID`；4) `get_backend_info`/`get_entry` 错 `index`/`struct_size` 及 `report_free(NULL)` 与多次重复读取 | `OK` 返回 2 静态后端（`libarchive`, `external_process DEFERRED`）；全部非法输入返 `ARCX_STATUS_ERROR` + `ARCX_ERR_INVALID_ARGUMENT`，输出保持未改或 `NULL`；输出条目永无 `*_ANY`/`*_INVALID` | `_Static_assert` + `static_assert` + 运行期逐域无重复断言；所有 `enum_name` 非 `NULL` |
+| **`T-BM-01`** | **API 生命周期、输入校验、`backend_id` 有界检查与枚举防重** | 1) `query_init` 错 `struct_size`/`NULL` 负向测试；2) 遍历 9 个枚举域全部成员值及 `enum_name`（验 `"UNKNOWN"` 不唯一代表枚举，须读数值字段）；3) 输入 `backend_id=""`/超长 `65 B`/非 ASCII/大写/合法 `64 B` 边界、`flags!=0`/`reserved!=0`/`mode=UNSPECIFIED`/`*_INVALID`/`(NONE, NONE)` 及非候选组合；4) `get_backend_info`/`get_entry` 错 `index`/`struct_size` 及 `report_free(NULL)` 与多次重复读取 | `OK` 返回 2 静态后端（`libarchive`, `external_process DEFERRED`）；`(NONE, NONE)` 及非候选组合返 `OK` 与 `0` 条目；`backend_id` `""`/`65 B`/非法字符/`flags`/`mode=0`/`*_INVALID`/`struct_size!=sizeof` 返 `INVALID_ARGUMENT` 且输出保持未改 | `_Static_assert` + `static_assert` + 运行期逐域无重复断言；有界扫描零超长 `strlen` 越界、`enum_name` 越界返 `"UNKNOWN"` PASS |
 | **`T-BM-02`** | **后端缺失安全降级** | 测试桩置 L2 `archive_version_number()==0` 并执行 `query_run` | 查询仍返回 `ARCX_STATUS_OK`，`libarchive` 状态与条目全部为 `ARCX_CAP_STATE_UNAVAILABLE` | `0` 空指针解引用、`0` 崩溃、CTest 退出 `0` |
-| **`T-BM-03`** | **L2 运行时符号与缺库诚实性** | 真实链接依赖库 + 桩模拟 `archive_zstd_version()` / `archive_openssl_version()` / `archive_cng_version()` 为 `NULL` | 对应压缩写/读及加密读立即报 **`UNAVAILABLE`**（`MEDIUM`/`HIGH`），禁止流向 L4 外部回退 | `evidence_source` 与真实库版本号指纹逐项核对一致 |
+| **`T-BM-03`** | **L2 运行时符号、缺库与跨平台 `AES` 诚实性** | 真实链接依赖库 + 桩模拟 `archive_zstd_version()` / `archive_openssl_version()` / `archive_cng_version()` 为 `NULL`（含 Linux `PORTABLE OPENSSL=OFF` vs Windows `PORTABLE CNG=ON`） | Linux `PORTABLE` (`OPENSSL=OFF`) `AES READ` 必报 **`UNAVAILABLE`**；Windows `PORTABLE` (`CNG=ON`) 依 CNG 运行时检测+加密微样本实证判定（不可仅凭编译开关标 `SUPPORTED`）；缺库禁止流向 L4 外部回退 | `evidence_source` 与真实库版本号指纹逐项核对一致 |
 | **`T-BM-04`** | **L2 vs L1 漂移与版本越界** | 模拟 L2 `3.7.x` 与 `3.9.x (> 3008011)` | `L2 != L1` 触发指纹刷新使旧缓存失效；超 `3.8.11` 保留 `POLICY_INVARIANT`，高风险不可自证项（如 `xz codec_mem`）降为 **`UNKNOWN (LOW)`** | 指纹摘要字段变更、`UNKNOWN` 附版本边界诊断原因 |
-| **`T-BM-05`** | **缓存隔离 & `state` vs `eligibility` 正交解耦** | `Context A (256 KiB)` 与 `Context B (512 MiB)` 顺序及反向交错查 `xz MT`、`tar+zstd`、`xz -T4`、`LARGE_FILE` | `xz -T4` / `LARGE_FILE` 保持 `state=UNKNOWN` + `eligibility=NOT_EVALUATED`；**`xz MT` 在 A 与 B 中 `entry.state` 均保持客观 `LIMITED`（绝不改 `UNKNOWN`），而 `A` 产出 `eligibility=REJECTED_RESOURCE_LIMIT`、`B` 产出 `ELIGIBLE`** | 白盒断言缓存键零 `max_codec_memory_bytes`；A 不污染缓存且不窃取 B 的 `ELIGIBLE` |
-| **`T-BM-06`** | **L4 分层证据与 `STREAM_WRITE` 四分支** | 执行 `T-BM-06a..06e`：`READ`/`WRITE`、`STREAM_READ (seek_cb=NULL)`、`STREAM_WRITE` 四写分支（含 `bytes_per_block=0` 及短写闭环）、`threads=2` / `compression-level=3`、`AES` 读至 `data_block()` + 错密拒绝、`codec_mem`、`LARGE_FILE` | `tar_ustar`=`LIMITED`；`7zip STREAM_READ`=`UNSUPPORTED`；`zip STREAM_READ`=`LIMITED`；**`zstd`/`xz MULTITHREAD` 与 `COMPRESSION_LEVEL` 严格标 `LIMITED`**；`ZipCrypto`/`0.1 AES WRITE`=`DISABLED`；`LARGE_FILE`=`UNKNOWN` | 全 4 写分支覆盖计数及载荷字节逐一还原核对一致（四工具链分支 1 实测可进入） |
+| **`T-BM-05`** | **缓存隔离 & `state` vs `eligibility` 正交解耦（`COND-01`）** | `Context A (256 KiB, max_threads=1)` 与 `Context B (512 MiB, max_threads=1)` 顺序及反向交错查 `xz MT`、`tar+zstd`、`xz -T4`、`LARGE_FILE` | `xz -T4` / `LARGE_FILE` 保持 `state=UNKNOWN` + `eligibility=NOT_EVALUATED`；**`xz MT` 在 A 与 B 中 `entry.state` 均保持客观 `LIMITED`（绝不改 `UNKNOWN`），`0.1` 不因 `max_threads==1` 拒 `THREAD_OPTION_ACCEPTED`，`A` 产出 `REJECTED_RESOURCE_LIMIT`、`B` 产出 `ELIGIBLE`** | 白盒断言缓存键零 `max_codec_memory_bytes`/`max_threads`；A 不污染缓存且不窃取 B 的 `ELIGIBLE` |
+| **`T-BM-06`** | **L4 分层证据、`STREAM_WRITE` 四分支与跨平台 `AES READ`** | 执行 `T-BM-06a..06e`：`READ`/`WRITE`、`STREAM_READ`、`STREAM_WRITE` 四写分支、`threads=2`/`compression-level=3`、`AES` 读至 `data_block()` + 错密拒绝（区分 Linux `OPENSSL=OFF` vs Windows `CNG=ON`）、`codec_mem`、`LARGE_FILE` | `tar_ustar`=`LIMITED`；`7zip STREAM_READ`=`UNSUPPORTED`；`zip STREAM_READ`=`LIMITED`；**`zstd`/`xz MULTITHREAD` 与 `COMPRESSION_LEVEL` 严格标 `LIMITED`**；**Linux `PORTABLE` `AES READ`=`UNAVAILABLE`，Windows `PORTABLE` `AES READ` 依 CNG 检测与真实解密实证（缺实证保守 `UNKNOWN`/`UNAVAILABLE`）**；`ZipCrypto`/`0.1 AES WRITE`=`DISABLED`；`LARGE_FILE`=`UNKNOWN` | 全 4 写分支覆盖计数及载荷字节逐一还原核对一致；两端 `AES READ` 状态匹配真实依赖与样本证据 |
 | **`T-BM-07`** | **`ARCHIVE_WARN` 分因映射** | `07a` 缺原生库/确认外部回退 WARN vs `07b` 选项/配置/功能 WARN | 均立刻 `archive_*_free()` 禁入 `open` 并保留 `archive_error_string()`；`07a`=`UNAVAILABLE`、`07b`=`UNSUPPORTED`/`LIMITED`（禁全标 `UNAVAILABLE`） | `ASan+LSan` `0` 泄漏、`0` 子进程、`reason` 含底层警告串 |
 | **`T-BM-08`** | **禁止 API 与精确导出白名单审计** | Linux `nm -u`/`nm -D`/`readelf`；Windows `llvm-readobj --coff-exports`/`dumpbin` | 零禁用符号引用；**`libarcx` 导出精确白名单 `38/38`**（零 `archive_*`/`utf8proc_*`/内部符号泄漏） | 审计脚本精确匹配 `38/38`，`0` 违规符号 |
 | **`T-BM-09`** | **无外部进程实证** | Linux `strace -f -e trace=process` + 投毒 Canary `PATH`；Windows `Win32 Job Object (ActiveProcessLimit=1)` + Canary `PATH` | Linux `fork/vfork/child execve == 0`；Windows `TotalProcesses == 1`；Canary 命中 `== 0` | 两端隔离进程统计日志 `PASS` |
 | **`T-BM-10`** | **零磁盘副作用验证** | 空 CWD + 私有 `TMPDIR` + Linux `strace -e trace=%file` 跑全量探针 | CWD 与 `TMPDIR` 文件创建数 `== 0` | 目录前/后快照 diff 为空、`0` 临时文件写入 |
 | **`T-BM-11`** | **`STREAM_WRITE` 异常回调、超时与越界拒续** | 四写入分支下注入 `write_cb` 返 `0` / `-1`、`close_cb` 返错、适配器内部 `ret > len` 及 `max_elapsed_ms` 检查点超时 | `0`/`-1` 立即返 `ARCHIVE_FATAL`（看门狗无死循环）；`ret > len` 立刻设错拒绝续写（禁截断）；超时返 `ARCX_ERR_RESOURCE_LIMIT`；失败结果禁入缓存 | `detect_leaks=1` `0` 泄漏；预留预算计数器精确回 `0` |
-| **`T-BM-12`** | **缓存键、Epoch 隔离与跳过禁缓存** | 两次 `LAZY`；指纹 4 维分别注入变化；`FORCE_REPROBE` 与慢冷探针并发撞 `epoch`；触发预算不足跳过 | 热命中 `0` 重探；指纹变动立即失效；`start_epoch != state.probe_epoch` 过时结果丢弃不入缓存；跳过不写缓存；旧 `report` 在 `FORCE_REPROBE` 后读值不变有效 | 白盒 `probe_counter` 与 `epoch` 计数器精确匹配 |
+| **`T-BM-12`** | **缓存键、`(cache_key, epoch)` 隔离、`SHALLOW` 确定性与跳过禁缓存（`COND-02`/`03`）** | 1) 两次 `LAZY`；2) 指纹 4 维变更；3) **`T-BM-12c`**：Thread A 在 `epoch=1` 注册并运行慢探针，Thread B 执行 `FORCE_REPROBE` (`epoch=2`)，Thread C 在 `epoch=2` 注册同 `cache_key`，Thread A 最后返回清理；4) 热 L4 缓存存在后再查 `SHALLOW`；5) 预算不足跳过 | 热命中 `0` 重探；指纹变动失效；**Thread A 仅清理 `(cache_key, 1)` 且禁止写入缓存，绝不删除/覆盖/误唤醒 Thread C 的 `(cache_key, 2)` 槽位**；**`SHALLOW` 即使缓存已有热 L4 也仅返 L1–L3**；预算跳过不入缓存；旧 `report` 有效 | 白盒 `probe_counter`、`in_flight` 槽位 `(key, epoch)` 与 `budget == 0` 精确匹配 |
 | **`T-BM-13`** | **全阶段并发、共享预算、`T-BM-13d` ZIP 锁取消** | `T-BM-13a..13e`：`8` 线程 Single-Flight；ZIP+非 ZIP 共享 `<= 32 MiB`；A/B 交错读资格；`T-BM-13d` B 等待慢 ZIP Gate 期间被主线程 `request_cancel(ctx_b)` 同时 C 跑非 ZIP；销毁期唤醒所有等待者 | Single-Flight 仅跑 `1` 次；活跃预算峰值严格 `<= 32 MiB` 且退出归 `0`；C 零阻塞先完成；**B 在 `<= 30 ms` 返 `ARCX_STATUS_CANCELLED` 并彻底清理 `in_flight` 与预算**；TSan **零 suppression `exit=0`** | Linux Clang `TSan` `0` 警告退出 `0` + Windows MSVC/Clang 并行压测全过 |
 | **`T-BM-14`** | **OOM 故障注入 & 成对回滚** | 分配器故障注入遍历第 `0..N` 次 `malloc`/`realloc`（覆盖并发预约与 `in_flight` 占位中路径） | 任一点失败均返回 `ARCX_STATUS_ERROR`、`*out_report == NULL`、`out_err == NULL` 不崩、全局缓存零污染、`active_probe_budget_bytes == 0` | `LSan` `0` 泄漏、预算归 `0` 断言 100% 通过 |
 | **`T-BM-15`** | **C11/C++17 ABI（含 `-fshort-enums`）与跨工具链矩阵** | Linux GCC/Clang（`PORTABLE`/`SYSTEM`、`ASan+UBSan`、零 suppression `TSan`）、Windows MSVC/Clang（`PORTABLE` `archive.lib`+`libzs.lib`）、独立 `find_package`/`pkg-config` 正常 C11/C++17 及 **`-fshort-enums` C11/C++17 消费者** | 四平台 `-Werror` / `/WX` 零警告、`ARCX_API_FROZEN == 0`、`-fshort-enums` 消费者链接正常构建库且结构体/参数 `int32_t` 无 ABI 偏移错误、`38/38` 白名单全过 | C11 & C++17（常规 + `-fshort-enums`）静态/动态消费者全部 `PASS` |
@@ -474,7 +495,7 @@ ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.
 | **`OPEN-02`** | **`PARTIAL` / `TO_VALIDATE`** | `libarchive 3.8.11` ZIP `mktime`/`localtime_r` 引发 `libc` TSan 竞态。**`0.1` 依然严禁多 `arcx_context` 并发 ZIP 头部操作**；`arcx_zip_probe_gate` 仅串行保护 Backend Manager 内部 L4 ZIP 探针。 |
 | **`OPEN-03`** | **`DEFERRED`** | macOS `APFS` 实卷与 `.dylib` 符号导出尚未上机实测。 |
 | **`OPEN-04`** | **`NOT_TESTED` / `PLANNED`** | `ARCX` 商标/包名/域名查重及正式私密安全响应通道尚未建立。 |
-| **`OPEN-CI-01`** | **`CLOSED (R4)`** | 历史 Run `49280825916` 曾记录云端 Windows Clang 回退 `LLVM 22.1.8`；当前 `R4`–`R4-C3-F2`（`433459f3aabb139f19404639c5b9df2e088deef8` · Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) **`8/8 PASS`**）已全矩阵统一 `LLVM 23.1.7`（Windows/Linux 均校验官方 SHA-256、零 `22.1.8` 回退）并关闭 `OPEN-CI-01`。其余独立剩余风险（`bzip2` SHA-256 `UNRESOLVED`、`COND-01`–`COND-04` 与未实测 `D-BM-19` 运行时 ABI）见 [`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md) 与 [`P1-03-02-EXTERNAL-REVIEW.md`](P1-03-02-EXTERNAL-REVIEW.md)。 |
+| **`OPEN-CI-01`** | **`CLOSED (R4)`** | 历史 Run `49280825916` 曾记录云端 Windows Clang 回退 `LLVM 22.1.8`；`R4`–`R4-C3-F2`（`433459f3aabb139f19404639c5b9df2e088deef8` · Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) **`8/8 PASS`**）与文档 Run [`49760050682`](https://github.com/xiaokanchengyang/arcx/actions/runs/49760050682)（**`8/8 PASS`**）已全矩阵统一官方 `LLVM 23.1.7` + 官方 SHA-256 校验（零 `22.1.8` 回退）并关闭 `OPEN-CI-01`；`COND-01`–`COND-04` 已于 `P1-03-02-COND-CLOSE` 全部标为 **`RESOLVED`**（正式批准状态仍维持 `PENDING_APPROVAL`）。 |
 | **`OPEN-P103-03`–`05`** | **`TO_VALIDATE`** | 待 `P1-03-02` 编码完成后实测：L4 冷启动/全量探针耗时、并发 `T-BM-13d` 零 suppression TSan `exit=0` 与 L2 运行时指纹变动失效。 |
 | **`TO_REVIEW`（`P1-02A` 旧项）** | **`UNFROZEN / TO_REVIEW`** | `arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 继续保留在原有 30 符号中，待 `0.2+` 操作层落地前复评去留。 |
 
@@ -486,8 +507,8 @@ ARCX_CAP_STATIC_ASSERT(offsetof(arcx_capability_entry, reserved) == 72u, "entry.
 3. **禁止更改** `ARCX_API_FROZEN`（必须保持 `0`）；
 4. **禁止开始** L1–L4 实际探测 C 业务代码及归档读写/压缩/解压实现。
 
-> **批准签署检查项（待外部审查回复）：**
+> **最终批准签署检查项（`P1-03-02 DESIGN CONDITIONS RESOLVED / READY FOR FORMAL EXTERNAL APPROVAL`，当前状态 `API APPROVAL = PENDING_APPROVAL`）：**
 > - [ ] 批准上述 **8** 个拟议公开函数原型及参数/错误契约（含 `D-BM-19` `arcx_capability_enum_name(int32_t kind, int32_t value)`，维持 `8` 个符号不增，白名单由 `30` 扩至 `38`）；
 > - [ ] 批准 `arcx_capability_query`（`48 B`）/ `arcx_backend_info`（`56 B`）/ `arcx_capability_entry`（`80 B`）固定宽度 `int32_t` ABI 布局、`0.1` 严格 `struct_size` 匹配策略与生命周期所有权契约；
-> - [ ] 批准 9 个能力语义枚举域 + `arcx_cap_enum_kind` 选择器定值及 `*_ANY=0` / `*_INVALID=0x7FFFFFFF` / `execution_eligibility` 正交分离模型；
+> - [ ] 批准 9 个能力语义枚举域 + `arcx_cap_enum_kind` 选择器定值、`*_ANY=0` / `*_INVALID=0x7FFFFFFF` / `execution_eligibility` 正交分离模型及已收敛的 `COND-01`–`COND-04` 规则；
 > - [ ] 批准按 `T-BM-01`–`T-BM-15` 授权启动 `P1-03-02` Backend Manager 实现阶段（仍维持 `ARCX_API_FROZEN == 0` 且不进入归档业务读写）。

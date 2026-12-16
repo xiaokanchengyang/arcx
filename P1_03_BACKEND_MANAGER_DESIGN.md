@@ -1,14 +1,13 @@
 # ARCX `P1-03-00-R2` Backend Manager 设计终审最终交付包
 
-- **文档状态：** **`P1-03-00-R2 DESIGN REVIEW REQUIRED`**（设计终审一致性修订 — **未生成任何 `src/libarcx/backend/`、`src/libarcx/capability/` 或 `include/arcx/capability.h` 代码**）
+- **文档状态：** **`PROPOSED_FOR_REVIEW`**（`P1-03-02-COND-CLOSE` 已完成 `COND-01`–`COND-04` 收敛修订，等待正式外部审批 — **未生成任何 `src/libarcx/backend/`、`src/libarcx/capability/` 或 `include/arcx/capability.h` 代码**）
 - **仓库：** `https://github.com/xiaokanchengyang/arcx`
 - **基线：** 分支 `phase1-p1-02b-path-engine`
   - **R1 历史基线：** `7e11d34` · GitHub Actions Run [`48936765730`](https://github.com/xiaokanchengyang/arcx/actions/runs/48936765730)（4/4 PASS）
   - **R2 初审基线：** `0f8debb` · GitHub Actions Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（4/4 PASS）
-  - **R2-C1 修订前基线：** `086d08dcad09e78339f8fd05355cc08b7dede935` · Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)（4/4 PASS）
-  - **R2-C1 最终一致性提交：** **`df91476f8462844b246a5db754d5c205cdfbee48`** · Run [`48944499124`](https://github.com/xiaokanchengyang/arcx/actions/runs/48944499124)（**仅验证既有 `P1-01A`/`P1-02A`/`P1-02B` 构建与流水线，不代表尚未实施的 Backend Manager 或 `libarchive` 集成**）
-  - **`P1-03-01` 依赖工程实建验收：** **`6335db885342f61d570752d106c549170ed0eaf0`** · Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（全 **8/8 Job `PASS`**；正式收口提交 `68184dbd96f2a3c4401bef6854535f7e34467c0d`，`ACCEPTED / PASS`）
-  - **当前门禁阶段：** **`P1-03-02` API 审批准备就绪（`PENDING EXTERNAL APPROVAL`，完整 8 符号 C11 原型、ABI 布局、所有权与测试契约见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)；未获外部批准前绝不创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`）**
+  - **R2-C1 提交：** `df91476f8462844b246a5db754d5c205cdfbee48` · Run [`48944499124`](https://github.com/xiaokanchengyang/arcx/actions/runs/48944499124)（仅验证既有 `P1-01A`/`P1-02A`/`P1-02B`）
+  - **`P1-03-01` 依赖工程实建验收：** R3 `6335db885342f61d570752d106c549170ed0eaf0` · Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（`8/8 ACCEPTED / PASS`）；**R4 代码验证基线 `433459f3aabb139f19404639c5b9df2e088deef8` · Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464)（`8/8 PASS`，[`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md) 闭环并关闭 `OPEN-CI-01`）**；上一文档提交 `ca5c264`（Run [`49760050682`](https://github.com/xiaokanchengyang/arcx/actions/runs/49760050682) `8/8 PASS`）
+  - **当前门禁阶段：** **`P1-03-02` 设计条件收敛就绪（`PENDING_APPROVAL`，[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 与 [`P1-03-02-EXTERNAL-REVIEW.md`](P1-03-02-EXTERNAL-REVIEW.md)；未获外部正式批准前绝不创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`）**
 - **公共 C API 状态：** **`ARCX_API_FROZEN == 0`**，当前保持 **30/30** 精确公开导出符号不变
 - **关联设计与决策：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-19`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
 
@@ -45,9 +44,9 @@
 
 ### 3.2 三分资源模型、独立 Probe Resource Budget 真实边界与 `execution_eligibility`（`D-BM-10`, `D-BM-14`, `D-BM-15`）
 
-1. **`Backend Intrinsic Capability` vs `Context Execution Constraints`（`capability_state != execution_eligibility`）：**
-   - **缓存键：** `(backend_id, format_id, filter_id, operation, feature, runtime_fingerprint_digest, probe_protocol_version)`，校验 `start_epoch == state.probe_epoch`。**`ctx->limits.max_codec_memory_bytes` 严禁入键！**
-   - Low-budget Context（如 `Context A: 256 KiB`）与 High-budget Context（`Context B: 512 MiB`）读取到的固有 **`entry.state` 始终客观一致（如 `xz MT` 保持 `LIMITED`，绝不因 `Context A` 改写成 `UNKNOWN`）**；各自预算约束仅独立计算在私有 `report` 的 **`entry.eligibility`**（`ELIGIBLE` / `REJECTED_RESOURCE_LIMIT` / `NOT_EVALUATED`）与 **`entry.eligibility_reason`** 中！
+1. **`Backend Intrinsic Capability` vs `Context Execution Constraints`（`capability_state != execution_eligibility`，`COND-01` 已收敛）：**
+   - **缓存键：** `(backend_id, format_id, filter_id, operation, feature, runtime_fingerprint_digest, probe_protocol_version)`，并按 **`(cache_key, epoch)`** 管理 `in_flight` 槽位（`COND-02`：旧代过时探针仅清理自己旧 `(cache_key, start_epoch)` 槽位，绝不误删新 `epoch` 槽位）。**`ctx->limits.max_codec_memory_bytes` 与 `max_threads` 绝不入缓存键！**
+   - Low-budget Context（如 `Context A: 256 KiB`）与 High-budget Context（`Context B: 512 MiB`）读取到的固有 **`entry.state` 始终客观一致（如 `xz MT` 保持 `LIMITED`，绝不因 `Context A` 或 `max_threads == 1` 改写成 `UNKNOWN`）**；在 `0.1` 仅探测能力阶段，`MULTITHREAD` (`THREAD_OPTION_ACCEPTED`) 的 **`entry.eligibility`** 仅检验编解码估算内存与硬内存限制兼容性（不因 `0.1` `ctx->limits.max_threads == 1` 判为 `REJECTED_RESOURCE_LIMIT`，真实线程数规划留待 `0.2+` 执行期），结果写入私有 `report` 的 `entry.eligibility` 与 `eligibility_reason`！
 2. **五域分离的 Probe Resource Budget（明确非 OS 硬 RSS 限制）：**
    - **1) Probe Output Buffer：** 初始 `64 KiB`，硬上限 `<= 1 MiB`；
    - **2) Codec Internal Memory & 可追溯 `est_probe_bytes`：** 单探针编码估算上限 **`<= 16 MiB`**，**禁止任意拍脑袋估算**，各算法须具明确来源（保守估算 = 算法理论/默认工作状态上界 × 安全余量）：
@@ -71,7 +70,7 @@
 | **`CORE_OP`: `READ` / `WRITE`** | `WRITE`：显式开关 + `16B` 样本写入 `== ARCHIVE_OK`（零 `WARN`）；`READ`：使用 `.rodata` 内置独立微样本（及闭环对照样本）调 `archive_read_open_memory` 逐字节校验读回 | `tar_ustar` -> **`LIMITED`**（L3 100/155B 限制）；任一步错 -> **`UNSUPPORTED`** / 缺库 -> **`UNAVAILABLE`** |
 | **`CORE_OP`: `STREAM_READ`** | 必走 `archive_read_open()` 自定义分块读回调，**`seek_cb = NULL` 且 `skip_cb = NULL`**（严禁 `open_memory` 替代） | `zip` 必验 `size_is_set()==0` -> **`LIMITED`**；`7zip` 报 `Seek error` -> **`UNSUPPORTED`** |
 | **`CORE_OP`: `STREAM_WRITE`** **`[D-BM-13, D-BM-16]`** | 严禁仅靠 `archive_write_open_memory()` 替代非可寻址流写入契约！必须使用 **`archive_write_open(a, &sink, open_cb, write_cb, close_cb)`（无 seek/skip 回调）**，覆盖 `libarchive 3.8.11` `archive_write.c` 全部 4 条写入分支：<br>1) **Branch 1 (`buffer_size == 0`, `archive_write_client_open() 389-399` 调用 `malloc(0)`, `write 430-440`)** 与 **Branch 3 (直接整块写, `475-483`)**：均无上游 overrun 检查，且 **`C2-03` 注意：C 标准不保证 `malloc(0)` 恒非空**，必须在 Linux GCC/Clang 与 Windows MSVC/Clang 实测 `bytes_per_block=0` 能否稳定进入，未覆盖工具链标 `TO_VALIDATE` 且不得篡改上游源码；<br>2) **Branch 2 (缓冲刷出, `443-473`)** 与 **Branch 4 (`archive_write_client_close()`, `522-581`)**：含上游 `bytes_written > to_write` overrun 检查；<br>3) **`C2-02` 严格失败关闭回调契约：** `0 < ret <= len` 正常短写继续提交；`ret == 0` 立即失败禁止无限循环；`ret < 0` 置错失败；**内部返回 `ret > len` 视为内部适配器契约违规，立刻设错拒绝继续写入并传播失败销毁句柄（严禁把非法 overrun 截断成合法短写！）**。 | 四分支正常写还原通过（且无 L3 路径限制如 `tar_ustar`）-> **`SUPPORTED + HIGH`**（若某平台 `malloc(0)==NULL` 无法稳入 Branch 1，仅能保守按实际可测路径报告，不虚宣全平台覆盖 Branch 1）；回调违规/故障精准传播且 0 泄漏 |
-| **`ENCRYPTION_READ` / `WRITE`** | `READ`：必用内置加密微样本跑通 `add_passphrase` + **`archive_read_data_block()` 解密比对** + 错密/无密拒读 | 缺 OpenSSL/CNG -> **`UNAVAILABLE`**；`ZipCrypto WRITE` 永久 **`DISABLED`**；`0.1` `AES WRITE` **`DISABLED`** |
+| **`ENCRYPTION_READ` / `WRITE`** | `READ`：必用内置加密微样本跑通 `add_passphrase` + **`archive_read_data_block()` 解密比对** + 错密/无密拒读 | **Linux `PORTABLE`** (`OPENSSL=OFF`) -> **`UNAVAILABLE`**；**Windows `PORTABLE`** (`CNG=ON`) -> 禁直接套用 Linux 预期亦禁只凭编译开关报 `SUPPORTED`，须依 L2 CNG 检测 + 真实加密微样本解密实证判定（证据不足保守返 **`UNKNOWN` / `UNAVAILABLE`**）；`ZipCrypto` & `0.1 AES WRITE` -> **`DISABLED`** |
 | **`CODEC_MEMORY_LIMIT`** | 算法自身天然有界 `<= 8 MiB`（`gzip`/`bzip2`/`lz4`）-> **`SUPPORTED`** | `zstd` -> **`LIMITED (128 MiB)`**；`xz`/`lzma`/`lzip`/`7z`/`zipx` (`[3008000, 3008011]`) -> **`UNSUPPORTED`**（超 `3.8.11` 无超限拒绝证据 -> **`UNKNOWN`**） |
 | **`LARGE_FILE` / 未测扩展** | 未运行对应内存往返探针的 `SPARSE_FILES`/`SYMLINK`/`HARDLINK`/`RANDOM_ACCESS`（非 `tar`），或不可靠微测的 **`LARGE_FILE`** | 一律诚实保留 **`UNKNOWN` (`LOW`)**；`tar` 顺序容器 `RANDOM_ACCESS` -> **`UNSUPPORTED`** |
 
@@ -108,7 +107,7 @@
    - **完整接口审批契约已独立成卷：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)（逐一冻结拟议 C11 原型、失败关闭输出规则、全部 10 组枚举、4 结构体 `struct_size`/`version`/`reserved` ABI 布局与 8 项生命周期/所有权解答）；
    - 8 个拟议符号保持不变：`arcx_capability_query_init`、`arcx_capability_query_run`、`arcx_capability_report_free`、`arcx_capability_report_get_backend_count`、`arcx_capability_report_get_backend_info`、`arcx_capability_report_get_entry_count`、`arcx_capability_report_get_entry`、`arcx_capability_enum_name`；
    - **`arcx_capability_entry` 新增正交资格字段（`D-BM-15`）：** 在结构体内携带 `arcx_cap_state state`（纯固有能力，永不被 Context 预算篡改）以及独立的 `arcx_cap_eligibility eligibility`（`NOT_EVALUATED=0`、`ELIGIBLE=1`、`REJECTED_RESOURCE_LIMIT=2`）与 `const char *eligibility_reason`，同时将 `ARCX_CAP_ENUM_ELIGIBILITY=9` 纳入 `arcx_capability_enum_name`；
-   - 统一仅用 `ARCX_CAP_PROBE_*`，`query.backend_id` 为调用期借用 NUL 结尾 ASCII（`NULL` 全选，`""` 拒报 `ARCX_ERR_INVALID_ARGUMENT`）；
+   - 统一仅用 `ARCX_CAP_PROBE_*`；`SHALLOW` 严格只走静态注册表+L1–L3（即便有热 L4 缓存也不返回 L4 结果）；`(NONE, NONE)` 返 `OK` 与 `0` 条目，`*_ANY` 仅枚举显式候选矩阵；`query.backend_id` 采用有界扫描（上限 **`64` B**、仅 `[a-z0-9_]`、`""`/超长/非 ASCII/未注册均拒 `ARCX_ERR_INVALID_ARGUMENT`）；`arcx_capability_enum_name()` 返 `"UNKNOWN"` 不唯一代表具体状态，调用方必读数值字段（`COND-03`/`COND-04`）；
    - **完整枚举无冲突与固定宽度 ABI（`D-BM-18` / `D-BM-19`）：** 公开结构体枚举字段与 `arcx_capability_enum_name(int32_t kind, int32_t value)` 均统一使用固定宽度 `int32_t`（结构体 `48B` / `56B` / `80B` @ 64-bit，0 隐藏填充，附 C11 `_Static_assert` + C++17 `static_assert` 核验 `sizeof`/`offsetof`/`_Alignof` 及 `-fshort-enums` 消费者链接验证），`0.1` 采用 `struct_size` 严格精确匹配策略，明确 `arcx_cap_enum_kind` 为 9 枚举域选择器而非第 10 域，详细审计表见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) §2；`*_ANY (0)` 严禁出现在输出 `entry`；`ARCX_CAP_PROBE_UNSPECIFIED (0)` 与 `*_INVALID (0x7FFFFFFF)` 严禁作为合法输入或输出。
 
 ---
@@ -124,11 +123,11 @@
    - `OPEN-02` (`PARTIAL` / `TO_VALIDATE`)：`libarchive 3.8.11` ZIP `mktime`/`localtime_r` `libc` TSan 竞态；
    - `OPEN-03` (`DEFERRED`)：macOS `APFS` 与 `.dylib` 实机验证延期；
    - `OPEN-04` (`NOT_TESTED` / `PLANNED`)：`ARCX` 命名与安全响应渠道未建；
-   - `OPEN-CI-01`：Windows CI 外部 LLVM 安装包缺少 SHA-256 校验；
-   - `OPEN-P103-03`–`OPEN-P103-05` (`TO_VALIDATE`)：待 `P1-03-01+` 实测的 L4 耗时基准、并发 TSan（含 `T-BM-13d`）及 L2 指纹变动热失效。
+   - `OPEN-CI-01`：**`CLOSED / RESOLVED`**（Run `49726913464` 8/8 PASS 全矩阵已统一官方 `LLVM 23.1.7` + SHA-256 校验，移除 `22.1.8` 回退，见 [`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md)）；
+   - `OPEN-P103-03`–`OPEN-P103-05` (`TO_VALIDATE`)：待 `P1-03-02` 编码完成后实测的 L4 耗时基准、并发 TSan（含 `T-BM-13d`）及 L2 指纹变动热失效。
 
 ---
 
 > **最终结论：**
-> **`P1-03-00-R2 DESIGN APPROVED FOR P1-03-01 DEPENDENCY CLOSURE; P1-03-02 API APPROVAL PENDING`**
-> `P1-03-01` 依赖集成已于 `6335db8`（Run `49280825916` 8/8 `PASS`，收口 `68184db`）达成 `ACCEPTED / PASS`。当前仍严格保持零 `src/libarcx/backend/`、`src/libarcx/capability/` 与 `include/arcx/capability.h` 代码、`ARCX_API_FROZEN == 0` 与精确 30 导出符号不变。等待外部独立审查正式批准 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 后，再授权开启 `P1-03-02` Backend Manager 实现。
+> **`P1-03-02 DESIGN CONDITIONS RESOLVED / READY FOR FORMAL EXTERNAL APPROVAL`**
+> `P1-03-01` 与 `R4` 收口均已通过 8/8 云端 CI（[`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) / [`49760050682`](https://github.com/xiaokanchengyang/arcx/actions/runs/49760050682)），`COND-01`–`COND-04` 已全部收敛落地。在取得正式批准前，仍严格保持 `API APPROVAL = PENDING_APPROVAL`、`ARCX_API_FROZEN == 0`、`EXPORT SYMBOLS = 30`、零 `src/libarcx/backend/`、`src/libarcx/capability/` 与 `include/arcx/capability.h` 代码。

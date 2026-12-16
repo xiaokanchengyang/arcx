@@ -1,7 +1,7 @@
 # ARCX `Backend Manager` 与四层能力探测架构规范（`P1-03-00-R2`）
 
-- **状态：** `PROPOSED_FOR_REVIEW`（**`P1-03-00-R2 DESIGN REVIEW REQUIRED`** — 本阶段**仅设计终审修订**，未实现任何 C 代码）
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 前基线 `086d08d` (`48941701765`) · **R2-C1 修订提交 `df91476f8462844b246a5db754d5c205cdfbee48` (`48944499124`)** · **`P1-03-01` 依赖集成已正式 `ACCEPTED / PASS`（`6335db8`，Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) 全 8/8 `PASS`，收口 `68184db`）**
+- **状态：** `PROPOSED_FOR_REVIEW`（`P1-03-02-COND-CLOSE` 已收敛 **`COND-01`–`COND-04`**；**待外部正式批准**，未实现任何 C 代码）
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 `df91476` (`48944499124`) · **`P1-03-01` R3 `6335db8` (`49280825916` 8/8 `ACCEPTED / PASS`)** · **`P1-03-01-R4` 代码验证基线 `433459f` (`49726913464` 8/8 `PASS`，[`P1-03-01-R4-CLOSE.md`](../../P1-03-01-R4-CLOSE.md) 已关闭 `OPEN-CI-01`)** · 上一文档提交 `ca5c264` (`49760050682` 8/8 `PASS`)
 - **阶段边界（`C2-05`）：** **`P1-03-01`** 已完成验收（零公共 API/零导出变更）；进入 **`P1-03-02`** 创建 `include/arcx/capability.h` 与实施 Backend Manager C 代码前，必须先经外部独立审批通过 [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)（8 个拟议导出符号及完整 ABI 契约）。
 - **关联文档：** [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)、[`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-19`）、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
 
@@ -72,10 +72,10 @@ arcx_result_status (*probe_micro_l4)(
    - **`Backend Intrinsic Capability`（全局共享缓存）：** 记录后端客观固有能力，严格归属于唯一缓存键：
      `cache_key = (backend_id, format_id, filter_id, operation, feature, runtime_fingerprint_digest, probe_protocol_version)`
      **`arcx_context` 的 `max_codec_memory_bytes` / `max_total_size_bytes` / `max_elapsed_ms` 绝不参与该缓存键！**
-   - **`Context Execution Constraints` 与独立 `execution_eligibility`（per-Context 非缓存字段）：** `capability_state != execution_eligibility`！在 `arcx_capability_query_run(ctx, ...)` 构造**本次私有** `arcx_capability_report` 时，**`entry.state` 始终保持真实的后端固有能力状态（例如 `xz MT` 保持 `LIMITED`，绝不因 Context A 预算不足而被篡改为 `UNKNOWN`）**；同时针对 `ctx->limits` 独立评估 **`entry.eligibility`**：
+   - **`Context Execution Constraints` 与独立 `execution_eligibility`（per-Context 非缓存字段，`COND-01` 已收敛）：** `capability_state != execution_eligibility`！在 `arcx_capability_query_run(ctx, ...)` 构造**本次私有** `arcx_capability_report` 时，**`entry.state` 始终保持真实的后端固有能力状态（例如 `xz MT` 保持 `LIMITED`，绝不因 Context 预算或 `max_threads` 被篡改为 `UNKNOWN`）**；同时针对 `ctx->limits` 独立评估 **`entry.eligibility`**：
      - `ARCX_CAP_ELIG_NOT_EVALUATED (0)`：固有能力自身处于 `UNKNOWN`/`UNSUPPORTED`/`DISABLED`/`UNAVAILABLE` 时置位；
-     - `ARCX_CAP_ELIG_ELIGIBLE (1)`：当前 `ctx->limits` 允许执行该能力；
-     - `ARCX_CAP_ELIG_REJECTED_RESOURCE_LIMIT (2)`：后端具备该能力，但 `ctx->limits`（如 `max_codec_memory_bytes = 256 KiB` < 所需估算下限或要求强限而 `libarchive` 无可限能力）拒绝执行，`eligibility_reason` 注明拒绝原因。
+     - `ARCX_CAP_ELIG_ELIGIBLE (1)`：当前 `ctx->limits`（编解码内存限额及硬内存限制要求）允许使用该能力。**`COND-01` 明确规则：** 在 `0.1` 仅探测能力阶段，`MULTITHREAD` 最高实证仅为 `THREAD_OPTION_ACCEPTED`（不代表真实启动并发线程）；因现行 `0.1` `arcx_context_create()` 将 `max_threads=0` 归一化为 `1` 且拒绝 `> 1`，`0.1` 对 `MULTITHREAD` 的 `execution_eligibility` **仅检验编解码估算内存约束与当前 Context 是否要求不可提供的硬内存上限，绝不因 `ctx->limits.max_threads == 1` 自动将 `THREAD_OPTION_ACCEPTED` 判为 `REJECTED_RESOURCE_LIMIT`**（真实并发线程数门禁留待 `0.2+` 执行计划阶段）；
+     - `ARCX_CAP_ELIG_REJECTED_RESOURCE_LIMIT (2)`：后端具备该能力，但 `ctx->limits`（如 `max_codec_memory_bytes = 256 KiB` 低于所需估算边界，或要求硬内存限额而编码器无法保证）拒绝执行，`eligibility_reason` 注明拒绝原因。
      因此 Context A（`256 KiB`）与 Context B（`512 MiB`）在交错执行后读到的固有 `state` 完全一致，各按自身 `limits` 独立获得正确的 `eligibility`！
    - **`Probe Resource Budget`（独立协作预留池 — 非 OS 级硬 RSS 沙箱）：**
      - `probe_output_buffer_max = 1 MiB`（初配 `64 KiB`）；
@@ -86,7 +86,15 @@ arcx_result_status (*probe_micro_l4)(
 
 2. **精确运行态指纹与 `probe_epoch` 过时丢弃契约：**
    - `arcx_runtime_fingerprint` 包含：`abi_magic`、`probe_protocol_version`、`dependency_mode` (`SYSTEM`/`PORTABLE`)、`compile_version_num`、`runtime_version_num`、`details_siphash`（含 `archive_version_details()` 与全量 `archive_*_version()` 子库串）与 `probe_epoch`。
-   - **并发 `FORCE_REPROBE` 与旧 `epoch` 丢弃：** 探针进入 `IN_FLIGHT` 前记下 `start_epoch = state.probe_epoch`。在它释放 `cache_mutex` 执行耗时 `31 ms` 探针期间，若其他线程发起 `ARCX_CAP_PROBE_FORCE_REPROBE` 递增了 `state.probe_epoch`，则旧探针回来重新锁住 `cache_mutex` 发现 **`start_epoch != state.probe_epoch` 时，严禁把过时结果写入缓存**（只清理自己的 `in_flight` 槽位与预算预留并可重采或返回取消/最新代际快照）。
+   - **并发 `FORCE_REPROBE` 与 `(cache_key, epoch)` 槽位所有权隔离（`COND-02` 已收敛）：**
+     1) 每个 `in_flight` 槽位必须由 **`(cache_key, epoch)`** 唯一标识（或等价唯一代际 token）；
+     2) 当其他线程执行 `ARCX_CAP_PROBE_FORCE_REPROBE` 递增 `state.probe_epoch`（例如 `1 -> 2`）并清空缓存后，新一代冷探针可立即建立并登记自己的 `(cache_key, epoch=2)` 槽位，不受旧代慢探针阻挡；
+     3) 旧探针（`start_epoch = 1`）完成耗时 L4 回到 `cache_mutex` 后，发现 `start_epoch != state.probe_epoch` 时：**严禁**把过时结果写入缓存，**仅允许按 `(cache_key, start_epoch)` 匹配并删除自己创建的那一个旧槽位**、广播自己的旧代条件等待者、并成对释放自己预留的 `active_probe_budget_bytes`；**绝不允许**按 `cache_key` 无差别删除、覆盖或误唤醒新代 `(cache_key, epoch=2)` 槽位；
+     4) 所有成功、失败、OOM、取消与过时路径均须准确归还各自的预算预留。
+   - **`SHALLOW` 模式确定性边界与 `(format_id, filter_id)` 组合矩阵（`COND-03` 已收敛）：**
+     1) **`ARCX_CAP_PROBE_SHALLOW` 严格不返 L4：** `SHALLOW` 仅执行静态注册表 + L1 + L2 + L3，不主动启动 L4；**即使全局固有缓存已存有某条目的热 L4 结果，`SHALLOW` 仍严格仅产出 L1–L3 状态**，保证查询输出完全不依赖此前调用历史；
+     2) **无容器与非法组合矩阵：** `(ARCX_FMT_NONE, ARCX_FLT_NONE)` 返回 `ARCX_STATUS_OK` 且 `entry_count == 0`；`*_ANY` 仅枚举显式静态候选矩阵 `k_libarchive_candidates[]`（`TAR_*`×`{NONE,GZIP,ZSTD,XZ,LZMA,BZIP2,LZ4}`、`ZIP`×`{NONE,ZSTD,XZ,LZMA,BZIP2,ZIPCRYPT,AES128,AES256}`、`7ZIP`×`{NONE}` 及裸滤器流 `NONE`×`{GZIP,ZSTD,XZ,LZMA,BZIP2,LZ4}`），对不存在或非候选组合（如 `(TAR_*, ZIPCRYPT/AES*)`、`(NONE, ZIPCRYPT/AES*)`、`(ZIP, LZ4)`、`(7ZIP, GZIP/ZSTD/BZIP2/LZ4/ZIPCRYPT)`）直接产出 `0` 条目（`OK`），绝不允许默认通配合成；
+     3) **跨平台 `AES READ` 口径：** Linux `PORTABLE` 因 `ENABLE_OPENSSL=OFF`（`archive_openssl_version()==NULL` 且无 CNG），`AES128`/`AES256` `ENCRYPTION_READ` 必为 `UNAVAILABLE`；Windows `PORTABLE` 因 `ENABLE_CNG=ON`，不可套用 Linux 预期，亦不得仅凭编译开关报 `SUPPORTED`，必须经 L2 CNG 检测 + 真实加密微样本读穿 `data_block()` + 错密拒绝实证（证据不足保守返 `UNKNOWN` 或 `UNAVAILABLE` 并写明原因）。
    - **报告快照永久有效：** `arcx_capability_report` 内含全部字符串与条目的深拷贝私有内存池。哪怕返回后全局缓存被后续 `FORCE_REPROBE` 或 teardown 清空，已发出的 `report` 在调用 `arcx_capability_report_free()` 前依然 `100%` 有效且线程独立。
    - **有界缓存容限：** 最多 `512` 条记录 / `<= 256 KiB` 堆占。
 
