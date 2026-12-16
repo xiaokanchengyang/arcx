@@ -476,7 +476,7 @@ echo %*>>"$SpyLog"
     $before6 = Get-ReqCount
     $r6 = Invoke-PrepIsolated -CaseDir (Join-Path $Tmp "c6") -Urls "$BaseUrl/http500/zlib-1.4.tar.xz $BaseUrl/html200/zlib-1.4.tar.xz $BaseUrl/partial12k/zlib-1.4.tar.xz $BaseUrl/wronghash/zlib-1.4.tar.xz" -Mode "download" -UseSpy $true
     $after6 = Get-ReqCount
-    if ($r6.ExitCode -eq 0 -or ($after6 - $before6) -ne 8 -or $r6.Text -notmatch "category=HTTP_REQUEST_ERROR" -or $r6.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or $r6.Text -notmatch "category=ARCHIVE_INTEGRITY_ERROR" -or $r6.Text -notmatch "category=HASH_MISMATCH" -or $r6.Text -notmatch "Details: .*src#0.*src#1.*src#2.*src#3" -or (Test-Path (Join-Path $r6.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r6.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
+    if ($r6.ExitCode -eq 0 -or ($after6 - $before6) -ne 8 -or $r6.Text -notmatch "category=HTTP_REQUEST_ERROR" -or $r6.Text -notmatch "category=DOWNLOAD_CONTENT_INVALID" -or $r6.Text -notmatch "category=ARCHIVE_INTEGRITY_ERROR" -or $r6.Text -notmatch "category=HASH_MISMATCH" -or $r6.Text -notmatch "(?s)Details: .*src#0.*src#1.*src#2.*src#3" -or (Test-Path (Join-Path $r6.CacheDir "zlib-1.4.tar.xz")) -or (Test-Path (Join-Path $r6.SrcDir "zlib-1.4")) -or (Test-Path $SpyLog)) {
         throw "Case 6 failed (rc=$($r6.ExitCode), req=$($after6 - $before6)): $($r6.Text)"
     }
     Assert-NoTmpFiles $r6.CacheDir

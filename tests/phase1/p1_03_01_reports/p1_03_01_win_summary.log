@@ -1,7 +1,7 @@
 ﻿=== ARCX P1-03-01 Windows Verification (MSVC + LLVM Clang, Offline Static LibArchive + Codec Stack) ===
 Root: C:\arcx-design-pack
 OS: Microsoft Windows NT 10.0.26300.0
-TIMESTAMP=2026-12-15T10:09:25+08:00
+TIMESTAMP=2026-12-16T13:05:43+08:00
 FOUND cmake -> C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe
 VERSION cmake -> cmake version 4.3.1-msvc1
 FOUND ninja -> C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe
@@ -12,6 +12,13 @@ FOUND clang++ -> D:\change\LLVM\bin\clang++.exe
 VERSION clang++ -> clang version 23.1.7 (https://github.com/llvm/llvm-project 6532c21545b74e8dbc62183785d397da73e2442e)
 FOUND llvm-readobj -> D:\change\LLVM\bin\llvm-readobj.exe
 FOUND dumpbin -> C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\bin\HostX64\x64\dumpbin.exe
+
+--- 0. PowerShell Parser Gate (Zero ParserErrors Required) ---
+POWERSHELL_PARSE_PASS=prepare_archive_deps.ps1
+POWERSHELL_PARSE_PASS=test_prepare_archive_deps.ps1
+POWERSHELL_PARSE_PASS=prepare_utf8proc.ps1
+POWERSHELL_PARSE_PASS=verify_p1_03_01_windows.ps1
+POWERSHELL_PARSE_PASS=check_ps_parser.ps1
 msvc_WIN_UTF8PROC_SYSTEM_REJECT=PASS (rc=1)
 msvc_WIN_LIBARCHIVE_SYSTEM_REJECT=PASS (rc=1)
 msvc_CONFIGURE_RC=0
@@ -51,71 +58,89 @@ System.Management.Automation.RemoteException
 WIN_CROSS_TOOLCHAIN_REJECT=PASS (rc=1)
 
 --- 7. Negative Check: Extracted Source Tree Integrity Tamper Detection (R1-04) ---
-DEP_VERIFIED name=zlib version=1.4 url=https://zlib.net/zlib-1.4.tar.xz algo=SHA256 hash=4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c cache=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz
+DEP_VERIFIED name=zlib version=1.4 source_kind=cache url=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz bytes=1320316 algo=SHA256 hash=4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c cache=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz
 SOURCE_EXTRACTED_AND_HASHED name=zlib files=263 manifest_sha256=6c64e801a1fdb8186e9a84fdba8af454ef3181c990710a0f8752ecff0d6c32c8
 SRC_MANIFEST_VERIFIED name=zlib files=263 sha256=6c64e801a1fdb8186e9a84fdba8af454ef3181c990710a0f8752ecff0d6c32c8
-DEP_VERIFIED name=zstd version=1.5.7 url=https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz algo=SHA256 hash=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3 cache=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz
+DEP_VERIFIED name=zstd version=1.5.7 source_kind=cache url=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz bytes=2434947 algo=SHA256 hash=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3 cache=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz
 SOURCE_EXTRACTED_AND_HASHED name=zstd files=637 manifest_sha256=cc8bc7da9841cde0a3198c1b07e985aa258eb9d0a0a4715e3e23b795ee667d5f
 SRC_MANIFEST_VERIFIED name=zstd files=637 sha256=cc8bc7da9841cde0a3198c1b07e985aa258eb9d0a0a4715e3e23b795ee667d5f
-DEP_VERIFIED name=xz version=5.8.5 url=https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz algo=SHA256 hash=753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 cache=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz
+DEP_VERIFIED name=xz version=5.8.5 source_kind=cache url=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz bytes=1677716 algo=SHA256 hash=753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 cache=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz
 SOURCE_EXTRACTED_AND_HASHED name=xz files=688 manifest_sha256=7ed176d7edb90d7ca2b95fc373779fd28edb36991add18b71c8f23a7accfe61d
 SRC_MANIFEST_VERIFIED name=xz files=688 sha256=7ed176d7edb90d7ca2b95fc373779fd28edb36991add18b71c8f23a7accfe61d
-DEP_VERIFIED name=lz4 version=1.10.0 url=https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz algo=SHA256 hash=537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b cache=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz
+DEP_VERIFIED name=lz4 version=1.10.0 source_kind=cache url=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz bytes=387114 algo=SHA256 hash=537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b cache=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz
 SOURCE_EXTRACTED_AND_HASHED name=lz4 files=208 manifest_sha256=e9ec38959d08ca5db45c6f7508ac117b046cebbde365a2f23b71ee7c17ec204e
 SRC_MANIFEST_VERIFIED name=lz4 files=208 sha256=e9ec38959d08ca5db45c6f7508ac117b046cebbde365a2f23b71ee7c17ec204e
-DEP_VERIFIED name=bzip2 version=1.0.8 url=https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz algo=SHA512 hash=083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3 cache=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz
+DEP_VERIFIED name=bzip2 version=1.0.8 source_kind=cache url=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz bytes=810029 algo=SHA512 hash=083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3 cache=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz
 SOURCE_EXTRACTED_AND_HASHED name=bzip2 files=56 manifest_sha256=b99363d8f14cb7fd4de4f67d775169c431f78ed4e210c39df752d4324845a40d
 SRC_MANIFEST_VERIFIED name=bzip2 files=56 sha256=b99363d8f14cb7fd4de4f67d775169c431f78ed4e210c39df752d4324845a40d
-DEP_VERIFIED name=libarchive version=3.8.11 url=https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz algo=SHA256 hash=a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2 cache=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz
+DEP_VERIFIED name=libarchive version=3.8.11 source_kind=cache url=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz bytes=6754236 algo=SHA256 hash=a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2 cache=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz
 SOURCE_EXTRACTED_AND_HASHED name=libarchive files=1796 manifest_sha256=4ff4b1a85dbb5efa5d035a58a68fefa1f878f80d4d7638c80e2cc76e7c288a50
 SRC_MANIFEST_VERIFIED name=libarchive files=1796 sha256=4ff4b1a85dbb5efa5d035a58a68fefa1f878f80d4d7638c80e2cc76e7c288a50
 SKIP_BUILD=1; full source manifests and licenses verified.
-DEP_VERIFIED name=zlib version=1.4 url=https://zlib.net/zlib-1.4.tar.xz algo=SHA256 hash=4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c cache=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz
+DEP_VERIFIED name=zlib version=1.4 source_kind=cache url=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz bytes=1320316 algo=SHA256 hash=4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c cache=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz
 SRC_MANIFEST_VERIFIED name=zlib files=263 sha256=6c64e801a1fdb8186e9a84fdba8af454ef3181c990710a0f8752ecff0d6c32c8
-DEP_VERIFIED name=zstd version=1.5.7 url=https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz algo=SHA256 hash=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3 cache=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz
+DEP_VERIFIED name=zstd version=1.5.7 source_kind=cache url=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz bytes=2434947 algo=SHA256 hash=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3 cache=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz
 SRC_MANIFEST_VERIFIED name=zstd files=637 sha256=cc8bc7da9841cde0a3198c1b07e985aa258eb9d0a0a4715e3e23b795ee667d5f
-DEP_VERIFIED name=xz version=5.8.5 url=https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz algo=SHA256 hash=753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 cache=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz
+DEP_VERIFIED name=xz version=5.8.5 source_kind=cache url=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz bytes=1677716 algo=SHA256 hash=753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 cache=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz
 SRC_MANIFEST_VERIFIED name=xz files=688 sha256=7ed176d7edb90d7ca2b95fc373779fd28edb36991add18b71c8f23a7accfe61d
-DEP_VERIFIED name=lz4 version=1.10.0 url=https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz algo=SHA256 hash=537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b cache=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz
+DEP_VERIFIED name=lz4 version=1.10.0 source_kind=cache url=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz bytes=387114 algo=SHA256 hash=537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b cache=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz
 SRC_MANIFEST_VERIFIED name=lz4 files=208 sha256=e9ec38959d08ca5db45c6f7508ac117b046cebbde365a2f23b71ee7c17ec204e
-DEP_VERIFIED name=bzip2 version=1.0.8 url=https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz algo=SHA512 hash=083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3 cache=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz
+DEP_VERIFIED name=bzip2 version=1.0.8 source_kind=cache url=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz bytes=810029 algo=SHA512 hash=083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3 cache=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz
 SRC_MANIFEST_VERIFIED name=bzip2 files=56 sha256=b99363d8f14cb7fd4de4f67d775169c431f78ed4e210c39df752d4324845a40d
-DEP_VERIFIED name=libarchive version=3.8.11 url=https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz algo=SHA256 hash=a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2 cache=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz
+DEP_VERIFIED name=libarchive version=3.8.11 source_kind=cache url=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz bytes=6754236 algo=SHA256 hash=a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2 cache=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz
 [libarchive] SOURCE_INTEGRITY_MISMATCH: modified file: libarchive/archive_read.c
-At C:\arcx-design-pack\scripts\prepare_archive_deps.ps1:248 char:17
+At C:\arcx-design-pack\scripts\prepare_archive_deps.ps1:561 char:17
 +                 throw "[$Name] SOURCE_INTEGRITY_MISMATCH: $errReason"
 +                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : OperationStopped: ([libarchive] SO.../archive_read.c:String) [], RuntimeException
     + FullyQualifiedErrorId : [libarchive] SOURCE_INTEGRITY_MISMATCH: modified file: libarchive/archive_read.c
  
 WIN_SRC_TAMPER_REJECT=PASS (rc=1)
-DEP_VERIFIED name=zlib version=1.4 url=https://zlib.net/zlib-1.4.tar.xz algo=SHA256 hash=4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c cache=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz
+DEP_VERIFIED name=zlib version=1.4 source_kind=cache url=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz bytes=1320316 algo=SHA256 hash=4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c cache=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz
 SRC_MANIFEST_VERIFIED name=zlib files=263 sha256=6c64e801a1fdb8186e9a84fdba8af454ef3181c990710a0f8752ecff0d6c32c8
-DEP_VERIFIED name=zstd version=1.5.7 url=https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz algo=SHA256 hash=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3 cache=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz
+DEP_VERIFIED name=zstd version=1.5.7 source_kind=cache url=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz bytes=2434947 algo=SHA256 hash=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3 cache=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz
 SRC_MANIFEST_VERIFIED name=zstd files=637 sha256=cc8bc7da9841cde0a3198c1b07e985aa258eb9d0a0a4715e3e23b795ee667d5f
-DEP_VERIFIED name=xz version=5.8.5 url=https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz algo=SHA256 hash=753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 cache=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz
+DEP_VERIFIED name=xz version=5.8.5 source_kind=cache url=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz bytes=1677716 algo=SHA256 hash=753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 cache=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz
 SRC_MANIFEST_VERIFIED name=xz files=688 sha256=7ed176d7edb90d7ca2b95fc373779fd28edb36991add18b71c8f23a7accfe61d
-DEP_VERIFIED name=lz4 version=1.10.0 url=https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz algo=SHA256 hash=537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b cache=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz
+DEP_VERIFIED name=lz4 version=1.10.0 source_kind=cache url=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz bytes=387114 algo=SHA256 hash=537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b cache=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz
 SRC_MANIFEST_VERIFIED name=lz4 files=208 sha256=e9ec38959d08ca5db45c6f7508ac117b046cebbde365a2f23b71ee7c17ec204e
-DEP_VERIFIED name=bzip2 version=1.0.8 url=https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz algo=SHA512 hash=083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3 cache=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz
+DEP_VERIFIED name=bzip2 version=1.0.8 source_kind=cache url=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz bytes=810029 algo=SHA512 hash=083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3 cache=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz
 SRC_MANIFEST_VERIFIED name=bzip2 files=56 sha256=b99363d8f14cb7fd4de4f67d775169c431f78ed4e210c39df752d4324845a40d
-DEP_VERIFIED name=libarchive version=3.8.11 url=https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz algo=SHA256 hash=a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2 cache=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz
+DEP_VERIFIED name=libarchive version=3.8.11 source_kind=cache url=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz bytes=6754236 algo=SHA256 hash=a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2 cache=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz
 SOURCE_INTEGRITY_MISMATCH [libarchive]: modified file: libarchive/archive_read.c -> wiping dirty tree and re-extracting cleanly from verified tarball
 SOURCE_EXTRACTED_AND_HASHED name=libarchive files=1796 manifest_sha256=4ff4b1a85dbb5efa5d035a58a68fefa1f878f80d4d7638c80e2cc76e7c288a50
 SRC_MANIFEST_VERIFIED name=libarchive files=1796 sha256=4ff4b1a85dbb5efa5d035a58a68fefa1f878f80d4d7638c80e2cc76e7c288a50
 SKIP_BUILD=1; full source manifests and licenses verified.
 WIN_SRC_TAMPER_REEXTRACT=PASS
-DEP_VERIFIED name=zlib version=1.4 url=https://zlib.net/zlib-1.4.tar.xz algo=SHA256 hash=4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c cache=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz
+DEP_VERIFIED name=zlib version=1.4 source_kind=cache url=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz bytes=1320316 algo=SHA256 hash=4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c cache=C:\arcx-design-pack\third_party\cache\zlib-1.4.tar.xz
 SRC_MANIFEST_VERIFIED name=zlib files=263 sha256=6c64e801a1fdb8186e9a84fdba8af454ef3181c990710a0f8752ecff0d6c32c8
-DEP_VERIFIED name=zstd version=1.5.7 url=https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz algo=SHA256 hash=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3 cache=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz
+DEP_VERIFIED name=zstd version=1.5.7 source_kind=cache url=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz bytes=2434947 algo=SHA256 hash=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3 cache=C:\arcx-design-pack\third_party\cache\zstd-1.5.7.tar.gz
 SRC_MANIFEST_VERIFIED name=zstd files=637 sha256=cc8bc7da9841cde0a3198c1b07e985aa258eb9d0a0a4715e3e23b795ee667d5f
-DEP_VERIFIED name=xz version=5.8.5 url=https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz algo=SHA256 hash=753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 cache=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz
+DEP_VERIFIED name=xz version=5.8.5 source_kind=cache url=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz bytes=1677716 algo=SHA256 hash=753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 cache=C:\arcx-design-pack\third_party\cache\xz-5.8.5.tar.xz
 SRC_MANIFEST_VERIFIED name=xz files=688 sha256=7ed176d7edb90d7ca2b95fc373779fd28edb36991add18b71c8f23a7accfe61d
-DEP_VERIFIED name=lz4 version=1.10.0 url=https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz algo=SHA256 hash=537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b cache=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz
+DEP_VERIFIED name=lz4 version=1.10.0 source_kind=cache url=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz bytes=387114 algo=SHA256 hash=537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b cache=C:\arcx-design-pack\third_party\cache\lz4-1.10.0.tar.gz
 SRC_MANIFEST_VERIFIED name=lz4 files=208 sha256=e9ec38959d08ca5db45c6f7508ac117b046cebbde365a2f23b71ee7c17ec204e
-DEP_VERIFIED name=bzip2 version=1.0.8 url=https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz algo=SHA512 hash=083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3 cache=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz
+DEP_VERIFIED name=bzip2 version=1.0.8 source_kind=cache url=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz effective_url=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz bytes=810029 algo=SHA512 hash=083f5e675d73f3233c7930ebe20425a533feedeaaa9d8cc86831312a6581cefbe6ed0d08d2fa89be81082f2a5abdabca8b3c080bf97218a1bd59dc118a30b9f3 cache=C:\arcx-design-pack\third_party\cache\bzip2-1.0.8.tar.gz
 SRC_MANIFEST_VERIFIED name=bzip2 files=56 sha256=b99363d8f14cb7fd4de4f67d775169c431f78ed4e210c39df752d4324845a40d
-DEP_VERIFIED name=libarchive version=3.8.11 url=https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz algo=SHA256 hash=a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2 cache=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz
+DEP_VERIFIED name=libarchive version=3.8.11 source_kind=cache url=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz effective_url=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz bytes=6754236 algo=SHA256 hash=a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2 cache=C:\arcx-design-pack\third_party\cache\libarchive-3.8.11.tar.xz
 SRC_MANIFEST_VERIFIED name=libarchive files=1796 sha256=4ff4b1a85dbb5efa5d035a58a68fefa1f878f80d4d7638c80e2cc76e7c288a50
 SKIP_BUILD=1; full source manifests and licenses verified.
 WIN_SRC_MANIFEST_REVERIFY=PASS
+
+--- 4. Archive Dependency Download Regression Tests (R4-C3) ---
+MOCK_SERVER_PYTHON=C:\Users\Sora\AppData\Local\Programs\Python\Python312\python.exe (Python 3.12.10)
+MOCK_SERVER_READY=http://127.0.0.1:57065
+PS_CONTRACT_TESTS=PASS (7/7 cases)
+DEP_REGRESSION_PASS [good_download_and_sha]
+DEP_REGRESSION_PASS [http200_html_error_page_rejected]
+DEP_REGRESSION_PASS [incomplete_12kb_file_rejected]
+DEP_REGRESSION_PASS [wrong_hash_rejected_before_extract]
+DEP_REGRESSION_PASS [same_url_retry_recovery]
+DEP_REGRESSION_PASS [fallback_mirror_recovery]
+DEP_REGRESSION_PASS [all_sources_fail_rejected]
+DEP_REGRESSION_PASS [offline_mode_zero_network]
+DEP_REGRESSION_PASS [existing_cache_preserved]
+DEP_REGRESSION_PASS=9/9
+WINDOWS_DEP_REGRESSION_PASS=9/9
+ARCHIVE_DEP_DOWNLOAD_REGRESSION_TESTS=PASS (9/9 cases)
+WIN_ARCHIVE_DEP_DOWNLOAD_REGRESSION=PASS
