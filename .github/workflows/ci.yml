@@ -131,6 +131,7 @@ jobs:
           fi
           cmake --build build
           ctest --test-dir build --output-on-failure
+          python3 ./scripts/verify_p1_05_json.py ./build/test_json_writer
 
       - name: Verify ELF 30-Symbol Whitelist (Zero utf8proc/Internal Leaks)
         run: |
@@ -138,7 +139,7 @@ jobs:
           for so in build/libarcx.so build/libtest_export_visibility.so; do
             echo "=== Auditing $so ==="
             nm -D --defined-only "$so"
-            if nm -D --defined-only "$so" | grep -qE 'arcx_internal_build_marker|utf8proc_|arcx_prepared_path|arcx_collision_|arcx_siphash|arcx_plat_'; then
+            if nm -D --defined-only "$so" | grep -qE 'arcx_internal_build_marker|utf8proc_|arcx_prepared_path|arcx_collision_|arcx_siphash|arcx_plat_|arcx_json_'; then
               echo "ERROR: hidden internal or utf8proc symbol leaked into $so"
               exit 1
             fi
@@ -477,6 +478,8 @@ jobs:
           if (-not (Test-Path build/arcx_static.lib)) { throw "Missing build/arcx_static.lib" }
           if (-not (Test-Path build/test_export_visibility.dll)) { throw "Missing build/test_export_visibility.dll" }
           ctest --test-dir build --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python .\scripts\verify_p1_05_json.py .\build\test_json_writer.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify Exact 30-Symbol PE Export Whitelist (arcx.dll & fixture)

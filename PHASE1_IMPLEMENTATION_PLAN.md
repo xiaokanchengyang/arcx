@@ -183,8 +183,9 @@ P1-01 (CMake+Ninja+符号导出+版本)
 
 ---
 
-### `P1-05`：零依赖流式 JSON writer
+### `P1-05`：零依赖流式 JSON writer（`IMPLEMENTED / LINUX_VERIFIED_CI_PENDING`）
 
+- **完成状态：** 已于 `src/libarcx/core/json_writer.h`、`src/libarcx/core/json_writer.c`、`tests/unit/test_json_writer.c`（`P1_05_JsonWriter`）及 `scripts/verify_p1_05_json.py` 完成零第三方依赖流式 RFC 8259 JSON Writer 实现（严格复用 `P1-02B` `arcx_path_validate_utf8_rfc3629()`）；Linux GCC/Clang/ASan+UBSan(`detect_leaks=1`)/TSan `12/12`、`verify_p1_05_json.py` 与 `30/30` ELF 白名单全绿（`ARCX_API_FROZEN == 0`，未提前实现 `P1-04` CLI），Windows MSVC/Clang 待推送触发 CI 验证，详见 [`P1_05_COMPLETION_REPORT.md`](P1_05_COMPLETION_REPORT.md)。
 - **涉及文件：**
   - `src/libarcx/core/json_writer.h`（库/CLI 内部复用模块，不新增第三方依赖）
   - `src/libarcx/core/json_writer.c`

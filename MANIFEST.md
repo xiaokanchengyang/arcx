@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-02b-path-engine + P1-03-01-R4-CLOSE + P1-03-02-COND-CLOSE）
+# 文件清单（phase1-p1-02b-path-engine + P1-03-01-R4-CLOSE + P1-03-02-COND-CLOSE + P1-05）
 
-本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 首次 8/8 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) `ACCEPTED / PASS`，收口 `68184db`，`R4`–`R4-C3-F1` Run `49447105013`/`49450586106`/`49480114681`/`49523356541`/`49529812007`，**`R4-C3-F2` 代码验证基线 `433459f3aabb139f19404639c5b9df2e088deef8` Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) 全 `8/8 PASS`**，上一文档快照 `ca5c2649e609c178b6b14085d86bc13573faa4c0` Run [`49760050682`](https://github.com/xiaokanchengyang/arcx/actions/runs/49760050682) 全 `8/8 PASS`），完成 **`P1-03-01-R4` 正式收口（[`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md)，关闭 `OPEN-CI-01`）**、`utf8proc 2.12.0` SBOM/依赖报告 URL 对齐与 **`P1-03-02` 四项审查条件收敛（[`P1-03-02-EXTERNAL-REVIEW.md`](P1-03-02-EXTERNAL-REVIEW.md) & [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)：`COND-01`–`COND-04` 均 `RESOLVED`、`P1-03-02 DESIGN CONDITIONS RESOLVED / READY FOR FORMAL EXTERNAL APPROVAL`，当前保持 `API APPROVAL = PENDING_APPROVAL`、`ARCX_API_FROZEN == 0`、`EXPORT SYMBOLS = 30`、`BACKEND MANAGER C IMPLEMENTATION = NOT STARTED`）**。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **472 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **472 个** 受控文件及 `MANIFEST.md` 自身（共 **473 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` 四平台 `PASS`，`P1-03-00-R2-C1` 设计 `df91476` Run `48944499124`，`P1-03-01` 首次 8/8 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) `ACCEPTED / PASS`，收口 `68184db`，`R4`–`R4-C3-F1` Run `49447105013`/`49450586106`/`49480114681`/`49523356541`/`49529812007`，**`R4-C3-F2` 代码验证基线 `433459f3aabb139f19404639c5b9df2e088deef8` Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) 全 `8/8 PASS`**，上一文档/条件收敛快照 `ca5c2649e609c178b6b14085d86bc13573faa4c0` Run [`49760050682`](https://github.com/xiaokanchengyang/arcx/actions/runs/49760050682) 与 `841076f1776762098cac0eec9fe06c48706d8683` Run [`49774837465`](https://github.com/xiaokanchengyang/arcx/actions/runs/49774837465) 均 **`8/8 PASS`**），包含 **`P1-03-01-R4` 正式收口（[`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md)，关闭 `OPEN-CI-01`）**、**`P1-03-02` 四项审查条件收敛（`COND-01`–`COND-04` 均 `RESOLVED`、`API APPROVAL = PENDING_APPROVAL`）** 以及 **`P1-05` 零依赖流式 JSON Writer（[`P1_05_COMPLETION_REPORT.md`](P1_05_COMPLETION_REPORT.md)，`ARCX_API_FROZEN == 0`、`EXPORT SYMBOLS = 30`、`BACKEND MANAGER C IMPLEMENTATION = NOT STARTED`、`P1-04` 尚未启动）**。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **477 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **477 个** 受控文件及 `MANIFEST.md` 自身（共 **478 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -19,6 +19,7 @@
 - `P1_03_01_DEPENDENCY_REPORT.md`
 - `P1_03_02_API_APPROVAL.md`
 - `P1_03_BACKEND_MANAGER_DESIGN.md`
+- `P1_05_COMPLETION_REPORT.md`
 - `PHASE0_BATCH2_REPORT.md`
 - `PHASE0_BATCH3_REPORT.md`
 - `PHASE0_CLOSURE_REPORT.md`
@@ -109,11 +110,14 @@
 - `scripts/verify_p1_02b_windows.ps1`
 - `scripts/verify_p1_03_01_linux.sh`
 - `scripts/verify_p1_03_01_windows.ps1`
+- `scripts/verify_p1_05_json.py`
 - `scripts/verify_pe_exports.ps1`
 - `src/cli/main.c`
 - `src/libarcx/core/context.c`
 - `src/libarcx/core/error.c`
 - `src/libarcx/core/error_internal.h`
+- `src/libarcx/core/json_writer.c`
+- `src/libarcx/core/json_writer.h`
 - `src/libarcx/core/version.c`
 - `src/libarcx/libarcx.map`
 - `src/libarcx/path/arcx_path.c`
@@ -460,6 +464,7 @@
 - `tests/unit/test_clock_fault.c`
 - `tests/unit/test_context_cancel.c`
 - `tests/unit/test_error_model.c`
+- `tests/unit/test_json_writer.c`
 - `tests/unit/test_path_collision.c`
 - `tests/unit/test_path_matrix_20x4.c`
 - `tests/unit/test_path_parser.c`

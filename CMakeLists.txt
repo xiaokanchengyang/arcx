@@ -57,6 +57,7 @@ set(ARCX_LIB_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/version.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/error.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/context.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/json_writer.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/path/arcx_path.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/path/collision_key.c"
 )
@@ -320,6 +321,9 @@ if(ARCX_BUILD_TESTS)
     arcx_add_p1_02b_internal_test(test_path_collision P1_02B_CollisionEngine "tests/unit/test_path_collision.c")
     arcx_add_p1_02b_internal_test(test_path_matrix_20x4 P1_02B_PathMatrix20x4 "tests/unit/test_path_matrix_20x4.c")
     arcx_add_p1_02b_internal_test(test_path_security_fuzz P1_02B_PathSecurityFuzz "tests/unit/test_path_security_fuzz.c")
+
+    # P1-05 Internal White-Box Zero-Dependency Streaming JSON Writer Suite (zero ABI impact)
+    arcx_add_p1_02b_internal_test(test_json_writer P1_05_JsonWriter "tests/unit/test_json_writer.c")
 endif()
 
 if(ARCX_ENABLE_LIBARCHIVE AND BUILD_TESTING)
