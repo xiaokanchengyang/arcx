@@ -103,7 +103,15 @@ void arcx_json_buffer_clear(arcx_json_buffer *buf);
  *     `reset()` is rejected (transitions to `ERROR`) because external streams lack a
  *     framing/rollback protocol and cannot un-emit written bytes.
  *
- * Buffer ownership contract for `arcx_json_writer_create_buffer()`:
+ * Buffer preconditions & ownership contract for `arcx_json_writer_create_buffer()`:
+ * - Required initial buffer invariants (non-empty/dirty/inconsistent buffers are rejected
+ *   with `ARCX_ERR_INVALID_ARGUMENT` without modifying any field or byte of `buf`, and
+ *   leaving `*out_writer == NULL`):
+ *   * `buf != NULL`, `buf->max_capacity > 0`, `buf->max_capacity <= SIZE_MAX - 1`
+ *   * `buf->len == 0` (must be empty; caller must clear or create a fresh buffer)
+ *   * `buf->len <= buf->capacity <= buf->max_capacity`
+ *   * if `buf->capacity == 0`, `buf->data == NULL` (zero-initial-capacity init is valid)
+ *   * if `buf->capacity > 0`, `buf->data != NULL` and `buf->data[0] == '\0'`
  * - Non-owning borrow: The writer does NOT take ownership of `buf`.
  * - Lifetime: `buf` MUST remain valid at a fixed memory address from
  *   `arcx_json_writer_create_buffer()` until AFTER `arcx_json_writer_destroy()` returns.

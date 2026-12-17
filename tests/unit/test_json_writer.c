@@ -796,6 +796,103 @@ static void test_envelope_state_validation(void) {
     arcx_json_buffer_destroy(&b);
 }
 
+static void assert_buffer_create_rejected(
+    arcx_json_buffer *buf,
+    const char *expected_bytes,
+    size_t expected_cmp_len
+) {
+    arcx_json_buffer snap = *buf;
+    arcx_error *err = NULL;
+    arcx_json_writer *sentinel = (arcx_json_writer *)(uintptr_t)0x1u;
+    ASSERT_TRUE(arcx_json_writer_create_buffer(buf, 0u, &sentinel, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(sentinel == NULL);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    ASSERT_TRUE(buf->data == snap.data);
+    ASSERT_TRUE(buf->len == snap.len);
+    ASSERT_TRUE(buf->capacity == snap.capacity);
+    ASSERT_TRUE(buf->max_capacity == snap.max_capacity);
+    if (expected_bytes != NULL && expected_cmp_len > 0u) {
+        ASSERT_TRUE(memcmp(buf->data, expected_bytes, expected_cmp_len) == 0);
+    }
+}
+
+static void test_buffer_preconditions_B1_to_B10(void) {
+    arcx_error *err = NULL;
+    arcx_json_writer *w = NULL;
+
+    /* B1: Properly initialized empty buffer with initial_capacity > 0 */
+    arcx_json_buffer b1;
+    ASSERT_TRUE(arcx_json_buffer_init(&b1, 32u, 4096u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_create_buffer(&b1, 0u, &w, &err) == ARCX_STATUS_OK);
+    ASSERT_TRUE(w != NULL && err == NULL);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_end_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_finish(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(strcmp(b1.data, "{}") == 0);
+    arcx_json_writer_destroy(w);
+    w = NULL;
+
+    /* B3 (+ B9 + B10): Buffer already containing valid JSON -> MUST reject without modifying buffer */
+    assert_buffer_create_rejected(&b1, "{}", 3u);
+    arcx_json_buffer_destroy(&b1);
+
+    /* B2: Properly initialized empty buffer with initial_capacity == 0 (data == NULL) */
+    arcx_json_buffer b2;
+    ASSERT_TRUE(arcx_json_buffer_init(&b2, 0u, 4096u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(b2.capacity == 0u && b2.data == NULL && b2.len == 0u);
+    ASSERT_TRUE(arcx_json_writer_create_buffer(&b2, 0u, &w, &err) == ARCX_STATUS_OK);
+    ASSERT_TRUE(w != NULL && err == NULL);
+    ASSERT_TRUE(arcx_json_begin_array(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_int64(w, 7, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_end_array(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_finish(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(strcmp(b2.data, "[7]") == 0);
+    arcx_json_writer_destroy(w);
+    arcx_json_buffer_destroy(&b2);
+
+    /* B4 (+ B9 + B10): Buffer containing arbitrary plain text -> MUST reject & leave intact */
+    arcx_json_buffer b4;
+    ASSERT_TRUE(arcx_json_buffer_init(&b4, 32u, 4096u, NULL) == ARCX_STATUS_OK);
+    memcpy(b4.data, "existing text", 14u);
+    b4.len = 13u;
+    assert_buffer_create_rejected(&b4, "existing text", 14u);
+
+    /* B4b: Capacity > 0 with dirty non-NUL data[0] even when len == 0 */
+    b4.len = 0u;
+    assert_buffer_create_rejected(&b4, "existing text", 14u);
+    arcx_json_buffer_destroy(&b4);
+
+    /* B5 (+ B9 + B10): len > capacity */
+    char raw_mem[16];
+    memset(raw_mem, 'A', sizeof(raw_mem));
+    raw_mem[0] = '\0';
+    arcx_json_buffer b5 = { raw_mem, 20u, 15u, 64u };
+    assert_buffer_create_rejected(&b5, raw_mem, sizeof(raw_mem));
+
+    /* B6 (+ B9 + B10): capacity > max_capacity */
+    arcx_json_buffer b6 = { raw_mem, 0u, 15u, 8u };
+    assert_buffer_create_rejected(&b6, raw_mem, sizeof(raw_mem));
+
+    /* B7 (+ B9 + B10): capacity == 0 && data != NULL */
+    arcx_json_buffer b7 = { raw_mem, 0u, 0u, 64u };
+    assert_buffer_create_rejected(&b7, raw_mem, sizeof(raw_mem));
+
+    /* B8 (+ B9 + B10): capacity > 0 && data == NULL */
+    arcx_json_buffer b8 = { NULL, 0u, 16u, 64u };
+    assert_buffer_create_rejected(&b8, NULL, 0u);
+
+    /* Extra invalid bounds: zero-initialized uninitialized buffer & NULL buffer */
+    arcx_json_buffer b_uninit;
+    memset(&b_uninit, 0, sizeof(b_uninit));
+    assert_buffer_create_rejected(&b_uninit, NULL, 0u);
+    arcx_json_writer *sentinel = (arcx_json_writer *)(uintptr_t)0x1u;
+    ASSERT_TRUE(arcx_json_writer_create_buffer(NULL, 0u, &sentinel, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(sentinel == NULL);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+}
+
 /* --------------------- Fixture Emission Mode for Python Strict Parser --------------------- */
 
 static void write_fixture_file(const char *dir, const char *name, const char *data, size_t len) {
@@ -922,6 +1019,7 @@ int main(int argc, char **argv) {
     test_19_20_and_envelope();
     test_lifecycle_reset_and_finish_contracts();
     test_envelope_state_validation();
-    printf("[Unit P1-05] test_json_writer PASS (20+ cases + lifecycle + envelope)\n");
+    test_buffer_preconditions_B1_to_B10();
+    printf("[Unit P1-05] test_json_writer PASS (20+ cases + lifecycle + envelope + B1-B10)\n");
     return 0;
 }

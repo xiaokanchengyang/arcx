@@ -494,19 +494,35 @@ arcx_result_status arcx_json_writer_create_callback(
     );
 }
 
+static int arcx_json_buffer_validate_fresh(const arcx_json_buffer *buf) {
+    if (buf == NULL || buf->max_capacity == 0u || buf->max_capacity > SIZE_MAX - 1u) {
+        return 0;
+    }
+    if (buf->len != 0u || buf->len > buf->capacity || buf->capacity > buf->max_capacity) {
+        return 0;
+    }
+    if (buf->capacity == 0u) {
+        return (buf->data == NULL) ? 1 : 0;
+    }
+    if (buf->data == NULL || buf->data[0] != '\0') {
+        return 0;
+    }
+    return 1;
+}
+
 arcx_result_status arcx_json_writer_create_buffer(
     arcx_json_buffer *buf,
     uint32_t max_depth,
     arcx_json_writer **out_writer,
     arcx_error **out_err
 ) {
-    if (buf == NULL || buf->max_capacity == 0u) {
-        if (out_err != NULL) {
-            *out_err = NULL;
-        }
-        if (out_writer != NULL) {
-            *out_writer = NULL;
-        }
+    if (out_err != NULL) {
+        *out_err = NULL;
+    }
+    if (out_writer != NULL) {
+        *out_writer = NULL;
+    }
+    if (!arcx_json_buffer_validate_fresh(buf)) {
         arcx_error_set(
             out_err,
             ARCX_ERR_INVALID_ARGUMENT,
@@ -515,7 +531,7 @@ arcx_result_status arcx_json_writer_create_buffer(
             0,
             "json_writer_create_buffer",
             "buf",
-            "Uninitialized JSON buffer",
+            "Invalid or non-empty JSON buffer preconditions",
             ""
         );
         return ARCX_STATUS_ERROR;
