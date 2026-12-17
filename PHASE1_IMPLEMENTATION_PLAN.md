@@ -183,9 +183,9 @@ P1-01 (CMake+Ninja+符号导出+版本)
 
 ---
 
-### `P1-05`：零依赖流式 JSON writer（`IMPLEMENTED / LINUX_VERIFIED_CI_PENDING`）
+### `P1-05`：零依赖流式 JSON writer（`READY_FOR_INDEPENDENT_REVIEW`）
 
-- **完成状态：** 已于 `src/libarcx/core/json_writer.h`、`src/libarcx/core/json_writer.c`、`tests/unit/test_json_writer.c`（`P1_05_JsonWriter`）及 `scripts/verify_p1_05_json.py` 完成零第三方依赖流式 RFC 8259 JSON Writer 实现及生命周期/错误分类/Envelope 状态守卫修复（基线 `dab656f` 已取得 Run [`49778166120`](https://github.com/xiaokanchengyang/arcx/actions/runs/49778166120) `8/8 PASS`；本轮修复已通过 Linux GCC/Clang/ASan+UBSan/TSan `12/12`、C11/C++17 消费者 `6/6`、`verify_p1_05_json.py` `NaN`/`Infinity` 严格拒绝与 `30/30` ELF 白名单，`ARCX_API_FROZEN == 0`），待推送触发全矩阵 CI 验证，详见 [`P1_05_COMPLETION_REPORT.md`](P1_05_COMPLETION_REPORT.md)。
+- **完成状态：** 最终源码提交 `c5e8cb7a0d02cfc0ceecfcdbff07bd04371766bc`（覆盖 `src/libarcx/core/json_writer.h`、`src/libarcx/core/json_writer.c`、`tests/unit/test_json_writer.c` 与 `scripts/verify_p1_05_json.py`）已完成 `create_buffer()` 空缓冲区及不变量前置校验（`B1`–`B10`）、永久 `sink_failed`、Callback 不可回滚 `reset()`、`ARCX_ERR_RESOURCE_LIMIT`/`ARCX_ERR_INTERNAL`/`ARCX_ERR_IO` 错误分类、Python `parse_constant` 拒绝 `NaN`/`Infinity`、`envelope_end()` 容器守卫及 Buffer 借用契约；已取得 Run [`49996390293`](https://github.com/xiaokanchengyang/arcx/actions/runs/49996390293) `8/8 PASS` 及本地 Linux GCC/Clang/ASan+UBSan/TSan `12/12`、C11/C++17 消费者 `6/6` 与 `30/30` ELF 白名单（`ARCX_API_FROZEN == 0`，未提前实现 `P1-04` CLI），等待独立技术审查，详见 [`P1_05_COMPLETION_REPORT.md`](P1_05_COMPLETION_REPORT.md)。
 - **涉及文件：**
   - `src/libarcx/core/json_writer.h`（库/CLI 内部复用模块，不新增第三方依赖）
   - `src/libarcx/core/json_writer.c`
