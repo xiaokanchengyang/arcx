@@ -387,19 +387,28 @@ static void test_15_16_17_18_sink_buffer_oom(void) {
     arcx_json_writer_destroy(w);
     free(s_over.data);
 
-    /* 17. Buffer capacity exhaustion */
+    /* 17. Buffer capacity exhaustion MUST report ARCX_ERR_RESOURCE_LIMIT (not ARCX_ERR_IO) */
     arcx_json_buffer small_buf;
     ASSERT_TRUE(arcx_json_buffer_init(&small_buf, 8u, 16u, NULL) == ARCX_STATUS_OK);
     ASSERT_TRUE(arcx_json_writer_create_buffer(&small_buf, 0u, &w, NULL) == ARCX_STATUS_OK);
     ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
     ASSERT_TRUE(arcx_json_write_key(w, "key_over_16_bytes", NULL) == ARCX_STATUS_OK);
-    ASSERT_TRUE(arcx_json_write_string_n(w, long_str, sizeof(long_str), NULL) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(arcx_json_write_string_n(w, long_str, sizeof(long_str), &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_RESOURCE_LIMIT);
+    arcx_error_free(err);
+    err = NULL;
     ASSERT_TRUE(arcx_json_writer_has_error(w) == 1);
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
     ASSERT_TRUE(small_buf.len <= 16u);
+    /* Permanent sink failure on buffer cannot be cleared by reset() */
+    ASSERT_TRUE(arcx_json_writer_reset(w, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_IO);
+    arcx_error_free(err);
+    err = NULL;
     arcx_json_writer_destroy(w);
     arcx_json_buffer_destroy(&small_buf);
 
-    /* 18. OOM fault injection across every allocation point (writer + buffer grow) */
+    /* 18. OOM fault injection across every allocation point (writer + buffer grow) -> ARCX_ERR_INTERNAL */
     test_oom_state oom = { 0u, 0u };
     arcx_json_alloc_hooks hooks = { test_oom_alloc, test_oom_realloc, test_oom_free, &oom };
     for (size_t fail_pt = 1u; fail_pt <= 12u; ++fail_pt) {
@@ -410,24 +419,37 @@ static void test_15_16_17_18_sink_buffer_oom(void) {
         arcx_json_buffer oom_buf;
         memset(&oom_buf, 0, sizeof(oom_buf));
         arcx_json_writer *ow = NULL;
-        arcx_result_status st = arcx_json_buffer_init(&oom_buf, 4u, 4096u, NULL);
+        arcx_error *oom_err = NULL;
+        arcx_result_status st = arcx_json_buffer_init(&oom_buf, 4u, 4096u, &oom_err);
         if (st == ARCX_STATUS_OK) {
-            st = arcx_json_writer_create_buffer(&oom_buf, 0u, &ow, NULL);
+            st = arcx_json_writer_create_buffer(&oom_buf, 0u, &ow, &oom_err);
         }
         if (st == ARCX_STATUS_OK) {
-            st = arcx_json_begin_object(ow, NULL);
+            st = arcx_json_begin_object(ow, &oom_err);
         }
         if (st == ARCX_STATUS_OK) {
-            st = arcx_json_write_key(ow, "payload", NULL);
+            st = arcx_json_write_key(ow, "payload", &oom_err);
         }
         if (st == ARCX_STATUS_OK) {
-            st = arcx_json_write_string_n(ow, long_str, sizeof(long_str), NULL);
+            st = arcx_json_write_string_n(ow, long_str, sizeof(long_str), &oom_err);
         }
         if (st == ARCX_STATUS_OK) {
-            st = arcx_json_end_object(ow, NULL);
+            st = arcx_json_end_object(ow, &oom_err);
         }
         if (st == ARCX_STATUS_OK) {
-            st = arcx_json_writer_finish(ow, NULL);
+            st = arcx_json_writer_finish(ow, &oom_err);
+        }
+        if (st != ARCX_STATUS_OK) {
+            ASSERT_TRUE(oom_err != NULL && arcx_error_get_category(oom_err) == ARCX_ERR_INTERNAL);
+            arcx_error_free(oom_err);
+            oom_err = NULL;
+            if (ow != NULL) {
+                ASSERT_TRUE(arcx_json_writer_has_error(ow) == 1);
+                ASSERT_TRUE(arcx_json_writer_reset(ow, &oom_err) == ARCX_STATUS_ERROR);
+                ASSERT_TRUE(oom_err != NULL);
+                arcx_error_free(oom_err);
+                oom_err = NULL;
+            }
         }
         /* Must either fail cleanly on early points or finish cleanly once fail_pt > total allocs */
         arcx_json_writer_destroy(ow);
@@ -535,6 +557,243 @@ static void test_19_20_and_envelope(void) {
     arcx_error_free(sample_err);
     arcx_prepared_path_destroy(pp_raw);
     arcx_prepared_path_destroy(pp_u8);
+}
+
+static void test_lifecycle_reset_and_finish_contracts(void) {
+    arcx_error *err = NULL;
+    char long_str[300];
+    memset(long_str, 'z', sizeof(long_str));
+
+    /* L1. Sink fails on 1st call -> reset() rejected -> writes/finish never call sink again */
+    test_short_sink l1 = { NULL, 0u, 0u, 0u, 0u, 1u, 0, 0 };
+    arcx_json_writer *w = NULL;
+    ASSERT_TRUE(arcx_json_writer_create_callback(test_sink_cb, &l1, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_key(w, "a", NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_string_n(w, long_str, sizeof(long_str), &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_IO);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(l1.call_count == 1u);
+    ASSERT_TRUE(arcx_json_writer_has_error(w) == 1);
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
+
+    ASSERT_TRUE(arcx_json_writer_reset(w, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_IO);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(arcx_json_writer_has_error(w) == 1);
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
+    ASSERT_TRUE(arcx_json_begin_array(w, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(arcx_json_writer_finish(w, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(l1.call_count == 1u);
+    arcx_json_writer_destroy(w);
+    free(l1.data);
+
+    /* L2. Sink succeeds with short write of partial bytes, then fails -> reset/write cannot invoke sink */
+    test_short_sink l2 = { NULL, 0u, 0u, 5u, 0u, 2u, 0, 0 };
+    ASSERT_TRUE(arcx_json_writer_create_callback(test_sink_cb, &l2, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_key(w, "a", NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_string_n(w, long_str, sizeof(long_str), &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_IO);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(l2.call_count == 2u);
+    ASSERT_TRUE(l2.len == 5u);
+    ASSERT_TRUE(arcx_json_writer_has_error(w) == 1);
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
+
+    ASSERT_TRUE(arcx_json_writer_reset(w, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_IO);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(arcx_json_writer_finish(w, NULL) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(l2.call_count == 2u);
+    ASSERT_TRUE(l2.len == 5u);
+    arcx_json_writer_destroy(w);
+    free(l2.data);
+
+    /* L3. Callback writer with uncommitted staging data ONLY -> reset discards staging with 0 external output */
+    test_short_sink l3 = { NULL, 0u, 0u, 0u, 0u, 0u, 0, 0 };
+    ASSERT_TRUE(arcx_json_writer_create_callback(test_sink_cb, &l3, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_key(w, "draft", NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_int64(w, 123, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(l3.call_count == 0u && l3.data == NULL);
+
+    ASSERT_TRUE(arcx_json_writer_reset(w, &err) == ARCX_STATUS_OK);
+    ASSERT_TRUE(err == NULL);
+    ASSERT_TRUE(l3.call_count == 0u && l3.data == NULL);
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_INITIAL);
+    ASSERT_TRUE(arcx_json_writer_get_depth(w) == 0u);
+    ASSERT_TRUE(arcx_json_writer_has_error(w) == 0);
+
+    ASSERT_TRUE(arcx_json_begin_array(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_int64(w, 42, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_end_array(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_finish(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(l3.call_count == 1u);
+    ASSERT_TRUE(l3.len == 4u && strcmp(l3.data, "[42]") == 0);
+    arcx_json_writer_destroy(w);
+    free(l3.data);
+
+    /* L4. Callback writer after successful finish -> reset rejected, cannot emit second unseparated JSON */
+    test_short_sink l4 = { NULL, 0u, 0u, 0u, 0u, 0u, 0, 0 };
+    ASSERT_TRUE(arcx_json_writer_create_callback(test_sink_cb, &l4, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_end_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_finish(w, &err) == ARCX_STATUS_OK);
+    ASSERT_TRUE(err == NULL);
+    ASSERT_TRUE(l4.call_count == 1u && strcmp(l4.data, "{}") == 0);
+
+    /* L6a. Repeated finish() on completed Callback writer is idempotent no-op with 0 extra sink calls */
+    ASSERT_TRUE(arcx_json_writer_finish(w, &err) == ARCX_STATUS_OK);
+    ASSERT_TRUE(err == NULL);
+    ASSERT_TRUE(l4.call_count == 1u && strcmp(l4.data, "{}") == 0);
+    ASSERT_TRUE(arcx_json_writer_has_error(w) == 0);
+
+    ASSERT_TRUE(arcx_json_writer_reset(w, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(arcx_json_writer_has_error(w) == 1);
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
+    ASSERT_TRUE(arcx_json_begin_array(w, NULL) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(arcx_json_write_int64(w, 99, NULL) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(arcx_json_writer_finish(w, NULL) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(l4.call_count == 1u && l4.len == 2u && strcmp(l4.data, "{}") == 0);
+    arcx_json_writer_destroy(w);
+    free(l4.data);
+
+    /* L5 & L6b. Buffer writer finish -> repeated finish (idempotent) -> reset -> second independent JSON */
+    arcx_json_buffer l5_buf;
+    ASSERT_TRUE(arcx_json_buffer_init(&l5_buf, 16u, 4096u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_create_buffer(&l5_buf, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_key(w, "doc", NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_int64(w, 1, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_end_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_finish(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(strcmp(l5_buf.data, "{\"doc\":1}") == 0);
+    ASSERT_TRUE(arcx_json_writer_finish(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(strcmp(l5_buf.data, "{\"doc\":1}") == 0);
+    ASSERT_TRUE(arcx_json_writer_reset(w, &err) == ARCX_STATUS_OK);
+    ASSERT_TRUE(err == NULL && l5_buf.len == 0u && l5_buf.data[0] == '\0');
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_INITIAL);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_key(w, "doc", NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_int64(w, 2, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_end_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_finish(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(strcmp(l5_buf.data, "{\"doc\":2}") == 0);
+
+    /* L6c. Incomplete / initial finish() fails & puts writer in sticky ERROR */
+    ASSERT_TRUE(arcx_json_writer_reset(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_finish(w, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
+    ASSERT_TRUE(arcx_json_writer_finish(w, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+
+    arcx_json_writer_destroy(w);
+    arcx_json_buffer_destroy(&l5_buf);
+}
+
+static void test_envelope_state_validation(void) {
+    arcx_error *err = NULL;
+    arcx_json_buffer b;
+    arcx_json_writer *w = NULL;
+
+    /* E1. envelope_end() on empty writer without envelope_begin_data() fails with 0 output */
+    ASSERT_TRUE(arcx_json_buffer_init(&b, 64u, 4096u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_create_buffer(&b, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_end(w, NULL, 0u, NULL, 0u, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(b.len == 0u && arcx_json_writer_has_error(w) == 1);
+    arcx_json_writer_destroy(w);
+    arcx_json_buffer_destroy(&b);
+
+    /* E2. envelope_end() inside arbitrary non-envelope object fails */
+    ASSERT_TRUE(arcx_json_buffer_init(&b, 64u, 4096u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_create_buffer(&b, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_key(w, "a", NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_end(w, NULL, 0u, NULL, 0u, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(b.len == 0u && arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
+    arcx_json_writer_destroy(w);
+    arcx_json_buffer_destroy(&b);
+
+    /* E3. Unclosed nested container inside data rejected by envelope_end() */
+    ASSERT_TRUE(arcx_json_buffer_init(&b, 64u, 4096u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_create_buffer(&b, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_begin_data(w, "doctor", ARCX_STATUS_OK, 0, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_key(w, "nested", NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_begin_array(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_end(w, NULL, 0u, NULL, 0u, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
+    arcx_json_writer_destroy(w);
+    arcx_json_buffer_destroy(&b);
+
+    /* E4. Dangling key in data rejected by envelope_end() */
+    ASSERT_TRUE(arcx_json_buffer_init(&b, 64u, 4096u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_create_buffer(&b, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_begin_data(w, "doctor", ARCX_STATUS_OK, 0, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_key(w, "dangling", NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_end(w, NULL, 0u, NULL, 0u, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
+    arcx_json_writer_destroy(w);
+    arcx_json_buffer_destroy(&b);
+
+    /* E5. Manual early end_object() closing data + reopening another object fails envelope_end() */
+    ASSERT_TRUE(arcx_json_buffer_init(&b, 64u, 4096u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_create_buffer(&b, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_begin_data(w, "doctor", ARCX_STATUS_OK, 0, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_end_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_write_key(w, "rogue", NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_begin_object(w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_end(w, NULL, 0u, NULL, 0u, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    ASSERT_TRUE(arcx_json_writer_get_state(w) == ARCX_JSON_DOC_ERROR);
+    arcx_json_writer_destroy(w);
+    arcx_json_buffer_destroy(&b);
+
+    /* E6. Duplicate envelope_end() fails */
+    ASSERT_TRUE(arcx_json_buffer_init(&b, 64u, 4096u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_writer_create_buffer(&b, 0u, &w, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_begin_data(w, "doctor", ARCX_STATUS_OK, 0, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_end(w, NULL, 0u, NULL, 0u, NULL) == ARCX_STATUS_OK);
+    ASSERT_TRUE(arcx_json_envelope_end(w, NULL, 0u, NULL, 0u, &err) == ARCX_STATUS_ERROR);
+    ASSERT_TRUE(err != NULL && arcx_error_get_category(err) == ARCX_ERR_INVALID_ARGUMENT);
+    arcx_error_free(err);
+    err = NULL;
+    arcx_json_writer_destroy(w);
+    arcx_json_buffer_destroy(&b);
 }
 
 /* --------------------- Fixture Emission Mode for Python Strict Parser --------------------- */
@@ -661,6 +920,8 @@ int main(int argc, char **argv) {
     test_11_12_13_14_structural_state_machine();
     test_15_16_17_18_sink_buffer_oom();
     test_19_20_and_envelope();
-    printf("[Unit P1-05] test_json_writer PASS (20+ cases + envelope)\n");
+    test_lifecycle_reset_and_finish_contracts();
+    test_envelope_state_validation();
+    printf("[Unit P1-05] test_json_writer PASS (20+ cases + lifecycle + envelope)\n");
     return 0;
 }

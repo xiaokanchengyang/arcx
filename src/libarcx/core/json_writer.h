@@ -86,11 +86,32 @@ void arcx_json_buffer_destroy(arcx_json_buffer *buf);
 void arcx_json_buffer_clear(arcx_json_buffer *buf);
 
 /*
- * Writer lifecycle:
+ * Writer lifecycle & reset contract:
  * - `max_depth == 0` selects ARCX_JSON_DEFAULT_MAX_DEPTH (64);
  *   values > ARCX_JSON_HARD_MAX_DEPTH (256) are rejected.
  * - Multi-document rule: a second root document on the same writer is rejected
- *   unless caller explicitly calls `arcx_json_writer_reset()`.
+ *   unless caller explicitly calls `arcx_json_writer_reset()` (when permitted).
+ * - Sticky sink failure (`sink_failed`): ANY sink callback error, zero-progress
+ *   stall, overrun violation, or buffer sink capacity/OOM failure marks the writer
+ *   with a permanent `sink_failed` flag. `arcx_json_writer_reset()` CANNOT clear
+ *   `sink_failed` and refuses to restore the writer; only destroy + recreate recovers.
+ * - Callback writer reset rule:
+ *   * Before any byte has been emitted to the sink callback (`has_emitted_bytes == 0`,
+ *     e.g. only internal staging data exists and `!sink_failed`), `reset()` safely
+ *     discards staged bytes and restores `INITIAL` without invoking the callback.
+ *   * Once ANY byte has been committed to the callback sink (`has_emitted_bytes != 0`),
+ *     `reset()` is rejected (transitions to `ERROR`) because external streams lack a
+ *     framing/rollback protocol and cannot un-emit written bytes.
+ *
+ * Buffer ownership contract for `arcx_json_writer_create_buffer()`:
+ * - Non-owning borrow: The writer does NOT take ownership of `buf`.
+ * - Lifetime: `buf` MUST remain valid at a fixed memory address from
+ *   `arcx_json_writer_create_buffer()` until AFTER `arcx_json_writer_destroy()` returns.
+ * - Interleaved access: Caller MUST NOT call `arcx_json_buffer_clear()`,
+ *   `arcx_json_buffer_destroy()`, or mutate `buf->data` / `buf->len` while the
+ *   writer is active (read-only inspection after `finish()` or `destroy()` is safe).
+ * - Destruction: `arcx_json_writer_destroy()` NEVER clears or frees `buf`; the caller
+ *   must call `arcx_json_buffer_destroy(buf)` separately after destroying the writer.
  */
 arcx_result_status arcx_json_writer_create_callback(
     arcx_json_sink_write_fn write_fn,
@@ -109,13 +130,27 @@ arcx_result_status arcx_json_writer_create_buffer(
 
 void arcx_json_writer_destroy(arcx_json_writer *writer);
 
-/* Explicitly resets writer state (and clears attached buffer if using buffer sink). */
+/*
+ * Explicitly resets writer state:
+ * - Rejected if `sink_failed != 0` (sink errors are permanent).
+ * - For buffer writers (`sink_failed == 0`): clears the attached buffer via
+ *   `arcx_json_buffer_clear()` and resets to `INITIAL` for a fresh document.
+ * - For callback writers (`sink_failed == 0`): succeeds ONLY if `has_emitted_bytes == 0`
+ *   (discards un-flushed staging bytes); rejected with `ERROR` once any byte has
+ *   been committed to the callback sink.
+ */
 arcx_result_status arcx_json_writer_reset(
     arcx_json_writer *writer,
     arcx_error **out_err
 );
 
-/* Flushes staged bytes to sink and verifies doc is COMPLETE (depth == 0). */
+/*
+ * Flushes remaining staged bytes to sink and verifies doc is COMPLETE (depth == 0).
+ * - Repeated calls to `finish()` after an already-succeeded `finish()` (with no
+ *   intervening reset or error) act as an explicit idempotent no-op returning
+ *   ARCX_STATUS_OK without invoking the sink callback or emitting bytes.
+ * - Fails if the writer is in ERROR/`sink_failed`, INITIAL (empty), or IN_CONTAINER.
+ */
 arcx_result_status arcx_json_writer_finish(
     arcx_json_writer *writer,
     arcx_error **out_err

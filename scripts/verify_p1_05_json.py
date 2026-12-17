@@ -14,6 +14,14 @@ import sys
 import tempfile
 
 
+def reject_non_rfc8259_constant(val: str) -> None:
+    raise ValueError(f"Non-RFC 8259 JSON constant rejected: {val}")
+
+
+def strict_json_loads(text: str):
+    return json.loads(text, parse_constant=reject_non_rfc8259_constant)
+
+
 def fail(msg: str) -> None:
     print(f"JSON_VERIFY_FAIL: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -35,7 +43,7 @@ def main() -> int:
 
         # 1. Verify valid_scalars.json
         scalars_raw = open(os.path.join(tmp, "valid_scalars.json"), "r", encoding="utf-8").read()
-        scalars = json.loads(scalars_raw)
+        scalars = strict_json_loads(scalars_raw)
         if not isinstance(scalars, dict) or len(scalars) != 9:
             fail(f"Unexpected scalars object/len: {scalars!r}")
         if scalars["empty"] != "":
@@ -60,7 +68,7 @@ def main() -> int:
 
         # 2. Verify valid_envelope.json (JSON_OUTPUT_SPEC.md top-level & JsonPath)
         env_raw = open(os.path.join(tmp, "valid_envelope.json"), "r", encoding="utf-8").read()
-        env = json.loads(env_raw)
+        env = strict_json_loads(env_raw)
         expected_env_keys = {
             "schema_version",
             "arcx_version",
@@ -126,16 +134,25 @@ def main() -> int:
         ):
             fail(f"error item mismatch: {e0!r}")
 
-        # 3. Verify invalid partial output fails strict json.loads()
+        # 3. Verify invalid partial output fails strict RFC 8259 parser
         bad_raw = open(os.path.join(tmp, "invalid_partial.txt"), "rb").read()
         try:
-            json.loads(bad_raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+            strict_json_loads(bad_raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
             pass
         else:
             fail("invalid_partial.txt unexpectedly parsed as valid JSON!")
 
-    print("P1_05_PYTHON_STRICT_JSON_VERIFY=PASS (valid_scalars + valid_envelope + RAW_POSIX_hex + invalid_reject)")
+        # 4. Verify non-RFC 8259 Python extensions (NaN, Infinity, -Infinity) are explicitly rejected
+        for bad_const_json in ('{"v":NaN}', '{"v":Infinity}', '{"v":-Infinity}'):
+            try:
+                strict_json_loads(bad_const_json)
+            except ValueError:
+                pass
+            else:
+                fail(f"Non-RFC 8259 constant unexpectedly accepted: {bad_const_json}")
+
+    print("P1_05_PYTHON_STRICT_JSON_VERIFY=PASS (valid_scalars + valid_envelope + RAW_POSIX_hex + invalid_reject + rfc8259_constants_reject)")
     return 0
 
 

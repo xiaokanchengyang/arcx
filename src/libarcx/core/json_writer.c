@@ -17,13 +17,20 @@ typedef struct arcx_json_frame {
 struct arcx_json_writer {
     arcx_json_sink_write_fn write_fn;
     void *user_data;
-    arcx_json_buffer *owned_buf; /* non-NULL only when created via create_buffer */
+    arcx_json_buffer *attached_buf; /* borrowed non-owning pointer when created via create_buffer */
     arcx_json_doc_state doc_state;
     uint32_t max_depth;
     uint32_t depth;
     arcx_json_frame *frames;
     char stage[ARCX_JSON_STAGE_CAP];
     size_t stage_len;
+    uint8_t sink_failed;         /* permanent across reset(): set on any sink/buffer failure */
+    uint8_t has_emitted_bytes;   /* non-zero once bytes were committed to external/attached sink */
+    uint8_t finished;            /* 1 once finish() completed & flushed root doc */
+    uint8_t envelope_active;     /* 1 after envelope_begin_data() opens root + data */
+    uint8_t envelope_ending;     /* internal guard while envelope_end() closes data/root */
+    uint8_t envelope_ended;      /* 1 once envelope_end() began emitting warnings/errors */
+    uint8_t envelope_corrupted;  /* 1 if caller manually closed data/root before envelope_end() */
 };
 
 static arcx_json_alloc_hooks g_json_alloc_hooks = { NULL, NULL, NULL, NULL };
@@ -113,7 +120,7 @@ static arcx_result_status arcx_json_check_ready(
         );
         return ARCX_STATUS_ERROR;
     }
-    if (w->doc_state == ARCX_JSON_DOC_ERROR) {
+    if (w->sink_failed != 0u || w->doc_state == ARCX_JSON_DOC_ERROR) {
         arcx_error_set(
             out_err,
             ARCX_ERR_INVALID_ARGUMENT,
@@ -296,8 +303,18 @@ static arcx_result_status arcx_json_sink_write_all(
     if (len == 0u) {
         return ARCX_STATUS_OK;
     }
-    if (w->doc_state == ARCX_JSON_DOC_ERROR) {
+    if (w->sink_failed != 0u || w->doc_state == ARCX_JSON_DOC_ERROR) {
         return ARCX_STATUS_ERROR;
+    }
+    if (w->attached_buf != NULL) {
+        if (arcx_json_buffer_append(w->attached_buf, bytes, len, out_err) != ARCX_STATUS_OK) {
+            /* Preserve RESOURCE_LIMIT / INTERNAL error category produced by buffer_append */
+            w->sink_failed = 1u;
+            w->doc_state = ARCX_JSON_DOC_ERROR;
+            return ARCX_STATUS_ERROR;
+        }
+        w->has_emitted_bytes = 1u;
+        return ARCX_STATUS_OK;
     }
     size_t rem = len;
     const uint8_t *ptr = bytes;
@@ -305,20 +322,24 @@ static arcx_result_status arcx_json_sink_write_all(
         size_t written = 0u;
         arcx_result_status st = w->write_fn(ptr, rem, &written, w->user_data);
         if (st != ARCX_STATUS_OK) {
+            w->sink_failed = 1u;
             return arcx_json_fail_sticky(
                 w, out_err, ARCX_ERR_IO, -20, "sink_write", "JSON sink write callback failed"
             );
         }
         if (written == 0u) {
+            w->sink_failed = 1u;
             return arcx_json_fail_sticky(
                 w, out_err, ARCX_ERR_IO, -21, "sink_write", "JSON sink reported 0 written bytes"
             );
         }
         if (written > rem) {
+            w->sink_failed = 1u;
             return arcx_json_fail_sticky(
                 w, out_err, ARCX_ERR_INTERNAL, -22, "sink_write", "JSON sink overrun violation"
             );
         }
+        w->has_emitted_bytes = 1u;
         ptr += written;
         rem -= written;
     }
@@ -329,7 +350,7 @@ static arcx_result_status arcx_json_flush_stage(arcx_json_writer *w, arcx_error 
     if (w->stage_len == 0u) {
         return ARCX_STATUS_OK;
     }
-    if (w->doc_state == ARCX_JSON_DOC_ERROR) {
+    if (w->sink_failed != 0u || w->doc_state == ARCX_JSON_DOC_ERROR) {
         return ARCX_STATUS_ERROR;
     }
     size_t to_flush = w->stage_len;
@@ -346,7 +367,7 @@ static arcx_result_status arcx_json_emit_bytes(
     if (len == 0u) {
         return ARCX_STATUS_OK;
     }
-    if (w->doc_state == ARCX_JSON_DOC_ERROR) {
+    if (w->sink_failed != 0u || w->doc_state == ARCX_JSON_DOC_ERROR) {
         return ARCX_STATUS_ERROR;
     }
     if (len <= sizeof(w->stage) - w->stage_len) {
@@ -378,7 +399,7 @@ static arcx_result_status arcx_json_emit_char(
 static arcx_result_status arcx_json_writer_create_impl(
     arcx_json_sink_write_fn write_fn,
     void *user_data,
-    arcx_json_buffer *owned_buf,
+    arcx_json_buffer *attached_buf,
     uint32_t max_depth,
     arcx_json_writer **out_writer,
     arcx_error **out_err
@@ -444,11 +465,18 @@ static arcx_result_status arcx_json_writer_create_impl(
 
     w->write_fn = write_fn;
     w->user_data = user_data;
-    w->owned_buf = owned_buf;
+    w->attached_buf = attached_buf;
     w->doc_state = ARCX_JSON_DOC_INITIAL;
     w->max_depth = eff_depth;
     w->depth = 0u;
     w->stage_len = 0u;
+    w->sink_failed = 0u;
+    w->has_emitted_bytes = 0u;
+    w->finished = 0u;
+    w->envelope_active = 0u;
+    w->envelope_ending = 0u;
+    w->envelope_ended = 0u;
+    w->envelope_corrupted = 0u;
 
     *out_writer = w;
     return ARCX_STATUS_OK;
@@ -527,14 +555,42 @@ arcx_result_status arcx_json_writer_reset(
         );
         return ARCX_STATUS_ERROR;
     }
+    /* P1-01: sink failures are permanent and cannot be cleared by reset(). */
+    if (writer->sink_failed != 0u) {
+        return arcx_json_fail_sticky(
+            writer,
+            out_err,
+            ARCX_ERR_IO,
+            -37,
+            "sink_failed",
+            "JSON sink failed permanently; writer cannot be reset"
+        );
+    }
+    /* P1-02: callback sink cannot un-emit already-committed external bytes. */
+    if (writer->attached_buf == NULL && writer->has_emitted_bytes != 0u) {
+        return arcx_json_fail_sticky(
+            writer,
+            out_err,
+            ARCX_ERR_INVALID_ARGUMENT,
+            -38,
+            "callback_already_emitted",
+            "Cannot reset callback JSON writer after bytes have been committed to sink"
+        );
+    }
     writer->doc_state = ARCX_JSON_DOC_INITIAL;
     writer->depth = 0u;
     writer->stage_len = 0u;
+    writer->finished = 0u;
+    writer->envelope_active = 0u;
+    writer->envelope_ending = 0u;
+    writer->envelope_ended = 0u;
+    writer->envelope_corrupted = 0u;
     if (writer->max_depth > 0u && writer->frames != NULL) {
         memset(writer->frames, 0, (size_t)writer->max_depth * sizeof(arcx_json_frame));
     }
-    if (writer->owned_buf != NULL) {
-        arcx_json_buffer_clear(writer->owned_buf);
+    if (writer->attached_buf != NULL) {
+        arcx_json_buffer_clear(writer->attached_buf);
+        writer->has_emitted_bytes = 0u;
     }
     return ARCX_STATUS_OK;
 }
@@ -556,7 +612,15 @@ arcx_result_status arcx_json_writer_finish(
             "Incomplete JSON document (unclosed container or empty stream)"
         );
     }
-    return arcx_json_flush_stage(writer, out_err);
+    if (writer->finished != 0u) {
+        /* Explicit idempotent no-op after successful finish() */
+        return ARCX_STATUS_OK;
+    }
+    if (arcx_json_flush_stage(writer, out_err) != ARCX_STATUS_OK) {
+        return ARCX_STATUS_ERROR;
+    }
+    writer->finished = 1u;
+    return ARCX_STATUS_OK;
 }
 
 arcx_json_doc_state arcx_json_writer_get_state(const arcx_json_writer *writer) {
@@ -568,7 +632,8 @@ uint32_t arcx_json_writer_get_depth(const arcx_json_writer *writer) {
 }
 
 int arcx_json_writer_has_error(const arcx_json_writer *writer) {
-    return (writer == NULL || writer->doc_state == ARCX_JSON_DOC_ERROR) ? 1 : 0;
+    return (writer == NULL || writer->sink_failed != 0u ||
+            writer->doc_state == ARCX_JSON_DOC_ERROR) ? 1 : 0;
 }
 
 /* --------------------- State Machine Transitions --------------------- */
@@ -798,6 +863,11 @@ arcx_result_status arcx_json_begin_object(arcx_json_writer *writer, arcx_error *
 }
 
 arcx_result_status arcx_json_end_object(arcx_json_writer *writer, arcx_error **out_err) {
+    if (writer != NULL && writer->envelope_active != 0u && writer->envelope_ending == 0u &&
+        writer->depth <= 2u) {
+        /* Caller manually closed `data` or root object outside envelope_end() */
+        writer->envelope_corrupted = 1u;
+    }
     return arcx_json_end_container(writer, ARCX_JSON_CONTAINER_OBJECT, '}', out_err);
 }
 
@@ -1222,6 +1292,7 @@ arcx_result_status arcx_json_envelope_begin_data(
     }
     const char *status_name = arcx_result_status_name(status);
     if (writer->depth != 0u || writer->doc_state != ARCX_JSON_DOC_INITIAL ||
+        writer->envelope_active != 0u ||
         command == NULL || command[0] == '\0' || strcmp(status_name, "UNKNOWN") == 0) {
         return arcx_json_fail_sticky(
             writer, out_err, ARCX_ERR_INVALID_ARGUMENT, -72, "envelope_begin", "Invalid envelope parameters"
@@ -1245,6 +1316,10 @@ arcx_result_status arcx_json_envelope_begin_data(
         arcx_json_begin_object(writer, out_err) != ARCX_STATUS_OK) {
         return ARCX_STATUS_ERROR;
     }
+    writer->envelope_active = 1u;
+    writer->envelope_ending = 0u;
+    writer->envelope_ended = 0u;
+    writer->envelope_corrupted = 0u;
     return ARCX_STATUS_OK;
 }
 
@@ -1264,40 +1339,71 @@ arcx_result_status arcx_json_envelope_end(
             writer, out_err, ARCX_ERR_INVALID_ARGUMENT, -73, "envelope_end", "NULL warnings/errors array with non-zero count"
         );
     }
+    if (writer->envelope_active == 0u ||
+        writer->envelope_ended != 0u ||
+        writer->envelope_corrupted != 0u ||
+        writer->doc_state != ARCX_JSON_DOC_IN_CONTAINER ||
+        writer->depth != 2u ||
+        writer->frames[0].kind != ARCX_JSON_CONTAINER_OBJECT ||
+        writer->frames[1].kind != ARCX_JSON_CONTAINER_OBJECT ||
+        writer->frames[0].expect_value != 0u ||
+        writer->frames[1].expect_value != 0u) {
+        return arcx_json_fail_sticky(
+            writer,
+            out_err,
+            ARCX_ERR_INVALID_ARGUMENT,
+            -74,
+            "envelope_end",
+            "Envelope state invalid for envelope_end()"
+        );
+    }
+
+    writer->envelope_ended = 1u;
+    writer->envelope_ending = 1u;
 
     /* Close `data` object */
     if (arcx_json_end_object(writer, out_err) != ARCX_STATUS_OK) {
+        writer->envelope_ending = 0u;
         return ARCX_STATUS_ERROR;
     }
 
     if (arcx_json_write_key(writer, "warnings", out_err) != ARCX_STATUS_OK ||
         arcx_json_begin_array(writer, out_err) != ARCX_STATUS_OK) {
+        writer->envelope_ending = 0u;
         return ARCX_STATUS_ERROR;
     }
     for (size_t i = 0u; i < warning_count; ++i) {
         if (arcx_json_write_warning_item(writer, &warnings[i], out_err) != ARCX_STATUS_OK) {
+            writer->envelope_ending = 0u;
             return ARCX_STATUS_ERROR;
         }
     }
     if (arcx_json_end_array(writer, out_err) != ARCX_STATUS_OK) {
+        writer->envelope_ending = 0u;
         return ARCX_STATUS_ERROR;
     }
 
     if (arcx_json_write_key(writer, "errors", out_err) != ARCX_STATUS_OK ||
         arcx_json_begin_array(writer, out_err) != ARCX_STATUS_OK) {
+        writer->envelope_ending = 0u;
         return ARCX_STATUS_ERROR;
     }
     for (size_t i = 0u; i < error_count; ++i) {
         if (arcx_json_write_error_item(writer, &errors[i], out_err) != ARCX_STATUS_OK) {
+            writer->envelope_ending = 0u;
             return ARCX_STATUS_ERROR;
         }
     }
     if (arcx_json_end_array(writer, out_err) != ARCX_STATUS_OK) {
+        writer->envelope_ending = 0u;
         return ARCX_STATUS_ERROR;
     }
 
     if (arcx_json_end_object(writer, out_err) != ARCX_STATUS_OK) {
+        writer->envelope_ending = 0u;
         return ARCX_STATUS_ERROR;
     }
+    writer->envelope_ending = 0u;
+    writer->envelope_active = 0u;
     return arcx_json_writer_finish(writer, out_err);
 }
