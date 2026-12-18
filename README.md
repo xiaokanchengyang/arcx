@@ -2,28 +2,33 @@
 
 > 一个面向开发者与自动化系统的跨平台归档处理引擎。C 核心库优先，CLI 是参考客户端。
 
-**设计文档版本：** 1.0.5（v1.0.4 外部审查意见专项修订：修复 `clang-tidy` 错误传播、明确 `P0-12` 退出码三态 `0/20/1`、统一 `P0-07` 与 `0.1` 并发契约）  
-**项目阶段：** Phase 0 外部复审待批（Linux + Windows 主基线就绪；macOS APFS 实卷 `DEFERRED`；尚未冻结正式 C API，未进入 `0.1` 正式编码）  
-**主要开发环境：** Arch Linux x86_64（`GCC 16.2.1` + `Clang 23.1.5` + `CMake 4.5.1` + `Ninja 1.13.2` + `libarchive 3.8.11` + `zlib 1.4` + `libutf8proc 2.12.0`）+ Windows 11 x64 NTFS（`LLVM Clang 23.1.4` + `MSVC cl 19.52.37029`）  
-**目标平台：** Linux（首发）、Windows、macOS  
+**设计基线与当前阶段：** 设计包基线 **1.0.5** + **Phase 1 (`0.1 Core Skeleton`) 进行中**（分支 `phase1-p1-02b-path-engine` · **`ARCX_API_FROZEN == 0`** · 当前精确导出 **30/30** 个公共符号）  
+**已验收模块（`ACCEPTED / PASS`）：** `P1-01A`（CMake/Ninja/导出骨架）、`P1-02A`（`arcx_context` / `arcx_error` / 取消与 `platform/` 原语）、`P1-02B`（`utf8proc 2.12.0` + 13 步 Path Engine）、`P1-03-01`（`libarchive 3.8.11` 与传递依赖静态集成、`OPEN-CI-01` 与 `OPEN-P103-01` 已关闭）、`P1-05`（零第三方依赖流式 RFC 8259 JSON Writer）  
+**当前待批准门禁：** **`P1-03-02`（Backend Manager API 与 L1–L4 能力探测设计）处于 `READY_FOR_INDEPENDENT_REVIEW` / `API APPROVAL = PENDING_APPROVAL`**（尚未创建 `include/arcx/capability.h`、`src/libarcx/backend/` 或 `src/libarcx/capability/`，`P1-04`/`P1-06` 与真实压缩/解压/写盘 `0.2+` 尚未启动）  
+**主要验证环境：** Linux x86_64（`GCC` + 官方 `LLVM Clang 23.1.7` + `CMake` + `Ninja` + `ASan/UBSan` + 零 suppression `TSan` + `LibFuzzer`）与 Windows x64（`MSVC` + 官方 `LLVM Clang 23.1.7`）；macOS APFS / `.dylib` 继续保持 `DEFERRED`  
 **核心语言：** C11（允许在经过评审的 `platform/` 模块中使用平台适配代码）
 
-## 快速独立复现（Phase 0 质量流水线）
+## 快速独立复现（Phase 1 已验收通道与 Phase 0 历史流水线）
 
 ```bash
-cd tests/phase0/p0_12_quality_pipeline
-./run.sh base       # 跑 GCC / Clang / ASan+UBSan / clang-tidy / exitcheck（5 项基础门禁全过返回 exit 0）
-./run.sh selftest   # 故障注入与退出码语义自检（7/7 通过返回 exit 0）
-./run.sh tsan       # 自动校验 SHA-256 编译 libarchive 3.8.11；如实保留 P0-07 ZIP mktime() 对 libc 的 TSan 告警（exit=8）
-./run.sh all        # 运行全量 6 通道：ALL_GREEN=exit 0 | PARTIAL_KNOWN_TSAN_RISK=exit 20 | FAIL=exit 1
-```
-完整结果见 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md)、[`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)（未解决事项 `OPEN-01`–`OPEN-04`）、[`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md)（`0.1` 开工任务拆分 `P1-01`–`P1-06`）、[`PHASE0_CLOSURE_V1_0_4.md`](PHASE0_CLOSURE_V1_0_4.md)（历史快照）、[`PHASE0_WINDOWS_REPORT.md`](PHASE0_WINDOWS_REPORT.md) 与 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md)。
+# 1. Phase 1 Linux 全量校验（P1-01A / P1-02A / P1-02B / P1-03-01 / P1-05）
+./scripts/verify_p1_02b_linux.sh
+./scripts/verify_p1_03_01_linux.sh
 
-Windows 端原生复现（需复制到本地 NTFS 短路径如 `C:\ARCX-Windows-Test`，不可在 `\\wsl.localhost\` 下运行）：
+# 2. Phase 0 历史质量流水线（保留历史验证：TSan 如实保留 P0-07 ZIP mktime() 对 libc 的已知告警）
+cd tests/phase0/p0_12_quality_pipeline
+./run.sh base       # 5 项基础门禁全过返回 exit 0
+./run.sh selftest   # 7/7 退出码与故障注入自检返回 exit 0
+./run.sh all        # ALL_GREEN=exit 0 | PARTIAL_KNOWN_TSAN_RISK=exit 20 | FAIL=exit 1
+```
+Phase 1 进展与审批文档见 [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)、[`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md)、[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 与 [`P1_03_02_PRE_REVIEW_PACKAGE.md`](P1_03_02_PRE_REVIEW_PACKAGE.md)；Phase 0 历史总结见 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md)、[`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)（`OPEN-01`–`OPEN-04`）与 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md)。
+
+Windows 端原生复现（需复制到本地 NTFS 短路径如 `C:\arcx-design-pack`，不可在 `\\wsl.localhost\` 下运行）：
 
 ```powershell
-cd C:\ARCX-Windows-Test
-powershell -ExecutionPolicy Bypass -File .\run_windows_checks.ps1
+cd C:\arcx-design-pack
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify_p1_02b_windows.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify_p1_03_01_windows.ps1
 ```
 
 > **文档状态标记说明：** 本设计包自 v1.0.1 起对所有关键设计标注状态：`DECIDED`（已确定决策）、`PLANNED`（已规划待实现）、`TO_VALIDATE`（待实验/原型确认）、`DEFERRED`（暂缓实现）、`NON_GOAL`（明确不做）。**不得将 `TO_VALIDATE` 视为已确认可行的方案。**
@@ -58,8 +63,11 @@ ARCX 不只是又一个压缩命令。它希望提供一套稳定、可嵌入、
 
 ## 当前不承诺什么
 
-ARCX 尚未实现，且尚未通过 Phase 0 技术验证。所有带 `TO_VALIDATE` 标记的机制（含 `libarchive` 外部程序回退边界、错误粒度映射、阻塞取消响应及 Windows/macOS 原型）均以 Phase 0 实测结论为准，不构成当前能力承诺。
+- `0.1` 当前仅完成构建骨架（`P1-01A`）、上下文/错误/取消与 Path Engine（`P1-02A`/`P1-02B`）、`libarchive 3.8.11` 静态依赖集成（`P1-03-01`）与内部流式 JSON Writer（`P1-05`），**`ARCX_API_FROZEN == 0` 尚未冻结公共 ABI**；
+- **`P1-03-02`（Backend Manager API 与 L1–L4 探针）仍处 `READY_FOR_INDEPENDENT_REVIEW` / `PENDING_APPROVAL`，尚未实现 C 代码且全部 `T-BM-01`–`T-BM-15` 处于 `PLANNED`**；
+- **`P1-04` CLI（`doctor`/`backends`/`formats`）尚未启动，实际归档读写、压缩/解压与安全写盘/恢复（`0.2+`）尚未实现**；
+- `OPEN-01`–`OPEN-04`（含 `0.1` 禁用多 Context 并发 ZIP 头部操作、macOS APFS `.dylib` `DEFERRED`）及 `OPEN-P103-02`–`05`（含 Windows `CNG` AES 运行时解密实证 `TO_VALIDATE`）保持诚实记录，不越界承诺。
 
 ## 开发约定
 
-在开始实现前，必须先阅读 `AGENTS.md`、`.agents/skills/arcx-development/SKILL.md`、`docs/05-quality/PHASE0_VALIDATION.md` 及相关 `docs/decisions/` ADR。未完成 Phase 0 前置门禁前，不得冻结公共 ABI 或进入 `0.1` 业务编码。
+在开始任何实现前，必须先阅读 [`AGENTS.md`](AGENTS.md)、[`.agents/skills/arcx-development/SKILL.md`](.agents/skills/arcx-development/SKILL.md)、[`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md)、[`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) 及相关 [`docs/decisions/`](docs/decisions/ADR-0012-backend-manager.md) ADR。未获 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 正式外部批准前，严禁提前创建 `include/arcx/capability.h`、`src/libarcx/backend/`、`src/libarcx/capability/`、扩充导出白名单或冻结公共 API。

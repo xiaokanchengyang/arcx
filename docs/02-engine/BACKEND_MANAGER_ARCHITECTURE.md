@@ -102,7 +102,7 @@ arcx_result_status (*probe_micro_l4)(
      1) **`ARCX_CAP_PROBE_SHALLOW` 严格不返 L4：** `SHALLOW` 仅执行静态注册表 + L1 + L2 + L3，不主动启动 L4；**即使全局固有缓存已存有某条目的热 L4 结果，`SHALLOW` 仍严格仅产出 L1–L3 状态**，保证查询输出完全不依赖此前调用历史；
      2) **无容器与非法组合矩阵：** `(ARCX_FMT_NONE, ARCX_FLT_NONE)` 返回 `ARCX_STATUS_OK` 且 `entry_count == 0`；`*_ANY` 仅枚举显式静态候选矩阵 `k_libarchive_candidates[]`（`TAR_*`×`{NONE,GZIP,ZSTD,XZ,LZMA,BZIP2,LZ4}`、`ZIP`×`{NONE,ZSTD,XZ,LZMA,BZIP2,ZIPCRYPT,AES128,AES256}`、`7ZIP`×`{NONE}` 及裸滤器流 `NONE`×`{GZIP,ZSTD,XZ,LZMA,BZIP2,LZ4}`），对不存在或非候选组合（如 `(TAR_*, ZIPCRYPT/AES*)`、`(NONE, ZIPCRYPT/AES*)`、`(ZIP, LZ4)`、`(7ZIP, GZIP/ZSTD/BZIP2/LZ4/ZIPCRYPT)`）直接产出 `0` 条目（`OK`），绝不允许默认通配合成；
      3) **跨平台 `AES READ` 口径：** Linux `PORTABLE` 因 `ENABLE_OPENSSL=OFF`（`archive_openssl_version()==NULL` 且无 CNG），`AES128`/`AES256` `ENCRYPTION_READ` 必为 `UNAVAILABLE`；Windows `PORTABLE` 因 `ENABLE_CNG=ON`，不可套用 Linux 预期，亦不得仅凭编译开关报 `SUPPORTED`，必须经 L2 CNG 检测 + 真实加密微样本读穿 `data_block()` + 错密拒绝实证（证据不足保守返 `UNKNOWN` 或 `UNAVAILABLE` 并写明原因）。
-   - **报告快照永久有效：** `arcx_capability_report` 内含全部字符串与条目的深拷贝私有内存池。哪怕返回后全局缓存被后续 `FORCE_REPROBE` 或 teardown 清空，已发出的 `report` 在调用 `arcx_capability_report_free()` 前依然 `100%` 有效且线程独立。
+   - **报告快照永久有效：** `arcx_capability_report` 内含全部字符串与条目的深拷贝私有内存池。哪怕返回后旧代全局缓存被后续 `FORCE_REPROBE` 置为失效或由 teardown 清理，已发出的 `report` 在调用 `arcx_capability_report_free()` 前依然 `100%` 有效且线程独立。
    - **有界缓存容限：** 最多 `512` 条记录 / `<= 256 KiB` 堆占。
 
 ```mermaid
@@ -204,12 +204,12 @@ sequenceDiagram
         ThB->>ThB: "Wakes within <=5 ms -> sees is_cancelled(ctx_b)==1"
     end
     ThB->>Gate: "zip_gate_waiters--, UNLOCK zip_gate_mutex"
-    ThB->>Cache: "Re-lock cache_mutex -> erase own in_flight, release probe budget, broadcast probe_cond -> UNLOCK"
+    ThB->>Cache: "Re-lock cache_mutex -> erase own (key, start_epoch) in_flight, release probe budget, broadcast probe_cond -> UNLOCK"
     ThB-->>Main: "Return ARCX_STATUS_CANCELLED (NO deadlock, NO leaked lock, NO cache poison)"
     ThA->>Gate: "Lock zip_gate_mutex -> zip_gate_busy=0 -> cond_signal/broadcast -> UNLOCK"
-    ThA->>Cache: "Commit zip_deflate if epoch valid -> UNLOCK"
+    ThA->>Cache: "Commit zip_deflate if clean & start_epoch == current_epoch & slot owned -> UNLOCK"
 ```
 
 1. **严格无环锁层级（Deadlock Freedom）：** 获取或等待 `zip_gate_mutex` 时**绝不同时持有 `cache_mutex`**；获取 `cache_mutex` 后也**绝不进入 `zip_gate_mutex`**。两把小锁永不嵌套！
-2. **失败与异常清理：** `arcx_zip_gate_acquire()` 返回取消后，调用者必须依次：1) 归还从 `BudgetPool` 预留的估算字节数；2) 重入 `cache_mutex` 删除自己登记的 `in_flight` 键并 `cond_broadcast(&probe_cond)`（唤醒同键可能的等待者），绝不留下孤立 `in_flight` 死槽位。
+2. **失败与异常清理：** `arcx_zip_gate_acquire()` 返回取消后，调用者必须依次：1) 归还从 `BudgetPool` 预留的估算字节数；2) 重入 `cache_mutex` 按 **`(cache_key, start_epoch)`** 仅删除自己登记的 `in_flight` 槽位（绝不误删新代槽位）并 `cond_broadcast(&probe_cond)`（唤醒同代同键等待者），绝不留下孤立 `in_flight` 死槽位。
 3. **`OPEN-02` 红线继续原样保留：** 该闸门仅序列化 `Backend Manager` 内部 ZIP L4 能力探针，**绝不宣称已解决 `libarchive` 全局时区缓存竞态，亦不开放 `0.1` 多 `arcx_context` 并发 ZIP 归档读/写**。

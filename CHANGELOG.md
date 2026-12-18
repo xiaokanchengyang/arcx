@@ -1,5 +1,20 @@
 # Changelog — ARCX Design Pack
 
+## [0.1.0-pre / Phase 1 Review Prep] - 2026-12-18
+
+在历史 `v1.0.5` Phase 0 设计基线之上推进 Phase 1（`0.1 Core Skeleton`），严格保持 **`ARCX_API_FROZEN == 0`**、精确 **30/30** 导出符号白名单与“未获正式批准前绝不启动 `P1-03-02` C 业务编码”红线：
+
+### 已验收 Phase 1 工程模块（`ACCEPTED / PASS`）
+- **`P1-01A`（Run `47485478667`）：** `CMake + Ninja` 静态/动态库与 CLI 骨架、`4` 符号初始白名单及 C11/C++17 消费者构建验证。
+- **`P1-02A` / `P1-02A-R1`（Run `47509815775`）：** `arcx_context`、`arcx_error`、跨线程 `arcx_context_request_cancel()` 及 `platform_posix.c` / `platform_win32.c` 基础原语，导出符号扩展为精确 `30/30`。
+- **`P1-02B` / `P1-02B-R2`（`f87a0c4`，Run `48932776888` / `48933248657`）：** `utf8proc 2.12.0` 离线接入、13 步路径解析、SipHash-2-4 + Robin Hood Collision Trie、11/11 CTest、ASan/UBSan、零 suppression TSan 与 `LibFuzzer -runs=1000`。
+- **`P1-03-01` / `R4-C3-F2`（R3 `6335db8` Run `49280825916` & R4 `433459f` Run `49726913464` 全 `8/8 PASS`）：** `zlib 1.4`、`zstd 1.5.7`、`xz 5.8.5`、`lz4 1.10.0`、`bzip2 1.0.8`（官方 `SHA-512`）与 `libarchive 3.8.11` 离线静态集成、官方 `LLVM 23.1.7` 全矩阵统一（关闭 `OPEN-CI-01`）、依赖隔离（关闭 `OPEN-P103-01`）、13/13 CTest 与 `C2-03 bytes_per_block=0` 四平台实测。
+- **`P1-05`（最终源码 `c5e8cb7` Run `49996390293` & 收口 `660a7bd` Run `49998876647` 全 `8/8 PASS`）：** 零第三方依赖流式严格 RFC 8259 JSON Writer 及 Linux/Windows 实机 `12/12` 验收。
+
+### 待批准设计收口（`P1-03-02`：Backend Manager API，状态 `READY_FOR_INDEPENDENT_REVIEW` / `PENDING_APPROVAL`）
+- 收敛 **`D-BM-01`–`D-BM-21`** 与 **`COND-01`–`COND-04`**：确立 8 个拟议公共函数原型、`48B / 56B / 80B` 固定宽度 `int32_t` ABI 布局、`capability_state != execution_eligibility`、`SHALLOW`/`LAZY`/`FULL`/`FORCE_REPROBE` 四模式契约、`FORCE_REPROBE` 不可逆 `probe_epoch` 提交点、Query 原子性 vs 单个固有 L4 独立缓存提交、全局失效 vs 局部探测边界、同代 `(cache_key, epoch)` Single-Flight、ZIP/非 ZIP 共享 `<= 32 MiB` 非 OS 硬 RSS 协作预留池与零嵌套 `arcx_zip_probe_gate`。
+- 明确全部 **`T-BM-01`–`T-BM-15`（含 `T-BM-14A/B/C`）当前执行状态为 `PLANNED`**；同步消除 `README.md`、`AGENTS.md`、`.agents/skills/arcx-development/SKILL.md`、`docs/PROJECT_STATUS.md`、`docs/ROADMAP.md` 与 `CHANGELOG.md` 的文档版本漂移，并交付 [`P1_03_02_PRE_REVIEW_PACKAGE.md`](P1_03_02_PRE_REVIEW_PACKAGE.md)。
+
 ## [1.0.5] - 2026-12-05
 
 依据对 v1.0.4 的外部独立审查意见执行专项修订（`TASK-01`～`TASK-05`），当前仍**未冻结正式公共 C API、未实施 `ADR-0011`、未进入 `0.1` 正式业务开发**，macOS APFS 实卷验证保持 `DEFERRED`，停止等待外部复审。

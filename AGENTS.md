@@ -1,18 +1,23 @@
-# ARCX Agent / Contributor Rules (v1.0.1)
+# ARCX Agent / Contributor Rules (v0.1.0-pre / Phase 1 Review Prep)
 
-本文件是 AI 编程代理（包括 Antigravity CLI）和人类贡献者共同遵守的仓库级规则。它不授权代理自行扩大需求、跳过 Phase 0 验证门禁或绕过安全审查。
+本文件是 AI 编程代理（包括 Antigravity CLI）和人类贡献者共同遵守的仓库级规则。它不授权代理自行扩大需求、绕过独立审批门禁、提前扩展公共 API 或修改已验收基线代码。
 
 ## 1. 项目目标与基线
 
 ARCX 是 C11 归档处理引擎。`libarcx` 是产品核心，`arcx` CLI 是消费者。不得把项目简化成对 `tar`、`zip`、`7z` 命令的薄包装。
 
+- **当前基线（`ARCX_API_FROZEN == 0`，精确导出 `30/30` 符号）：**
+  - **已验收模块（`ACCEPTED / PASS`，禁止顺手重构）：** `P1-01A`（CMake/Ninja/导出骨架）、`P1-02A`（Context/Error/Cancel/`platform/`）、`P1-02B`（`utf8proc 2.12.0` Path Engine）、`P1-03-01`（`libarchive 3.8.11` 静态依赖集成）、`P1-05`（内部流式 JSON Writer）；
+  - **当前门禁（`READY_FOR_INDEPENDENT_REVIEW` / `API APPROVAL = PENDING_APPROVAL`）：** `P1-03-02`（Backend Manager API 与 L1–L4 探测设计）已完成 `D-BM-01`–`D-BM-21` 与 `COND-01`–`COND-04` 收敛，**未获正式批准前严禁创建 `include/arcx/capability.h`、`src/libarcx/backend/`、`src/libarcx/capability/` 或修改 `libarcx.map`（30 符号）/ `ARCX_API_FROZEN`（0）**；
+  - **尚未启动：** `P1-04` CLI、`P1-06` 集成收口，以及 `0.2+` 实际归档读写/压缩/解压/安全写盘业务。
+
 ## 2. 开发前必须做的事
 
-1. 阅读 `README.md`、`AGENTS.md`、`docs/README.md` 与对应模块设计文档。
-2. 检查所涉设计条款的状态标签（`DECIDED` / `PLANNED` / `TO_VALIDATE` / `DEFERRED` / `NON_GOAL`）；凡依赖 `TO_VALIDATE` 假设的实现，必须先查阅或完成 `docs/05-quality/PHASE0_VALIDATION.md` 中对应的前置验证实验。
-3. 确认改动属于哪个模块、哪项需求编号及对应 ADR（`ADR-0001` 至 `ADR-0010`）。
-4. 涉及公共 ABI、安全默认值、后端职责边界、路径模型或依赖许可的改动，必须先更新设计文档或追加 ADR。
-5. 先写测试/攻击样例，再实现核心逻辑；Phase 0 未完成前不得冻结公共 C API。
+1. 阅读 `README.md`、`AGENTS.md`、`docs/PROJECT_STATUS.md`、`PHASE1_IMPLEMENTATION_PLAN.md`、`docs/README.md` 与对应模块设计文档。
+2. 检查所涉设计条款的状态标签（`DECIDED` / `PLANNED` / `TO_VALIDATE` / `DEFERRED` / `NON_GOAL` / `ACCEPTED / PASS` / `PENDING_APPROVAL`）；尚未执行的测试必须标为 **`PLANNED`**，严禁未测标 `PASS`。
+3. 确认改动属于哪个任务（`P1-01`–`P1-06`）、需求编号及对应 ADR（`ADR-0001` 至 `ADR-0012`）。
+4. 涉及公共 ABI、导出符号、安全默认值、后端职责边界、路径模型或依赖许可的改动，必须先更新设计文档/审批包或追加 ADR 并获得批准，严禁私自改写 `libarcx.map` 或 `ARCX_API_FROZEN`。
+5. 先写或对齐测试矩阵，再实现核心逻辑；`1.0` 发布与 Phase 6 前严禁冻结公共 C API（`ARCX_API_FROZEN == 0`）。
 
 ## 3. 不可违反的工程规则
 
@@ -51,5 +56,5 @@ ARCX 是 C11 归档处理引擎。`libarcx` 是产品核心，`arcx` CLI 是消�
 
 ## 7. 提交前检查与代理行为
 
-- 至少运行格式化、静态检查、单元测试和相关集成测试；未执行的平台测试必须明确标记。
-- 代理在 Phase 0 未通过评审前不得跳过验证直接推进业务编码；不得未经确认执行破坏性操作、覆盖用户数据或修改系统配置。
+- 至少运行格式化、静态检查、CTest、导出符号审计与消费者烟雾测试（`-std=c11`/`-std=c++17`，含 `-Werror`/`/WX`、ASan+UBSan 及 **零 suppression TSan**）；未执行的平台或测试用例必须明确标为 `PLANNED`/`DEFERRED`/`TO_VALIDATE`。
+- 代理严禁绕过 `P1-03-02` 审批门禁提前实现 Backend Manager、扩充公共导出符号、改动已验收 `P1-02B`/`P1-03-01`/`P1-05` 源码、通过弱化断言或 TSan suppression 制造 `PASS`，或未经确认执行破坏性操作。

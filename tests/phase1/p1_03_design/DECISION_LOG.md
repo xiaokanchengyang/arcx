@@ -3,8 +3,8 @@
 - **R1 评审基线（历史保留）：** 分支 `phase1-p1-02b-path-engine` · `7e11d34` · Run [`48936765730`](https://github.com/xiaokanchengyang/arcx/actions/runs/48936765730)（`D-BM-01`–`D-BM-08` 提出于 R1，原样保留）
 - **R2 初审基线（历史保留）：** `0f8debb` · Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（`D-BM-09`–`D-BM-13` 提出于 R2，原样保留）
 - **R2-C1 前基线（历史保留）：** `086d08dcad09e78339f8fd05355cc08b7dede935` · Run [`48941701765`](https://github.com/xiaokanchengyang/arcx/actions/runs/48941701765)
-- **R4 / 条件收敛基线：** `P1-03-01` R3 `6335db8`（Run `49280825916` 8/8 `ACCEPTED / PASS`）-> R4 代码验证基线 `433459f`（Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) `8/8 PASS`）-> 上一文档基线 `ca5c264`（Run [`49760050682`](https://github.com/xiaokanchengyang/arcx/actions/runs/49760050682) `8/8 PASS`）
-- **状态：** **`P1-03-02 DESIGN CONDITIONS RESOLVED / READY FOR FORMAL EXTERNAL APPROVAL`**（`API APPROVAL = PENDING_APPROVAL`，`D-BM-01`–`D-BM-19` 固定不扩展，已落地 `COND-01`–`COND-04` 收敛；零 `Backend` C 编码、保持 `30` 导出符号与 `ARCX_API_FROZEN == 0`）
+- **R4 / 条件收敛基线：** `P1-03-01` R3 `6335db8`（Run `49280825916` 8/8 `ACCEPTED / PASS`）-> R4 代码验证基线 `433459f`（Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) `8/8 PASS`）-> `P1-05` `c5e8cb7` / `660a7bd`（Run `49996390293` / `49998876647` `8/8 PASS`）-> `D-BM-20` 基线 `a832494`（Run [`50194513357`](https://github.com/xiaokanchengyang/arcx/actions/runs/50194513357) `8/8 PASS`）
+- **状态：** **`READY_FOR_INDEPENDENT_REVIEW`**（**`API APPROVAL = PENDING_APPROVAL`**，已完成 `D-BM-01`–`D-BM-21` 与 `COND-01`–`COND-04` 收敛；零 `Backend Manager` C 编码、保持 **30** 导出符号与 `ARCX_API_FROZEN == 0`）
 - **关联文档：** [`P1_03_02_API_APPROVAL.md`](../../../P1_03_02_API_APPROVAL.md)、[`P1-03-02-EXTERNAL-REVIEW.md`](../../../P1-03-02-EXTERNAL-REVIEW.md)、[`P1_03_BACKEND_MANAGER_DESIGN.md`](../../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](../../../docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012-backend-manager.md`](../../../docs/decisions/ADR-0012-backend-manager.md)、[`TEST_MATRIX.md`](TEST_MATRIX.md)、[`DEPENDENCY_FEASIBILITY.md`](DEPENDENCY_FEASIBILITY.md)
 
 ---
