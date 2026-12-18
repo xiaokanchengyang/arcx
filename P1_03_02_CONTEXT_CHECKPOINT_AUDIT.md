@@ -1,0 +1,116 @@
+# ARCX `P1-03-02` 前置审查报告：Context 时间、Checkpoint 与取消机制源码审计
+
+- **审查对象：** `arcx_context_check_checkpoint()`、`arcx_context_monotonic_now_ns()`、`arcx_context_is_cancelled()`、`arcx_context_request_cancel()`、`arcx_context_reset_cancel()` 及 `arcx_context_create()` / `arcx_context_destroy()`
+- **审查范围与源码定位：**
+  - [`include/arcx/context.h`](include/arcx/context.h)（L1–L156）
+  - [`include/arcx/types.h`](include/arcx/types.h)（L20–L78）
+  - [`src/libarcx/core/context.c`](src/libarcx/core/context.c)（L1–L535）
+  - [`src/libarcx/platform/platform.h`](src/libarcx/platform/platform.h)（L1–L53）
+  - [`src/libarcx/platform/platform_posix.c`](src/libarcx/platform/platform_posix.c)（L1–L155）
+  - [`src/libarcx/platform/platform_win32.c`](src/libarcx/platform/platform_win32.c)（L1–L123）
+- **现有测试源码定位：** [`tests/unit/test_context_cancel.c`](tests/unit/test_context_cancel.c)、[`tests/unit/test_tsan_cancel.c`](tests/unit/test_tsan_cancel.c)、[`tests/unit/test_clock_fault.c`](tests/unit/test_clock_fault.c)
+- **公共文档现状：** `arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 在项目状态文档中保留 **`UNFROZEN / TO_REVIEW`** 标记（本轮未改变任何公共 API/ABI 与导出符号）。
+
+---
+
+## 1. 接口清单与源码实现定位
+
+| 公共符号 | 头文件位置 | 核心实现位置 | 平台原语调用 |
+|---|---|---|---|
+| `arcx_context_request_cancel` | `include/arcx/context.h:112` | `src/libarcx/core/context.c:406-411` | `arcx_plat_atomic_flag_set_release()` |
+| `arcx_context_is_cancelled` | `include/arcx/context.h:115` | `src/libarcx/core/context.c:413-418` | `arcx_plat_atomic_flag_load_acquire()` |
+| `arcx_context_reset_cancel` | `include/arcx/context.h:121-124` | `src/libarcx/core/context.c:420-443` | `arcx_plat_atomic_flag_clear_seq()` |
+| `arcx_context_check_checkpoint` | `include/arcx/context.h:138-142` | `src/libarcx/core/context.c:445-531` | `load_acquire()` + `monotonic_now_ns()` + `capture_os_error()` |
+| `arcx_context_monotonic_now_ns` | `include/arcx/context.h:150` | `src/libarcx/core/context.c:533-535` | `arcx_plat_monotonic_now_ns()` |
+
+---
+
+## 2. Checkpoint 语义逐项审查（§3.1 十条与五类超时边界）
+
+核查 [`src/libarcx/core/context.c`](src/libarcx/core/context.c#L445-L531) 实码逻辑：
+
+| 审查项 | 源码依据与实态 | 结论 |
+|---|---|---|
+| 1. Cancel 原子读取 | `arcx_plat_atomic_flag_load_acquire(&ctx->cancel_flag)`（POSIX：`atomic_load_explicit(..., memory_order_acquire)`，`platform_posix.c:52`；Win32：`InterlockedCompareExchange(..., 0L, 0L)`，`platform_win32.c:36`）。 | **符合**（附条件注 `F-01`） |
+| 2. Cancel 与 Deadline 优先级 | 第 `467` 行先查 `cancel_flag`，命中即返 `ARCX_STATUS_CANCELLED`（`ARCX_ERR_CANCELLED`，code `-11`），随后第 `481` 行才判 deadline。**Cancel 严格优先于 Deadline。** | **符合** |
+| 3. `start_ns == 0` 处理 | 第 `481` 行 `if (start_ns > 0u && ctx->limits.max_elapsed_ms > 0u)`：当 `start_ns == 0u` 时直接跳过 deadline 检查（仅做取消检查，如 `test_tsan_cancel.c:77`）。 | **需加前置守卫**（见 `F-02`） |
+| 4. `max_elapsed_ms == 0` 处理 | 同第 `481` 行：`max_elapsed_ms == 0u` 表示禁用超时限制，跳过时钟读取并返 `ARCX_STATUS_OK`（默认限制由 `arcx_fill_default_limits` 设为 `0u`）。 | **符合** |
+| 5. Deadline 到达边界 | 第 `514-515` 行：`(now_ns - start_ns) / UINT64_C(1000000) >= ctx->limits.max_elapsed_ms` -> 返回 `ARCX_STATUS_ERROR` + `ARCX_ERR_RESOURCE_LIMIT`（code `-7`）。 | **符合** |
+| 6. 单调时钟读取失败 | 第 `483-499` 行：`now_ns == 0u` 立即 fail-closed，捕获 OS 错误并返 `ARCX_STATUS_ERROR` + `ARCX_ERR_INTERNAL`（code `-13`），绝不将失败当 `0` 耗时。 | **符合**（附细节 `F-04`） |
+| 7. `now_ns < start_ns` 异常 | 第 `500-513` 行：立即 fail-closed，返 `ARCX_STATUS_ERROR` + `ARCX_ERR_INTERNAL`（code `-14`），绝不出现无符号下溢绕回。 | **符合** |
+| 8. 时间换算整数溢出 | 先求非负差 `elapsed_ns = now_ns - start_ns`，再做**整数除法** `elapsed_ns / 1000000` 与 `max_elapsed_ms` 比较；**不对 `max_elapsed_ms * 1000000` 做乘法**，即便 `max_elapsed_ms == UINT64_MAX` 亦无溢出。 | **符合**（见 `F-05` 警示） |
+| 9. 纳秒转毫秒精度截断 | `elapsed_ns / 1000000` 向零截断：`4,999,999,999 ns` 商为 `4999 ms < 5000 ms`（放行），`5,000,000,000 ns` 商为 `5000 >= 5000`（触发超时），绝不提前 1ms 误超时。 | **符合** |
+| 10. 时钟源单调性 | 全路径仅用 POSIX `CLOCK_MONOTONIC` 与 Windows QPC，完全隔离 wall clock。 | **符合** |
+
+### 五类关键边界实码输出表
+
+| 边界场景 | 前置条件 | 返回 `arcx_result_status` | `arcx_error_category` | `error_get_code` |
+|---|---|---|---|---|
+| 未到截止时间 | 未取消、`0 <= (now_ns - start_ns)/1e6 < max_elapsed_ms` | `ARCX_STATUS_OK` | `N/A` (`*out_err == NULL`) | `N/A` |
+| 恰好达到截止时间 | 未取消、`elapsed_ns == max_elapsed_ms * 1000000` | `ARCX_STATUS_ERROR` | `ARCX_ERR_RESOURCE_LIMIT` | `-7` |
+| 超过截止时间 | 未取消、`elapsed_ns > max_elapsed_ms * 1000000` | `ARCX_STATUS_ERROR` | `ARCX_ERR_RESOURCE_LIMIT` | `-7` |
+| 时钟读取失败 | 未取消、`now_ns == 0` | `ARCX_STATUS_ERROR` | `ARCX_ERR_INTERNAL` | `-13`（带 OS 错误域/码） |
+| 时钟异常倒退/未来 `start_ns` | 未取消、`now_ns < start_ns` | `ARCX_STATUS_ERROR` | `ARCX_ERR_INTERNAL` | `-14` |
+| Cancel 与 Deadline 同时触发 | `cancel_flag == 1` 且已过期/时钟坏 | `ARCX_STATUS_CANCELLED` | `ARCX_ERR_CANCELLED` | `-11` |
+
+---
+
+## 3. POSIX 单调时钟审查（`platform_posix.c:120-144`）
+
+1. **`clock_gettime(CLOCK_MONOTONIC, &ts)`**：非 `0` 返回立刻 return `0u`，调用方 fail-closed。
+2. **字段合法性守卫**：第 `134` 行严格检查 `ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000L`，任一越界即返 `0u`。
+3. **纳秒溢出防护**：第 `139` 行 `if (sec > (UINT64_MAX - nsec) / UINT64_C(1000000000)) return 0u;`，`sec * 1e9 + nsec`（覆盖上限 ~584.9 年运行时间）绝不溢出。
+4. **`0` 哨兵避让**：第 `143` 行 `(total == 0u) ? 1u : total` 确保有效单调时钟永远 `> 0`，与失败哨兵 `0u` 彻底分离。
+5. **多线程共享状态**：`g_arcx_clock_hook_mutex` 仅在读取全局测试钩子指针时加/解锁（微秒级无状态竞争），`clock_gettime` 使用栈局部变量 `ts`，多线程并发读取零共享写入竞争。
+6. **细节提示（`F-04`）**：若测试钩子强制返回 `0u`（或 `tv_sec < 0` 触发非 syscall 错误），`arcx_plat_monotonic_now_ns()` 未预先清零 `errno`，`arcx_context_check_checkpoint()` 调用 `arcx_plat_capture_os_error()` 时可能携带有先验 TLS `errno`（仅当触发真实 `clock_gettime == -1` 时绝对准确）。
+
+---
+
+## 4. Windows 单调时钟审查（`platform_win32.c:75-112`）
+
+1. **`QueryPerformanceFrequency` 与 `QueryPerformanceCounter`**：第 `86-91` 行同时检验返回值布尔真假与 `QuadPart` 符号（`freq.QuadPart <= 0` 或 `counter.QuadPart < 0` 一律返 `0u`），不信任异常/负值计数。
+2. **QPF 并发安全性**：每次调用在栈上声明 `LARGE_INTEGER freq;`，**未使用未同步的全局缓存频率变量**，多线程并发调用零数据竞争；同时测试钩子 `g_arcx_win_clock_hook_lock` 通过 `SRWLOCK` 共享锁安全读取。
+3. **64-bit QPC -> ns 防溢出换算**：
+   - 将 `q / f` 拆分为 `sec` 与 `rem = q % f`（保证 `rem < f`）。
+   - 第 `96` 行先判 `sec > UINT64_MAX / 1000000000`；第 `101-106` 行常规硬件频率（`f <= ~18.4 GHz`，常见 Windows TSC/QPC 为 `10 MHz`）精准执行 `(rem * 1000000000) / f`；仅在极罕见 `f > 18.4 GHz` 时进入微秒阶兜底 `(rem / (f / 1000000)) * 1000`；第 `107` 行再次校检 `rem_ns > UINT64_MAX - sec_ns`，最终 `(total == 0u) ? 1u : total`。
+   - **评估结论：** 无 64 位乘法溢出漏洞，常见频率精度达纳秒级。
+4. **Windows 启动与失败传播**：`arcx_core_bootstrap_once()`（`context.c:23`）调 `arcx_plat_monotonic_now_ns() == 0u` 检验可用性；失败时 `arcx_plat_global_init_once` 置 `state = -1` 允许后续调用重试，并通过 `GetLastError()` 传播错误。
+
+---
+
+## 5. Context 生命周期与并发契约审查（§3.4）
+
+依据 [`include/arcx/context.h`](include/arcx/context.h#L7-L20) 与 [`src/libarcx/core/context.c`](src/libarcx/core/context.c) 实码：
+
+1. **单拥有者线程规则（`DECIDED`）：** 同一 `arcx_context *ctx` 任意时刻至多只能由一个拥有者线程顺序调用（含 `query_run`、`check_checkpoint`、`is_cancelled`、`reset_cancel`、`get_limits`）；回调函数 `log_cb` 内严禁重入同一 `ctx` 的任何 API。
+2. **唯一跨线程允许接口：** **仅 `arcx_context_request_cancel(ctx)`** 允许从外部工作/控制线程并发调用（通过原子释放写 `set_release` 对拥有者线程 `load_acquire` 可见；非异步信号安全）。
+3. **销毁前置同步契约（防 UAF 铁律）：** `arcx_context_destroy(ctx)` 直接执行 `free(ctx)`（`context.c:349`），内部不自带引用计数或线程等待。调用方**必须**在调用 `arcx_context_destroy(ctx)` 前同步回收（`join`/停止）所有可能调用 `arcx_context_request_cancel(ctx)` 的外部线程；并发 `destroy()` 与 `request_cancel()` 属于未定义行为。
+4. **`reset_cancel()` 生命周期与潜在并发隐患（`F-03`）：** `arcx_context_reset_cancel()` 仅允许由拥有者线程在两次顺序操作之间、且**确认没有任何活跃外部线程仍在调用 `request_cancel()`** 时调用；若外部取消线程尚未停止，清除与置位将竞争。另外注意到实码 `platform_posix.c:58-67` 将函数命名为 `arcx_plat_atomic_flag_clear_seq` 却使用了 `memory_order_release`（Win32 为 `InterlockedExchange` seq_cst）——虽在严格“无外部取消线程活跃时再 reset”契约下成立，建议后续在底层对齐函数名与 `memory_order_seq_cst`。
+5. **`Backend Manager` 多线程交互安全验证：** 在未来 `Single-Flight`、`BudgetPool` 或 `arcx_zip_probe_gate` 场景下，各线程持有**各自的独立 `ctx_i`**：线程 1 绝不访问线程 2 的 `ctx_2`（亦无后台分离线程继续借用已返回函数的 `ctx` 指针），故不会发生 `ctx` 跨请求悬空访问。
+6. **`const` 转换边界（`F-01`）：** `platform_posix.c:52` 与 `platform_win32.c:36` 为读取原子标志丢弃了 `const` 限定符，仅因 `ctx` 总由 `calloc` 分配于可写堆而安全（如 `ctx == NULL` 则提前返回 `0`）。
+
+---
+
+## 6. 现有测试核查与未覆盖缺口
+
+已现场运行通过的 `P1-02A` 相关测试（`GNU 16.2.1` Linux 本地 12/12 CTest 含下列 3 项，Windows 在 CI Run `50282925401` 验证基线通过）：
+- [`test_context_cancel.c`](tests/unit/test_context_cancel.c)：覆盖 `global_init` 幂等、默认/非法 `opts`/`limits`/`struct_size`/`version`/`flags`/`reserved0`/`max_threads`、单线程 cancel/reset、`future start_ns`、`expired_start` 等；
+- [`test_tsan_cancel.c`](tests/unit/test_tsan_cancel.c)：4 轮并发控制线程 `1,000` 次 `request_cancel()` + worker 轮询（zero `Sleep()`, mutex+condvar 同步，先 `join` 再 `reset_cancel`/`destroy`）；
+- [`test_clock_fault.c`](tests/unit/test_clock_fault.c)：使用测试钩子 `arcx_plat_set_monotonic_hook_for_test` 覆盖引导期 `0u` 失败恢复、`+100ms < 5000ms`、`now_ns == 0u`、`now_ns == start_ns - 1` 与恰好等于 `+5000ms` 触发 `RESOURCE_LIMIT`。
+
+**已识别尚未覆盖的测试缺口：**
+1. `elapsed_ns == max_elapsed_ms * 1000000 - 1`（`4999.999999 ms` 恰未超时）及 `max_elapsed_ms == UINT64_MAX` 溢出边界实测；
+2. Cancel 与 Expired Deadline **同时存在**时返回 `ARCX_STATUS_CANCELLED` 优于 `ARCX_ERR_RESOURCE_LIMIT` 的显式断言测试；
+3. `start_ns == 0 && max_elapsed_ms > 0` 跳过检查 vs 调用方 fail-closed 契约验证；
+4. Windows 实机使用平台钩子/真实 QPC 对 `test_clock_fault` 的对应高/异常边界专项复核。
+
+---
+
+## 7. 正式审查结论与保留条件（`ACCEPTED WITH CONDITIONS`）
+
+> **最终结论：** **`ACCEPTED WITH CONDITIONS`**
+> `Context` 时间、Checkpoint 与取消 API 底层无数据竞争或算术溢出硬伤，**满足作为 `P1-03-02`（以及同步原语轮询等待）可信依赖的技术基础**，无需更改公共函数签名或破坏现有 30 符号 ABI；但**在进入 Backend Manager 编码前，必须强制满足以下 3 项前提条件**，且两个相关接口仍维持 `UNFROZEN / TO_REVIEW`：
+
+1. **条件 `CTX-C1`（强制禁止传入 `start_ns == 0` 导致静默跳过超时）：** 当 `ctx->limits.max_elapsed_ms > 0` 时，`Backend Manager`（以及所有调用 `check_checkpoint` 启用超时守卫的内部模块）**必须在入口显式调用 `start_ns = arcx_context_monotonic_now_ns()`，若 `start_ns == 0u` 必须立即 fail-closed 返回 `ARCX_STATUS_ERROR` (`ARCX_ERR_INTERNAL`)**，严禁继续传 `start_ns = 0u` 给 `arcx_context_check_checkpoint()` 造成无声禁用 deadline！
+2. **条件 `CTX-C2`（补齐前置测试 `T-CTX-01`–`T-CTX-12`）：** 在 Backend Manager 编码前完成 [`P1_03_02_PREREQUISITE_TEST_PLAN.md`](P1_03_02_PREREQUISITE_TEST_PLAN.md) 中 `T-CTX-*` 欠缺边界测试用例（`4999.999999 ms`、Cancel+Deadline 并存、巨大 `max_elapsed_ms` 与四平台验证），并在下轮（同步层/测试实现轮）将 `platform_posix.c` `clear_seq` 紧固为 `memory_order_seq_cst` 且调用 `clock_gettime` / `QPF/QPC` 前可清洁 `errno` / `SetLastError(0)`。
+3. **条件 `CTX-C3`（同步销毁边界不变）：** 所有内部等待原语在调用 `arcx_context_check_checkpoint` 期间仅由 `ctx` 拥有者线程本人持用，绝不把 `ctx` 转交分离后台线程，保证调用方执行 `arcx_context_destroy(ctx)` 时零悬空访问。

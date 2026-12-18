@@ -1,5 +1,12 @@
 # Changelog — ARCX Design Pack
 
+## [0.1.0-pre / Phase 1 P1-03-02 Prerequisites Audit & Sync Design] - 2026-12-18
+
+在基线提交 `8c31ba0f149af95a0e9c70a95876fb1e12f4f240`（Run [`50282925401`](https://github.com/xiaokanchengyang/arcx/actions/runs/50282925401) `8/8 PASS`）创建前置分支 `phase1-p1-03-02-prerequisites`，严格维持 `ARCX_API_FROZEN == 0`、**30/30** 导出符号及零未批 C 编码：
+- **Context Checkpoint 源码级审计：** 完成 `context.c` / `platform_posix.c` / `platform_win32.c` 审查并定为 `ACCEPTED WITH CONDITIONS`（含 `CTX-C1` 禁 `start_ns == 0` 隐式禁用 deadline 守卫与 `CTX-C2`/`C3` 约束），交付 [`P1_03_02_CONTEXT_CHECKPOINT_AUDIT.md`](P1_03_02_CONTEXT_CHECKPOINT_AUDIT.md)。
+- **跨平台同步原语设计：** 定义仅限 `src/libarcx/platform/` 的 `arcx_plat_mutex_*` / `arcx_plat_cond_*` / `timedwait_ms`（POSIX `PTHREAD_MUTEX_NORMAL + CLOCK_MONOTONIC` vs Windows `SRWLOCK + CONDITION_VARIABLE`）、`<= 5 ms` 可取消时间片策略与零嵌套叶锁拓扑，交付 [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](P1_03_02_PLATFORM_SYNC_DESIGN.md)。
+- **前置测试计划与开工判断：** 新增隔离编号 `T-CTX-01`–`T-CTX-12` 与 `T-SYNC-01`–`T-SYNC-12`（全量 `PLANNED`），完成 15 点一致性复核与两项独立开工判断（判断 A：待审查确认进入 Sync 原语编码；判断 B：严禁开启 Backend Manager），交付 [`P1_03_02_PREREQUISITE_TEST_PLAN.md`](P1_03_02_PREREQUISITE_TEST_PLAN.md) 与 [`P1_03_02_PREREQUISITE_REVIEW.md`](P1_03_02_PREREQUISITE_REVIEW.md)。
+
 ## [0.1.0-pre / Phase 1 Review Prep] - 2026-12-18
 
 在历史 `v1.0.5` Phase 0 设计基线之上推进 Phase 1（`0.1 Core Skeleton`），严格保持 **`ARCX_API_FROZEN == 0`**、精确 **30/30** 导出符号白名单与“未获正式批准前绝不启动 `P1-03-02` C 业务编码”红线：

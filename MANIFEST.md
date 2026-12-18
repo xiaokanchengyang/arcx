@@ -1,7 +1,7 @@
-# 文件清单（phase1-p1-02b-path-engine + P1-03-01/P1-05 Accepted + P1-03-02 Pre-Review Closure）
+# 文件清单（phase1-p1-03-02-prerequisites + P1-03-01/P1-05 Accepted + P1-03-02 Prerequisite Review）
 
-本仓库快照基于分支 **`phase1-p1-02b-path-engine`**（`P1-02B` 基线 `f87a0c4` Run `48932776888`/`48933248657` PASS；`P1-03-01` `6335db8` Run `49280825916` / `R4` `433459f` Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) `8/8 PASS`；**`P1-05` 最终源码 `c5e8cb7` Run [`49996390293`](https://github.com/xiaokanchengyang/arcx/actions/runs/49996390293) & `660a7bd` Run [`49998876647`](https://github.com/xiaokanchengyang/arcx/actions/runs/49998876647) 全 `8/8 PASS` 并获独立技术批准**；`D-BM-20` 基线 `a832494` Run [`50194513357`](https://github.com/xiaokanchengyang/arcx/actions/runs/50194513357) `8/8 PASS`；`D-BM-21` 基线 `f94177d` Run [`50206968201`](https://github.com/xiaokanchengyang/arcx/actions/runs/50206968201) `8/8 PASS`），包含 **`P1-03-01-R4` 正式收口（关闭 `OPEN-CI-01` 与 `OPEN-P103-01`，`OPEN-P103-02` 严守 Dependency Build Verified ≠ Runtime Capability Proven）**、**`P1-03-02` 独立审查前收口（`COND-01`–`COND-04` + `D-BM-20`–`D-BM-21` + `P1_03_02_PRE_REVIEW_PACKAGE.md`，`T-BM-01`–`T-BM-15` 全 `PLANNED`，状态：`READY_FOR_INDEPENDENT_REVIEW`，`API APPROVAL = PENDING_APPROVAL`，`ARCX_API_FROZEN == 0`，`EXPORT SYMBOLS = 30`，`BACKEND MANAGER C IMPLEMENTATION = NOT STARTED`，`P1-04` 尚未启动）**。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **478 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **478 个** 受控文件及 `MANIFEST.md` 自身（共 **479 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+本仓库快照基于分支 **`phase1-p1-03-02-prerequisites`**（切出于最新基准 **`phase1-p1-02b-path-engine`** `8c31ba0` · Run [`50282925401`](https://github.com/xiaokanchengyang/arcx/actions/runs/50282925401) `8/8 PASS`；包含 `P1-02B` `f87a0c4`、`P1-03-01` `433459f` & **`P1-05` 最终源码 `c5e8cb7` / `660a7bd` 全 `ACCEPTED / PASS`**），新增 **`P1-03-02` Context Checkpoint 审查（`ACCEPTED WITH CONDITIONS`）、跨平台 `Platform Sync` 设计与 `T-CTX-*`/`T-SYNC-*` 前置测试计划（全 `PLANNED`）**（`READY_FOR_INDEPENDENT_REVIEW`，`API APPROVAL = PENDING_APPROVAL`，`ARCX_API_FROZEN == 0`，`EXPORT SYMBOLS = 30`，`PLATFORM SYNC / BACKEND MANAGER C IMPLEMENTATION = NOT STARTED`）。
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **482 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **482 个** 受控文件及 `MANIFEST.md` 自身（共 **483 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -18,6 +18,10 @@
 - `P1_02B_PATH_ENGINE_DESIGN_REVIEW.md`
 - `P1_03_01_DEPENDENCY_REPORT.md`
 - `P1_03_02_API_APPROVAL.md`
+- `P1_03_02_CONTEXT_CHECKPOINT_AUDIT.md`
+- `P1_03_02_PLATFORM_SYNC_DESIGN.md`
+- `P1_03_02_PREREQUISITE_REVIEW.md`
+- `P1_03_02_PREREQUISITE_TEST_PLAN.md`
 - `P1_03_02_PRE_REVIEW_PACKAGE.md`
 - `P1_03_BACKEND_MANAGER_DESIGN.md`
 - `P1_05_COMPLETION_REPORT.md`

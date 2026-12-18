@@ -2,9 +2,9 @@
 
 > 一个面向开发者与自动化系统的跨平台归档处理引擎。C 核心库优先，CLI 是参考客户端。
 
-**设计基线与当前阶段：** 设计包基线 **1.0.5** + **Phase 1 (`0.1 Core Skeleton`) 进行中**（分支 `phase1-p1-02b-path-engine` · **`ARCX_API_FROZEN == 0`** · 当前精确导出 **30/30** 个公共符号）  
+**设计基线与当前阶段：** 设计包基线 **1.0.5** + **Phase 1 (`0.1 Core Skeleton`) 进行中**（主开发分支 `phase1-p1-02b-path-engine` · 当前前置审查分支 `phase1-p1-03-02-prerequisites` · **`ARCX_API_FROZEN == 0`** · 当前精确导出 **30/30** 个公共符号）  
 **已验收模块（`ACCEPTED / PASS`）：** `P1-01A`（CMake/Ninja/导出骨架）、`P1-02A`（`arcx_context` / `arcx_error` / 取消与 `platform/` 原语）、`P1-02B`（`utf8proc 2.12.0` + 13 步 Path Engine）、`P1-03-01`（`libarchive 3.8.11` 与传递依赖静态集成、`OPEN-CI-01` 与 `OPEN-P103-01` 已关闭）、`P1-05`（零第三方依赖流式 RFC 8259 JSON Writer）  
-**当前待批准门禁：** **`P1-03-02`（Backend Manager API 与 L1–L4 能力探测设计）处于 `READY_FOR_INDEPENDENT_REVIEW` / `API APPROVAL = PENDING_APPROVAL`**（尚未创建 `include/arcx/capability.h`、`src/libarcx/backend/` 或 `src/libarcx/capability/`，`P1-04`/`P1-06` 与真实压缩/解压/写盘 `0.2+` 尚未启动）  
+**当前待批准门禁：** **`P1-03-02`（Backend Manager API 与 L1–L4 能力探测设计）处于 `READY_FOR_INDEPENDENT_REVIEW` / `API APPROVAL = PENDING_APPROVAL`**，且正进行 **`P1-03-02` 前置条件审查（Context Checkpoint `ACCEPTED WITH CONDITIONS`、跨平台 `Platform Sync` 设计与 `T-CTX-*`/`T-SYNC-*` 计划）**（尚未创建 `include/arcx/capability.h`、`src/libarcx/backend/` 或 `src/libarcx/capability/`，尚未实现新增同步原语或 Backend Manager C 代码，`P1-04`/`P1-06` 与真实压缩/解压/写盘 `0.2+` 尚未启动）  
 **主要验证环境：** Linux x86_64（`GCC` + 官方 `LLVM Clang 23.1.7` + `CMake` + `Ninja` + `ASan/UBSan` + 零 suppression `TSan` + `LibFuzzer`）与 Windows x64（`MSVC` + 官方 `LLVM Clang 23.1.7`）；macOS APFS / `.dylib` 继续保持 `DEFERRED`  
 **核心语言：** C11（允许在经过评审的 `platform/` 模块中使用平台适配代码）
 
@@ -21,7 +21,7 @@ cd tests/phase0/p0_12_quality_pipeline
 ./run.sh selftest   # 7/7 退出码与故障注入自检返回 exit 0
 ./run.sh all        # ALL_GREEN=exit 0 | PARTIAL_KNOWN_TSAN_RISK=exit 20 | FAIL=exit 1
 ```
-Phase 1 进展与审批文档见 [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)、[`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md)、[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 与 [`P1_03_02_PRE_REVIEW_PACKAGE.md`](P1_03_02_PRE_REVIEW_PACKAGE.md)；Phase 0 历史总结见 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md)、[`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)（`OPEN-01`–`OPEN-04`）与 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md)。
+Phase 1 进展、审批与前置审查文档见 [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)、[`PHASE1_IMPLEMENTATION_PLAN.md`](PHASE1_IMPLEMENTATION_PLAN.md)、[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`P1_03_02_PRE_REVIEW_PACKAGE.md`](P1_03_02_PRE_REVIEW_PACKAGE.md) 与 [`P1_03_02_PREREQUISITE_REVIEW.md`](P1_03_02_PREREQUISITE_REVIEW.md)；Phase 0 历史总结见 [`PHASE0_CLOSURE_V1_0_5.md`](PHASE0_CLOSURE_V1_0_5.md)、[`PHASE0_OPEN_ISSUES.md`](PHASE0_OPEN_ISSUES.md)（`OPEN-01`–`OPEN-04`）与 [`docs/05-quality/PHASE0_RESULTS.md`](docs/05-quality/PHASE0_RESULTS.md)。
 
 Windows 端原生复现（需复制到本地 NTFS 短路径如 `C:\arcx-design-pack`，不可在 `\\wsl.localhost\` 下运行）：
 
