@@ -83,19 +83,19 @@ arcx_result_status (*probe_micro_l4)(
      - **全局并发预留池 `global_active_probe_budget_cap = 32 MiB`**：**ZIP 探针与非 ZIP 探针共用同一全局预算池**（`zip_probe_gate` 之外的 ZIP 探针仍可与非 ZIP 探针同时运行，故必须共同计入 `active_probe_budget_bytes` 预留总额！）。
      - **真实保证范围红线（`D-BM-14`）：** `32 MiB` 仅为对已知可估算编解码器的协作式内部预留上限，**不是 OS 级强制作业（`RLIMIT` / Job Memory Limit）保证，严禁宣称进程总 RSS 必定不超过 `32 MiB`**；
      - **两类预算失败处置与三概念正交（`D-BM-20`）：** **B1（单探针无法安全准入：`est_probe_bytes > 16 MiB` 或无可靠可追溯估值）**：不跑 L4、固有 `entry.state` 保留 `UNKNOWN` 写明跳过原因、绝不标 `UNSUPPORTED`、禁入全局缓存、`entry.eligibility = NOT_EVALUATED`；**B2（单探针 `<= 16 MiB` 但全局 `32 MiB` 池暂满）**：在 `cache_mutex` + `probe_cond` 上以可取消 `cond_timedwait`（单次 `<= 5 ms`，零忙等）等待释放，取消返 `ARCX_STATUS_CANCELLED`、整体 deadline 耗尽返 `ARCX_ERR_RESOURCE_LIMIT`（`*out_report == NULL`）；**严格隔离 `entry.state`（固有能力）、`entry.eligibility`（Context 配额资格）与 `Probe Resource Budget`（安全探针预留），共享预算暂满绝不将 `eligibility` 设为 `REJECTED_RESOURCE_LIMIT`**；
-     - **全路径成对释放 & 禁入缓存：** 无论正常提交、OOM、探测报错、锁等待取消、`BudgetPool` 等待取消还是过时 `epoch`，均必须严格成对归还 `active_probe_budget_bytes` 与 `in_flight` 槽位至 `0`；任何因资源不足跳过或取消的探针结果**绝不写入全局缓存**。
+     - **全路径成对释放 & 严格禁入缓存六边界（`D-BM-21`）：** 无论正常提交、OOM、探测报错、锁等待取消、`BudgetPool` 等待取消、Single-Flight 等待取消还是过时 `epoch`，均必须严格成对归还 Query 预留的 `active_probe_budget_bytes` 与自有 `(cache_key, start_epoch)` `in_flight` 槽位；**Query 报告原子性**（任一 OOM/取消/deadline/内部错误必返非成功、`*out_report == NULL`）与**固有能力缓存独立提交**明确分层：严禁缓存探针失败、被取消、`B1` 跳过、deadline/资源错误中止、过时 `start_epoch` 及指纹变化的结果；而单条已完整成功且未取消、无资源错误、`start_epoch == current_epoch`、指纹及 `(cache_key, epoch)` 槽位均归己所有的 L4 固有结果允许独立提交保留在全局缓存。
 
-   - **四种 `Probe Mode` 固定行为矩阵（`D-BM-20`）：**
+   - **四种 `Probe Mode` 与同代 Single-Flight 固定行为矩阵（`D-BM-20`, `D-BM-21`）：**
      1. **`SHALLOW`：** 仅静态注册表 + L1–L3，绝不启动 L4，且即使缓存已有热 L4 也绝不返回热 L4（输出与历史 `FULL`/`LAZY` 无关）；
-     2. **`LAZY`：** 按 Query 四维从静态候选矩阵 `k_libarchive_candidates[]` 展开具体 5 元组 `(backend, format, filter, operation, feature)`（禁 wildcard 合成），先查当前指纹+`epoch` 热缓存，**仅当筛选后恰好 `1` 个冷 L4 合格候选项时运行该冷 L4**；多个冷候选项禁由宽泛/`ANY` 查询启动多冷探针（只返有效热缓存+L1–L3）；`0` 合格候选项不启 L4；
-     3. **`FULL`：** 严格限于本次 Query 筛选候选集（禁越界探测），复用当前有效缓存并实探其余合格冷候选项，对 L4 资源受限候选项保留 `UNKNOWN`，完探即释预算，池满走可取消 `cond_timedwait`（`<= 5 ms` 禁忙等），`ctx` 取消/整体超时/OOM 致整个 Query 失败并保证 `*out_report == NULL`；
-     4. **`FORCE_REPROBE`：** 参数与检查点通过后在查询起点统一持锁单增全局 `probe_epoch` `1` 次（并发有序递增），忽略旧缓存并按 `FULL` 实探新代，旧 `in_flight` 禁写新代缓存且仅限清理自己 `(cache_key, start_epoch)` 槽位（禁删改/误唤醒新代同键槽位），新代探针可立即登记运行，旧 `report` 独立可读不变。
+     2. **`LAZY`：** 按 Query 四维从静态候选矩阵 `k_libarchive_candidates[]` 展开具体 5 元组 `(backend, format, filter, operation, feature)`（禁 wildcard 合成），先查当前指纹+`epoch` 热缓存；遇同代 `(cache_key, current_epoch)` 已有 `in_flight` 时在锁外通过 `probe_cond` `<= 5 ms` 可取消/限期等待复用（**同代 Single-Flight，禁发重复 L4**）；**仅当筛选后恰好 `1` 个无热缓存且无同代 `in_flight` 的冷 L4 合格候选项时运行该冷 L4**；多个冷候选项禁由宽泛/`ANY` 查询启动多冷探针（只返有效热缓存+已有同代复用+L1–L3）；`0` 合格候选项不启 L4；
+     3. **`FULL`：** 严格限于本次 Query 筛选候选集（禁越界探测），复用当前有效缓存，遇同代 `in_flight` 走 **Single-Flight** 等待复用（禁重复启动 L4），并实探其余合格冷候选项，对 L4 资源受限候选项保留 `UNKNOWN`，完探即释预算，池满走可取消 `cond_timedwait`（`<= 5 ms` 禁忙等），`ctx` 取消/整体超时/OOM 致整个 Query 失败并保证 `*out_report == NULL`；
+     4. **`FORCE_REPROBE`：** 参数校验或初始检查点失败**绝不递增 `probe_epoch`**；通过后于 `cache_mutex` 内单调唯一递增全局 `probe_epoch` `1` 次作为**不可逆提交点**（并发有序递增，此后 OOM/取消/整体超时**严禁回滚 `probe_epoch`**）；此递增使**全局全部**旧代缓存（含未选候选项）整体失效，仅在当前筛选候选子集内按 `FULL` 实探新代（不主动探未选候选项，后续 `LAZY` 查未选候选项必 cache miss），旧 `in_flight` 禁写新代缓存且仅限清理自己 `(cache_key, start_epoch)` 槽位（禁删改/误唤醒新代同键槽位），新代探针可立即登记运行，旧 `report` 独立可读不变。
 
 2. **精确运行态指纹与 `probe_epoch` 过时丢弃契约：**
    - `arcx_runtime_fingerprint` 包含：`abi_magic`、`probe_protocol_version`、`dependency_mode` (`SYSTEM`/`PORTABLE`)、`compile_version_num`、`runtime_version_num`、`details_siphash`（含 `archive_version_details()` 与全量 `archive_*_version()` 子库串）与 `probe_epoch`。
-   - **并发 `FORCE_REPROBE` 与 `(cache_key, epoch)` 槽位所有权隔离（`COND-02` 已收敛）：**
+   - **并发 `FORCE_REPROBE` 与 `(cache_key, epoch)` 槽位所有权隔离（`COND-02`, `D-BM-21`）：**
      1) 每个 `in_flight` 槽位必须由 **`(cache_key, epoch)`** 唯一标识（或等价唯一代际 token）；
-     2) 当其他线程执行 `ARCX_CAP_PROBE_FORCE_REPROBE` 递增 `state.probe_epoch`（例如 `1 -> 2`）并清空缓存后，新一代冷探针可立即建立并登记自己的 `(cache_key, epoch=2)` 槽位，不受旧代慢探针阻挡；
+     2) 当其他线程执行有效 `ARCX_CAP_PROBE_FORCE_REPROBE` 不可逆递增 `state.probe_epoch`（例如 `1 -> 2`）并全局失效全部旧 `epoch` 缓存条目后，新一代冷探针可立即建立并登记自己的 `(cache_key, epoch=2)` 槽位，不受旧代慢探针阻挡；
      3) 旧探针（`start_epoch = 1`）完成耗时 L4 回到 `cache_mutex` 后，发现 `start_epoch != state.probe_epoch` 时：**严禁**把过时结果写入缓存，**仅允许按 `(cache_key, start_epoch)` 匹配并删除自己创建的那一个旧槽位**、广播自己的旧代条件等待者、并成对释放自己预留的 `active_probe_budget_bytes`；**绝不允许**按 `cache_key` 无差别删除、覆盖或误唤醒新代 `(cache_key, epoch=2)` 槽位；
      4) 所有成功、失败、OOM、取消与过时路径均须准确归还各自的预算预留。
    - **`SHALLOW` 模式确定性边界与 `(format_id, filter_id)` 组合矩阵（`COND-03` 已收敛）：**
@@ -114,16 +114,18 @@ stateDiagram-v2
     BOOTSTRAPPING --> L2_L3_READY: "L2 Fingerprint + L3 Version-Scoped Rules Ready"
     L2_L3_READY --> CACHED_QUERY: "cache_mutex: Check Epoch + Intrinsic Cache"
     CACHED_QUERY --> CONTEXT_OVERLAY: "Intrinsic Cache Hit OR SHALLOW Mode -> Release cache_mutex"
-    CACHED_QUERY --> IN_FLIGHT_PROBE: "Cold Miss & Permits L4: Claim in_flight + Reserve Probe Budget (<=32MiB pool)"
+    CACHED_QUERY --> IN_FLIGHT_WAIT: "Same-Gen (key, epoch) in_flight -> Release mutex, cond_timedwait(<=5ms)"
+    IN_FLIGHT_WAIT --> CONTEXT_OVERLAY: "Reuse Completed Result / Error"
+    CACHED_QUERY --> IN_FLIGHT_PROBE: "Cold Miss & Permits L4: Claim (key, epoch) + Reserve Budget (<=32MiB)"
     IN_FLIGHT_PROBE --> ZIP_GATE_WAIT: "If ARCX_FMT_ZIP: Wait Cancelable Zip Probe Gate (5ms cond_timedwait)"
-    ZIP_GATE_WAIT --> CACHED_QUERY: "If ctx Cancelled -> Release Budget + Remove in_flight -> ARCX_STATUS_CANCELLED"
+    ZIP_GATE_WAIT --> CACHED_QUERY: "If ctx Cancelled -> Release Budget + Remove (key, epoch) -> CANCELLED"
     ZIP_GATE_WAIT --> RUN_L4_PROBE: "Acquired Zip Gate (or Non-ZIP skips Gate directly)"
-    IN_FLIGHT_PROBE --> RUN_L4_PROBE: "Non-ZIP Parallel Execution"
-    RUN_L4_PROBE --> COMMIT_CHECK: "Release Zip Gate (if ZIP) & Budget Reservation -> Lock cache_mutex"
-    COMMIT_CHECK --> CONTEXT_OVERLAY: "If start_epoch == state.probe_epoch -> Commit Intrinsic Cache (never skips/errors), else Discard Stale"
+    IN_FLIGHT_PROBE --> RUN_L4_PROBE: "Non-ZIP Parallel Execution (Unlock cache_mutex)"
+    RUN_L4_PROBE --> COMMIT_CHECK: "Release Zip Gate & Budget -> Lock cache_mutex"
+    COMMIT_CHECK --> CONTEXT_OVERLAY: "If ok & uncancelled & start_epoch == current_epoch -> Commit Single L4, else Discard"
     CONTEXT_OVERLAY --> [*]: "Evaluate Per-Context execution_eligibility (state unchanged) -> Return Snapshot"
-    CACHED_QUERY --> REPROBING: "FORCE_REPROBE OR L2 Fingerprint Changed"
-    REPROBING --> L2_L3_READY: "probe_epoch++, Clear Cache, Broadcast probe_cond"
+    CACHED_QUERY --> REPROBING: "Valid FORCE_REPROBE (After Checkpoint) OR L2 Fingerprint Changed"
+    REPROBING --> L2_L3_READY: "probe_epoch++ (Irreversible), Global-Invalidate Old Cache, Broadcast probe_cond"
 ```
 
 ---

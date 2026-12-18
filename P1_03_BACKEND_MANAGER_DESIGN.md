@@ -1,15 +1,15 @@
 # ARCX `P1-03-00-R2` Backend Manager 设计终审最终交付包
 
-- **文档状态：** **`READY_FOR_INDEPENDENT_REVIEW`**（已完成 `COND-01`–`COND-04` 与 **`D-BM-20`** 四模式/预算设计收敛，等待独立技术审查 — **`API APPROVAL = PENDING_APPROVAL`**，**未生成任何 `src/libarcx/backend/`、`src/libarcx/capability/` 或 `include/arcx/capability.h` 代码**）
+- **文档状态：** **`READY_FOR_INDEPENDENT_REVIEW`**（已完成 `COND-01`–`COND-04` 与 **`D-BM-20`–`D-BM-21`** 四模式/提交点/双层缓存/同代 Single-Flight 设计收敛，等待独立技术审查 — **`API APPROVAL = PENDING_APPROVAL`**，**未生成任何 `src/libarcx/backend/`、`src/libarcx/capability/` 或 `include/arcx/capability.h` 代码**）
 - **仓库：** `https://github.com/xiaokanchengyang/arcx`
 - **基线：** 分支 `phase1-p1-02b-path-engine`
   - **R1 历史基线：** `7e11d34` · GitHub Actions Run [`48936765730`](https://github.com/xiaokanchengyang/arcx/actions/runs/48936765730)（4/4 PASS）
   - **R2 初审基线：** `0f8debb` · GitHub Actions Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（4/4 PASS）
   - **R2-C1 提交：** `df91476f8462844b246a5db754d5c205cdfbee48` · Run [`48944499124`](https://github.com/xiaokanchengyang/arcx/actions/runs/48944499124)（仅验证既有 `P1-01A`/`P1-02A`/`P1-02B`）
-  - **`P1-03-01` 依赖工程实建验收：** R3 `6335db885342f61d570752d106c549170ed0eaf0` · Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（`8/8 ACCEPTED / PASS`）；**R4 `433459f3aabb139f19404639c5b9df2e088deef8` · Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464)（`8/8 PASS`，[`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md) 关闭 `OPEN-CI-01`）**；`P1-05` 最终源码 `c5e8cb7`（Run [`49996390293`](https://github.com/xiaokanchengyang/arcx/actions/runs/49996390293) `8/8 PASS`）/ 收口 `660a7bd`（Run [`49998876647`](https://github.com/xiaokanchengyang/arcx/actions/runs/49998876647) `8/8 PASS`）
-  - **当前门禁阶段：** **`P1-03-02` 设计条件收敛就绪（`PENDING_APPROVAL`，[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 与 [`P1-03-02-EXTERNAL-REVIEW.md`](P1-03-02-EXTERNAL-REVIEW.md)；未获外部正式批准前绝不创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`）**
+  - **`P1-03-01` 依赖工程实建验收：** R3 `6335db885342f61d570752d106c549170ed0eaf0` · Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（`8/8 ACCEPTED / PASS`）；**R4 `433459f3aabb139f19404639c5b9df2e088deef8` · Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464)（`8/8 PASS`，[`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md) 关闭 `OPEN-CI-01`）**；`P1-05` 最终源码 `c5e8cb7`（Run [`49996390293`](https://github.com/xiaokanchengyang/arcx/actions/runs/49996390293) `8/8 PASS`）/ 收口 `660a7bd`（Run [`49998876647`](https://github.com/xiaokanchengyang/arcx/actions/runs/49998876647) `8/8 PASS`）；`D-BM-20` 审查基线 `a832494f0e5de17638be8046c50fdba7906ef7ec`（Run [`50194513357`](https://github.com/xiaokanchengyang/arcx/actions/runs/50194513357) `8/8 PASS`）
+  - **当前门禁阶段：** **`P1-03-02` 设计收敛就绪（`PENDING_APPROVAL`，[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 与 [`P1-03-02-EXTERNAL-REVIEW.md`](P1-03-02-EXTERNAL-REVIEW.md)；未获外部正式批准前绝不创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`）**
 - **公共 C API 状态：** **`ARCX_API_FROZEN == 0`**，当前保持 **30/30** 精确公开导出符号不变
-- **关联设计与决策：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-20`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
+- **关联设计与决策：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-21`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
 
 ---
 
@@ -28,7 +28,7 @@
 |---|---|---|---|---|
 | **输入** | CMake 模式、头文件宏 `ARCHIVE_VERSION_NUMBER` | `archive_version_number()`、`archive_version_details()`、全量 `archive_*_version()` | L2 版本号、原生依赖掩码、规则类型与适用边界 | `(format_id, filter_id, op, feature)`、内存样本/自定义流回调、`Probe Resource Budget` |
 | **输出** | `compile_version_num`、编译开关基线 | 结构化 `arcx_runtime_fingerprint`、缺失库掩码 | `POLICY_INVARIANT` / `FORMAT_ARCH` / `LIBARCHIVE_IMPL` 限制 | **仅代表后端固有能力**；按 §3.3 证据分层赋予 `SUPPORTED` / `LIMITED` / `UNSUPPORTED` / `UNAVAILABLE` / `UNKNOWN` |
-| **降级规则** | 不可独自晋升 `SUPPORTED` | `*_version()==NULL` -> **`UNAVAILABLE`** | `LIBARCHIVE_IMPL` 仅限 `[3008000, 3008011]`；超界无法自证机制收敛为 **`UNKNOWN (LOW)`** | 仅满足 `THREAD_OPTION_ACCEPTED` / `OPTION_ACCEPTED` 者最高仅标 **`LIMITED`**；任一 `ARCHIVE_WARN` 立即清理句柄；预算不足跳过**禁止写入全局缓存** |
+| **降级规则** | 不可独自晋升 `SUPPORTED` | `*_version()==NULL` -> **`UNAVAILABLE`** | `LIBARCHIVE_IMPL` 仅限 `[3008000, 3008011]`；超界无法自证机制收敛为 **`UNKNOWN (LOW)`** | 仅满足 `THREAD_OPTION_ACCEPTED` / `OPTION_ACCEPTED` 者最高仅标 **`LIMITED`**；任一 `ARCHIVE_WARN` 立即清理句柄；探针失败/取消/B1 跳过/deadline 中止/旧 `epoch`/指纹变化**禁止写入全局缓存**（干净完成的同代 L4 允许独立缓存） |
 | **`confidence`** | `LOW` | `MEDIUM` | `MEDIUM` / 对政策否定与 `[3.8.11]` 实证否定为 `HIGH` | **`HIGH`**（仅当完整实证对应物理/协议行为，而非仅参数接受） |
 | **`evidence_source`** | `L1:compile_macro(v<n>)` | `L2:runtime_sym(<lib>=<ver>)` | `L3:rule(<id>,ver<=3008011)` / `L3:policy(<id>)` | `L4:mem_probe(<fmt>+<flt>,<op>,<feat>,<proof_tier>,us=<t>)` |
 
@@ -59,7 +59,7 @@
    - **3) Global Concurrent Probe Budget Pool（ZIP 与非 ZIP 共享 `<= 32 MiB` 预留上限）：** **ZIP 探针与非 ZIP 探针共享同一全局预留总额 `active_probe_budget_bytes <= 32 MiB`**（因 ZIP 与非 ZIP 可并行同时运行，必须共同计入）。**明确声明：该 `32 MiB` 仅为内部协作预留准入限额，不提供 OS 级 `RLIMIT`/Job 硬 RSS 上限保证，不得宣称进程总 RSS 必定不超过 `32 MiB`！**
    - **4) Backend Internal State：** 单句柄 ~16–128 KiB，同步作用域结束前释放；
    - **5) Probe Cache Memory：** `<= 512` 条 / `<= 256 KiB`；
-   - **6) 两类预算失败处置 & 四种 `Probe Mode`（`D-BM-20`）：** **B1 单探针无法安全准入**（`est_probe_bytes > 16 MiB` 或无可靠追溯估值）-> 不执行 L4、保留固有 `state = UNKNOWN`（写明跳过原因，禁标 `UNSUPPORTED`，禁入缓存，`eligibility = NOT_EVALUATED`）；**B2 全局 `32 MiB` 池暂满**（单探针本身 `<= 16 MiB`）-> 通过可取消 `<= 5 ms` `cond_timedwait` 等待（零忙等），取消返 `ARCX_STATUS_CANCELLED`、整体 deadline 耗尽返 `ARCX_ERR_RESOURCE_LIMIT`，全退出路径严格成对归还 `active_probe_budget_bytes` 与 `in_flight` 槽位；**严格保持 `entry.state`、`entry.eligibility` 与 `Probe Resource Budget` 三者正交，绝不因共享预算池暂满而将 `entry.eligibility` 误设为 `REJECTED_RESOURCE_LIMIT`**。四种 `Probe Mode`（`SHALLOW`/`LAZY`/`FULL`/`FORCE_REPROBE`）完整行为矩阵见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) §1.2(2) & [`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) `D-BM-20`。
+   - **6) 两类预算失败处置 & 四种 `Probe Mode`（`D-BM-20`, `D-BM-21`）：** **B1 单探针无法安全准入**（`est_probe_bytes > 16 MiB` 或无可靠追溯估值）-> 不执行 L4、保留固有 `state = UNKNOWN`（写明跳过原因，禁标 `UNSUPPORTED`，禁入缓存，`eligibility = NOT_EVALUATED`）；**B2 全局 `32 MiB` 池暂满**（单探针本身 `<= 16 MiB`）-> 通过可取消 `<= 5 ms` `cond_timedwait` 等待（零忙等），取消返 `ARCX_STATUS_CANCELLED`、整体 deadline 耗尽返 `ARCX_ERR_RESOURCE_LIMIT`，全退出路径严格成对归还 `active_probe_budget_bytes` 与 `in_flight` 槽位；**严格保持 `entry.state`、`entry.eligibility` 与 `Probe Resource Budget` 三者正交，绝不因共享预算池暂满而将 `entry.eligibility` 误设为 `REJECTED_RESOURCE_LIMIT`**。四种 `Probe Mode`（`SHALLOW`/`LAZY`/`FULL`/`FORCE_REPROBE`）、`FORCE_REPROBE` 不可逆 `epoch` 提交点、全局失效 vs 局部探测范围、同代 `(cache_key, epoch)` Single-Flight 与双层缓存提交语义见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) §1.2(2)/§5 & [`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) `D-BM-20`–`D-BM-21`。
 
 ### 3.3 R2 修订版：能力证据分层与逐特性证明标准（重点修订 `MULTITHREAD`、`COMPRESSION_LEVEL`、`STREAM_WRITE`）
 
@@ -102,7 +102,7 @@
 ## 5. 可取消 ZIP 门控、缓存指纹与完整枚举契约
 
 1. **`arcx_zip_probe_gate` 与零死锁取消：** 见 [`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md) §4。`zip_gate_mutex` 与 `cache_mutex` 永不嵌套；等待 `zip_gate_busy` 期间使用 `5 ms` `cond_timedwait`（零忙等），收到 `arcx_context_request_cancel(ctx)` 后及时清理 `in_flight` 及 `BudgetPool` 预留并返回 `ARCX_STATUS_CANCELLED`；**`OPEN-02`（`0.1` 禁用多 Context 并发 ZIP 头部操作）继续原样保留**。
-2. **结构化指纹：** `abi_magic + probe_protocol_version + dependency_mode + compile_version_num + runtime_version_num + details_siphash + probe_epoch`；包管理器升级通过新进程重建堆缓存，同进程测试重载由 `FORCE_REPROBE` / L2 差异驱动 `probe_epoch++`；旧 `epoch` 并发结果严禁写入新缓存。
+2. **结构化指纹、`probe_epoch` 不可逆提交点与双层缓存语义（`D-BM-21`）：** `abi_magic + probe_protocol_version + dependency_mode + compile_version_num + runtime_version_num + details_siphash + probe_epoch`；包管理器升级通过新进程重建堆缓存，同进程重载由 L2 差异或有效 `FORCE_REPROBE`（通过入参校验与初始检查点后于 `cache_mutex` 内单增 `probe_epoch` 1 次，构成不可逆提交点，后续 OOM/取消/超时绝不回滚 `epoch`）驱动；`epoch` 递增使**全局全部**旧 `epoch` 缓存（含未筛选候选项）失效，而 `FORCE_REPROBE` 仅探测当前筛选候选子集；旧 `epoch` 并发结果严禁写入新缓存，仅清理自身 `(cache_key, start_epoch)` 槽位。Query 报告原子性（失败必置 `*out_report == NULL` 并回滚 Query 预留）与单个干净成功、未取消、无错、同代匹配固有 L4 探针结果独立入缓存语义相互正交。`LAZY`/`FULL` 遇同代 `(cache_key, epoch)` 已有 `in_flight` 时走可取消 `<= 5 ms` `probe_cond` 等待完成 **Single-Flight**（禁启动重复 L4，禁持锁跑 L4）。
 3. **公共 ABI（`include/arcx/capability.h` — 维持收敛后的 **8 个** 拟议符号，`PROPOSED_NOT_IN_WHITELIST`，零新增导出函数）：**
    - **完整接口审批契约已独立成卷：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)（逐一冻结拟议 C11 原型、失败关闭输出规则、全部 10 组枚举、4 结构体 `struct_size`/`version`/`reserved` ABI 布局与 8 项生命周期/所有权解答）；
    - 8 个拟议符号保持不变：`arcx_capability_query_init`、`arcx_capability_query_run`、`arcx_capability_report_free`、`arcx_capability_report_get_backend_count`、`arcx_capability_report_get_backend_info`、`arcx_capability_report_get_entry_count`、`arcx_capability_report_get_entry`、`arcx_capability_enum_name`；
@@ -128,4 +128,4 @@
 ---
 
 > **最终结论：**
-> **`READY_FOR_INDEPENDENT_REVIEW`**（`COND-01`–`COND-04` 与 **`D-BM-20`** 已全部收敛落地；在取得正式独立批准前，仍严格保持 `API APPROVAL = PENDING_APPROVAL`、`ARCX_API_FROZEN == 0`、`EXPORT SYMBOLS = 30`、零 `src/libarcx/backend/`、`src/libarcx/capability/` 与 `include/arcx/capability.h` 代码。）
+> **`READY_FOR_INDEPENDENT_REVIEW`**（`COND-01`–`COND-04` 与 **`D-BM-20`–`D-BM-21`** 已全部收敛落地；在取得正式独立批准前，仍严格保持 `API APPROVAL = PENDING_APPROVAL`、`ARCX_API_FROZEN == 0`、`EXPORT SYMBOLS = 30`、零 `src/libarcx/backend/`、`src/libarcx/capability/` 与 `include/arcx/capability.h` 代码。）
