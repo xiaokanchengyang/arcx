@@ -1,7 +1,7 @@
-# ARCX `P1-03` 依赖工程可行性与供应链审查（`OPEN-P103-01` & `OPEN-P103-02`，R2 核正版）
+# ARCX `P1-03` 依赖工程可行性与供应链审查（`OPEN-P103-01` & `OPEN-P103-02`，`P1-03-01` 已验收更新版）
 
-- **状态：** **`P1-03-00-R2 DESIGN REVIEW REQUIRED`**（设计方案已收敛形成 — **尚未构建或接入 `CMakeLists.txt`，未进行 `libarchive` 实际编译验证**）
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` · R2 `0f8debb` · R2-C1 前基线 `086d08d` (`48941701765`) · **R2-C1 提交 `df91476f8462844b246a5db754d5c205cdfbee48` · CI Run [`48944499124`](https://github.com/xiaokanchengyang/arcx/actions/runs/48944499124)**（仅验证既有构建/P1-02B）
+- **状态：** **`OPEN-P103-01 = RESOLVED / PASS (@ P1-03-01)`；`OPEN-P103-02 = BUILD_LINK_VERIFIED (@ P1-03-01) / RUNTIME_AES_CAPABILITY = TO_VALIDATE (@ P1-03-02)`**（严守 **Dependency Build Verified ≠ Runtime Capability Proven** 铁律）
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R2-C1 `df91476` (`48944499124`) · **`P1-03-01` R3 首次 8/8 `6335db8` (`49280825916` `ACCEPTED / PASS`)** · **`P1-03-01-R4` `433459f` (`49726913464` 8/8 `PASS`，[`P1-03-01-R4-CLOSE.md`](../../../P1-03-01-R4-CLOSE.md) 闭环并关闭 `OPEN-CI-01`)** · `P1-05` `c5e8cb7` (`49996390293` 8/8 `PASS`) / `660a7bd` (`49998876647` 8/8 `PASS`)
 - **上游核查依据：** [`libarchive v3.8.11 CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/CMakeLists.txt)、[`libarchive v3.8.11 libarchive/CMakeLists.txt`](https://github.com/libarchive/libarchive/blob/v3.8.11/libarchive/CMakeLists.txt)、[`zlib v1.4 CMakeLists.txt`](https://github.com/madler/zlib/blob/v1.4/CMakeLists.txt)、[`cmake/ArcxDependencies.cmake`](../../../cmake/ArcxDependencies.cmake)、[`prepare_libarchive.sh`](../../phase0/p0_12_quality_pipeline/prepare_libarchive.sh)
 
 ---
@@ -99,16 +99,16 @@ ENDIF(NOT WIN32 OR CYGWIN OR NOT BUILD_SHARED_LIBS)
 
 经核验 [`zlib v1.4 CMakeLists.txt`](https://github.com/madler/zlib/blob/v1.4/CMakeLists.txt)（`22-25, 236-239, 301-338, 368-382` 行）：
 - **显式 `zlib 1.4` PORTABLE 构建开关：** `-DZLIB_BUILD_TESTING=OFF -DZLIB_BUILD_SHARED=OFF -DZLIB_BUILD_STATIC=ON -DZLIB_INSTALL=ON`；
-- **实际输出目标与产物名称：** 目标 `zlibstatic`（导出 `ZLIB::ZLIBSTATIC` 于 `lib/cmake/zlib/ZLIB-static.cmake`）：
-  - 在 `WIN32` 上游设 `zlib_static_suffix = "s"`（Debug 后缀 `"d"`），且 **`if(MSVC)`** 设 `ARCHIVE_OUTPUT_NAME libzs` -> **Windows MSVC Release 预期安装产物为 `lib/libzs.lib`**（Debug 为 `lib/libzsd.lib`；若 Windows Clang 驱动未置位 `MSVC`，`else(MSVC)` 分支将产出 `zs` 变体，**两者均标 `TO_VALIDATE` @ `P1-03-01` 实测为准！**）；
-  - **Linux：** 预期安装产物为 `lib/libz.a`。
+- **实际输出目标与产物名称（`P1-03-01` 四平台实测确认）：** 目标 `zlibstatic`（导出 `ZLIB::ZLIBSTATIC` 于 `lib/cmake/zlib/ZLIB-static.cmake`）：
+  - 在 `WIN32` 上游设 `zlib_static_suffix = "s"`（Debug 后缀 `"d"`）：**`win-msvc` Release 实出 `lib/libzs.lib`**（SHA-256 已锁定于 [`P1-03-01-R4-CLOSE.md`](../../../P1-03-01-R4-CLOSE.md)），**`win-clang` Release 实出 `lib/zs.lib`**（因 Windows Clang 驱动未置位 `if(MSVC)` 而走 `else(MSVC)` 分支，与 R2 预判完全一致！）；
+  - **Linux：** `linux-gcc` 与 `linux-clang` 均实出 `lib/libz.a`。
 - **`libarchive` 配置集成：** 配置 `libarchive` 静态子工程时通过 `-DZLIB_INCLUDE_DIR="<staged>/include"` 与 `-DZLIB_LIBRARY="<staged>/lib/<resolved_zlib_static>"`（直接绑定真实产物或 `ZLIB::ZLIBSTATIC`）精确注入，不依赖 `FindZLIB` 模糊搜索。
-- **安装目录结构（以 `third_party/staged/win-msvc` 为例，`TO_VALIDATE`）：**
+- **安装目录结构（以 `third_party/staged/<tc>` 四平台 `P1-03-01` 实测为准）：**
   - `include/`：`archive.h`, `archive_entry.h`, `zlib.h`, `zconf.h`, `zstd.h`, `lzma.h`, `lz4.h`（如有 `bzip2` 则加 `bzlib.h`；**仅对 `libarcx` 私有目标可见，绝不传入公开头文件或消费者 `target_include_directories`**）
   - `lib/`：
-    - **`archive.lib`**（已由上游 `libarchive/CMakeLists.txt:277` 确认；Debug/Release 一致）
-    - **`libzs.lib`**（已由上游 `zlib 1.4` `CMakeLists.txt:237,327` 确认；`WIN32 Clang` 与 Debug 后缀实际产出 **`TO_VALIDATE` @ `P1-03-01`**）
-    - `zstd` / `lzma` / `lz4` / `bzip2` 静态库（各库实际生成文件名在 `P1-03-01` 首编验证后锁定写入 **`staged/.arcx_deps_manifest.sha256`**，`TO_VALIDATE`）
+    - **`archive.lib`**（Windows MSVC / Clang 均实出 `lib/archive.lib`；Linux 实出 `lib/libarchive.a`）
+    - **`libzs.lib`**（`win-msvc`）/ **`zs.lib`**（`win-clang`）/ **`libz.a`**（Linux）
+    - **`zstd_static.lib`** / **`libzstd.a`**、**`lzma.lib`** / **`liblzma.a`**、**`lz4.lib`** / **`liblz4.a`**、**`bz2.lib`** / **`libbz2.a`**（各平台真实产物哈希及 provenance 已在 `P1-03-01` 闭环写入 **`staged/<tc>/.arcx_deps_manifest.sha256`** 与 `.arcx_deps_provenance.json`，详见 [`P1_03_01_DEPENDENCY_REPORT.md`](../../../P1_03_01_DEPENDENCY_REPORT.md) §6）
 - **未来 `ArcxDependencies.cmake` Imported Target 与链接顺序：**
   - 通过 `add_library(Arcx::LibArchive STATIC IMPORTED)` + `add_library(Arcx::ZlibStatic STATIC IMPORTED)` 绑定受控前缀内通过 `file(SHA256 ...)` 验签的静态产物（并置 `LIBARCHIVE_STATIC` 私有宏，不传播至 `INTERFACE`）；
   - **Windows MSVC / Clang 链接顺序：** `Arcx::LibArchive` (`archive.lib`) -> `zstd` -> `liblzma` -> `lz4` -> `bz2`（若启用）-> **`Arcx::ZlibStatic` (`libzs.lib`)** -> `bcrypt`（当 `ENABLE_CNG=ON`）
@@ -122,8 +122,12 @@ ENDIF(NOT WIN32 OR CYGWIN OR NOT BUILD_SHARED_LIBS)
 
 ---
 
-## 5. `OPEN-P103-01` 与 `OPEN-P103-02` 当前真实状态声明
+## 5. `OPEN-P103-01` 与 `OPEN-P103-02` 当前真实状态声明（Dependency Build Verified ≠ Runtime Capability Proven）
 
-- **`OPEN-P103-01` & `OPEN-P103-02` 状态：`DESIGN_SPECIFIED / NOT_BUILT_YET`（`TO_VALIDATE` @ `P1-03-01`）**
-  - 当前阶段**仅形成经过上游 `CMakeLists.txt` 与官方哈希清单核验的完整工程设计方案**；
-  - **尚未运行实际的 `libarchive 3.8.11` Windows MSVC/Clang 或 Linux `PORTABLE` 静态构建**（`zlib`/`zstd`/`xz`/`lz4`/`bzip2` 具体生成的 `.lib` 文件名、`ENABLE_CNG` 对 ZIP AES 的实际行为均标 **`TO_VALIDATE`**，待 `P1-03-01` 获批后通过真实 CI 实跑闭环）。
+- **`OPEN-P103-01`（依赖工程、`libarchive 3.8.11` 与传递静态库构建/链接验证）— 当前状态：`RESOLVED / PASS (@ P1-03-01)`**
+  - 已由 `P1-03-01` 在 Linux GCC/Clang（`PORTABLE` 与 `SYSTEM`）及 Windows MSVC/Clang 23.1.7（`PORTABLE`，`SYSTEM=UNSUPPORTED` 明确拒绝）全部实际构建与 CI 验收闭环（R3 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) `8/8 ACCEPTED / PASS`；`R4` `433459f` Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) `8/8 PASS`，详见 [`P1-03-01-R4-CLOSE.md`](../../../P1-03-01-R4-CLOSE.md) & [`P1_03_01_DEPENDENCY_REPORT.md`](../../../P1_03_01_DEPENDENCY_REPORT.md)）。
+  - 全部静态库产出名称、SHA-256 provenance、Windows `libzs.lib`/`zs.lib`/`archive.lib`、Linux `libz.a`/`libarchive.a`、`ENABLE_BZip2=OFF` 开关、`bytes_per_block=0` 路径及 30/30 零泄漏隔离均已实证；`bzip2 1.0.8` 官方 `SHA-256` 仍诚实保留 **`UNRESOLVED`**（统一使用官方 `SHA-512` 校验，绝不从第三方镜像编造）。
+- **`OPEN-P103-02`（Windows `ENABLE_CNG=ON` 与 WinZip AES-128/256 运行时实际能力）— 当前状态：拆分保留（`DEPENDENCY_BUILD_LINK = VERIFIED @ P1-03-01`，`RUNTIME_AES_CAPABILITY = TO_VALIDATE @ P1-03-02`）**
+  - **严格区分 `Dependency Build Verified ≠ Runtime Capability Proven`：** `P1-03-01` 已证明 Windows MSVC/Clang 可离线静态编译并链接 `ENABLE_CNG=ON` (`bcrypt`)；但这**不代表** WinZip AES-128/256 的真实运行时加解密能力已在 `Backend Manager` 中实证通过。
+  - Windows `PORTABLE` 下 `AES-128/256 READ` 仍保持 **`TO_VALIDATE`**，待 `P1-03-02` 获批实现后经 `T-BM-03` 与 `T-BM-06d`（真实加密微样本读穿 `data_block()` + 错密拒绝）实测证明（缺运行时实证前绝不宣称 `SUPPORTED`）。
+- **既有开放项真实状态保持不变：** `OPEN-01` (`PARTIAL`)、`OPEN-02` (`PARTIAL / TO_VALIDATE`)、`OPEN-03` (`DEFERRED`)、`OPEN-04` (`NOT_TESTED / PLANNED`) 严禁改写为 `PASS`；`OPEN-CI-01` 保持 `CLOSED / RESOLVED (@ R4)`。

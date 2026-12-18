@@ -1,9 +1,9 @@
 # ARCX `Backend Manager` 与四层能力探测架构规范（`P1-03-00-R2`）
 
-- **状态：** `PROPOSED_FOR_REVIEW`（`P1-03-02-COND-CLOSE` 已收敛 **`COND-01`–`COND-04`**；**待外部正式批准**，未实现任何 C 代码）
-- **基线：** 分支 `phase1-p1-02b-path-engine` · R1 `7e11d34` (`48936765730`) · R2 `0f8debb` (`48938921392`) · R2-C1 `df91476` (`48944499124`) · **`P1-03-01` R3 `6335db8` (`49280825916` 8/8 `ACCEPTED / PASS`)** · **`P1-03-01-R4` 代码验证基线 `433459f` (`49726913464` 8/8 `PASS`，[`P1-03-01-R4-CLOSE.md`](../../P1-03-01-R4-CLOSE.md) 已关闭 `OPEN-CI-01`)** · 上一文档提交 `ca5c264` (`49760050682` 8/8 `PASS`)
-- **阶段边界（`C2-05`）：** **`P1-03-01`** 已完成验收（零公共 API/零导出变更）；进入 **`P1-03-02`** 创建 `include/arcx/capability.h` 与实施 Backend Manager C 代码前，必须先经外部独立审批通过 [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)（8 个拟议导出符号及完整 ABI 契约）。
-- **关联文档：** [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)、[`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-19`）、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
+- **状态：** `PROPOSED_FOR_REVIEW`（`READY_FOR_INDEPENDENT_REVIEW` — 已收敛 **`COND-01`–`COND-04`** 与 **`D-BM-20`**；**`API APPROVAL = PENDING_APPROVAL`**，未实现任何 C 代码）
+- **基线：** 分支 `phase1-p1-02b-path-engine` · R2-C1 `df91476` (`48944499124`) · `P1-03-01` `6335db8` (`49280825916`) / `R4` `433459f` (`49726913464`) · `P1-05` `c5e8cb7` (`49996390293`) / `660a7bd` (`49998876647`)
+- **阶段边界（`C2-05`）：** **`P1-03-01`** 已完成验收（`OPEN-P103-01 = RESOLVED / PASS`、`OPEN-P103-02` 编译链接已验证而运行时 AES 能力保持 `TO_VALIDATE`，零公共 API/零导出变更）；进入 **`P1-03-02`** 创建 `include/arcx/capability.h` 与实施 Backend Manager C 代码前，必须先经外部独立审批通过 [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)（8 个拟议导出符号及完整 ABI 契约）。
+- **关联文档：** [`P1_03_02_API_APPROVAL.md`](../../P1_03_02_API_APPROVAL.md)、[`P1_03_BACKEND_MANAGER_DESIGN.md`](../../P1_03_BACKEND_MANAGER_DESIGN.md)、[`CAPABILITY_MODEL.md`](CAPABILITY_MODEL.md)、[`BACKEND_SYSTEM.md`](BACKEND_SYSTEM.md)、[`ADR-0012-backend-manager.md`](../decisions/ADR-0012-backend-manager.md)、[`DECISION_LOG.md`](../../tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-20`）、[`DEPENDENCY_FEASIBILITY.md`](../../tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)
 
 ---
 
@@ -80,9 +80,16 @@ arcx_result_status (*probe_micro_l4)(
    - **`Probe Resource Budget`（独立协作预留池 — 非 OS 级硬 RSS 沙箱）：**
      - `probe_output_buffer_max = 1 MiB`（初配 `64 KiB`）；
      - `probe_single_codec_max = 16 MiB`（所有 L4 探针必须有明确 `est_probe_bytes` 出处；对于高内存、内部堆不可事前估界或无法证明 `<= 16 MiB` 安全边界的编码器配置，例如 `xz -T4` 或无上限 MT 默认块分配，**直接拒绝执行 L4 探针并保留 `UNKNOWN`**）；
-     - **全局并发预留池 `global_active_probe_budget_cap = 32 MiB`**：**ZIP 探针与非 ZIP 探针共用同一全局预算池**（`zip_probe_gate` 之外的 ZIP 探针仍可与非 ZIP 探针同时运行，故必须共同计入 `active_probe_budget_bytes` 预留总额！）。预算不足时在 `cache_mutex` + `probe_cond` 做可取消 `<= 5 ms` 定时等待或跳过；
-     - **真实保证范围红线（`D-BM-14`）：** `32 MiB` 仅为对已知可估算编解码器的协作式内部预留上限，**不是 OS 级强制作业（`RLIMIT` / Job Memory Limit）保证，不能保证实际 OS 进程总 RSS 不超过 `32 MiB`**；
-     - **全路径成对释放 & 禁入缓存：** 无论正常提交、OOM、探测报错、锁等待取消、`BudgetPool` 等待取消还是过时 `epoch`，均必须严格成对归还 `active_probe_budget_bytes`；任何因资源不足跳过或取消的探针结果**绝不写入全局缓存**。
+     - **全局并发预留池 `global_active_probe_budget_cap = 32 MiB`**：**ZIP 探针与非 ZIP 探针共用同一全局预算池**（`zip_probe_gate` 之外的 ZIP 探针仍可与非 ZIP 探针同时运行，故必须共同计入 `active_probe_budget_bytes` 预留总额！）。
+     - **真实保证范围红线（`D-BM-14`）：** `32 MiB` 仅为对已知可估算编解码器的协作式内部预留上限，**不是 OS 级强制作业（`RLIMIT` / Job Memory Limit）保证，严禁宣称进程总 RSS 必定不超过 `32 MiB`**；
+     - **两类预算失败处置与三概念正交（`D-BM-20`）：** **B1（单探针无法安全准入：`est_probe_bytes > 16 MiB` 或无可靠可追溯估值）**：不跑 L4、固有 `entry.state` 保留 `UNKNOWN` 写明跳过原因、绝不标 `UNSUPPORTED`、禁入全局缓存、`entry.eligibility = NOT_EVALUATED`；**B2（单探针 `<= 16 MiB` 但全局 `32 MiB` 池暂满）**：在 `cache_mutex` + `probe_cond` 上以可取消 `cond_timedwait`（单次 `<= 5 ms`，零忙等）等待释放，取消返 `ARCX_STATUS_CANCELLED`、整体 deadline 耗尽返 `ARCX_ERR_RESOURCE_LIMIT`（`*out_report == NULL`）；**严格隔离 `entry.state`（固有能力）、`entry.eligibility`（Context 配额资格）与 `Probe Resource Budget`（安全探针预留），共享预算暂满绝不将 `eligibility` 设为 `REJECTED_RESOURCE_LIMIT`**；
+     - **全路径成对释放 & 禁入缓存：** 无论正常提交、OOM、探测报错、锁等待取消、`BudgetPool` 等待取消还是过时 `epoch`，均必须严格成对归还 `active_probe_budget_bytes` 与 `in_flight` 槽位至 `0`；任何因资源不足跳过或取消的探针结果**绝不写入全局缓存**。
+
+   - **四种 `Probe Mode` 固定行为矩阵（`D-BM-20`）：**
+     1. **`SHALLOW`：** 仅静态注册表 + L1–L3，绝不启动 L4，且即使缓存已有热 L4 也绝不返回热 L4（输出与历史 `FULL`/`LAZY` 无关）；
+     2. **`LAZY`：** 按 Query 四维从静态候选矩阵 `k_libarchive_candidates[]` 展开具体 5 元组 `(backend, format, filter, operation, feature)`（禁 wildcard 合成），先查当前指纹+`epoch` 热缓存，**仅当筛选后恰好 `1` 个冷 L4 合格候选项时运行该冷 L4**；多个冷候选项禁由宽泛/`ANY` 查询启动多冷探针（只返有效热缓存+L1–L3）；`0` 合格候选项不启 L4；
+     3. **`FULL`：** 严格限于本次 Query 筛选候选集（禁越界探测），复用当前有效缓存并实探其余合格冷候选项，对 L4 资源受限候选项保留 `UNKNOWN`，完探即释预算，池满走可取消 `cond_timedwait`（`<= 5 ms` 禁忙等），`ctx` 取消/整体超时/OOM 致整个 Query 失败并保证 `*out_report == NULL`；
+     4. **`FORCE_REPROBE`：** 参数与检查点通过后在查询起点统一持锁单增全局 `probe_epoch` `1` 次（并发有序递增），忽略旧缓存并按 `FULL` 实探新代，旧 `in_flight` 禁写新代缓存且仅限清理自己 `(cache_key, start_epoch)` 槽位（禁删改/误唤醒新代同键槽位），新代探针可立即登记运行，旧 `report` 独立可读不变。
 
 2. **精确运行态指纹与 `probe_epoch` 过时丢弃契约：**
    - `arcx_runtime_fingerprint` 包含：`abi_magic`、`probe_protocol_version`、`dependency_mode` (`SYSTEM`/`PORTABLE`)、`compile_version_num`、`runtime_version_num`、`details_siphash`（含 `archive_version_details()` 与全量 `archive_*_version()` 子库串）与 `probe_epoch`。

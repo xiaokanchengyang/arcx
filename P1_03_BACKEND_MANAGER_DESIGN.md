@@ -1,15 +1,15 @@
 # ARCX `P1-03-00-R2` Backend Manager 设计终审最终交付包
 
-- **文档状态：** **`PROPOSED_FOR_REVIEW`**（`P1-03-02-COND-CLOSE` 已完成 `COND-01`–`COND-04` 收敛修订，等待正式外部审批 — **未生成任何 `src/libarcx/backend/`、`src/libarcx/capability/` 或 `include/arcx/capability.h` 代码**）
+- **文档状态：** **`READY_FOR_INDEPENDENT_REVIEW`**（已完成 `COND-01`–`COND-04` 与 **`D-BM-20`** 四模式/预算设计收敛，等待独立技术审查 — **`API APPROVAL = PENDING_APPROVAL`**，**未生成任何 `src/libarcx/backend/`、`src/libarcx/capability/` 或 `include/arcx/capability.h` 代码**）
 - **仓库：** `https://github.com/xiaokanchengyang/arcx`
 - **基线：** 分支 `phase1-p1-02b-path-engine`
   - **R1 历史基线：** `7e11d34` · GitHub Actions Run [`48936765730`](https://github.com/xiaokanchengyang/arcx/actions/runs/48936765730)（4/4 PASS）
   - **R2 初审基线：** `0f8debb` · GitHub Actions Run [`48938921392`](https://github.com/xiaokanchengyang/arcx/actions/runs/48938921392)（4/4 PASS）
   - **R2-C1 提交：** `df91476f8462844b246a5db754d5c205cdfbee48` · Run [`48944499124`](https://github.com/xiaokanchengyang/arcx/actions/runs/48944499124)（仅验证既有 `P1-01A`/`P1-02A`/`P1-02B`）
-  - **`P1-03-01` 依赖工程实建验收：** R3 `6335db885342f61d570752d106c549170ed0eaf0` · Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（`8/8 ACCEPTED / PASS`）；**R4 代码验证基线 `433459f3aabb139f19404639c5b9df2e088deef8` · Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464)（`8/8 PASS`，[`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md) 闭环并关闭 `OPEN-CI-01`）**；上一文档提交 `ca5c264`（Run [`49760050682`](https://github.com/xiaokanchengyang/arcx/actions/runs/49760050682) `8/8 PASS`）
+  - **`P1-03-01` 依赖工程实建验收：** R3 `6335db885342f61d570752d106c549170ed0eaf0` · Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916)（`8/8 ACCEPTED / PASS`）；**R4 `433459f3aabb139f19404639c5b9df2e088deef8` · Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464)（`8/8 PASS`，[`P1-03-01-R4-CLOSE.md`](P1-03-01-R4-CLOSE.md) 关闭 `OPEN-CI-01`）**；`P1-05` 最终源码 `c5e8cb7`（Run [`49996390293`](https://github.com/xiaokanchengyang/arcx/actions/runs/49996390293) `8/8 PASS`）/ 收口 `660a7bd`（Run [`49998876647`](https://github.com/xiaokanchengyang/arcx/actions/runs/49998876647) `8/8 PASS`）
   - **当前门禁阶段：** **`P1-03-02` 设计条件收敛就绪（`PENDING_APPROVAL`，[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 与 [`P1-03-02-EXTERNAL-REVIEW.md`](P1-03-02-EXTERNAL-REVIEW.md)；未获外部正式批准前绝不创建 `include/arcx/capability.h`、`src/libarcx/capability/` 或 `src/libarcx/backend/`）**
 - **公共 C API 状态：** **`ARCX_API_FROZEN == 0`**，当前保持 **30/30** 精确公开导出符号不变
-- **关联设计与决策：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-19`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
+- **关联设计与决策：** [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`ADR-0012`](docs/decisions/ADR-0012-backend-manager.md) (`Rev.2`)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md)（`D-BM-01`–`D-BM-20`）、[`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)、[`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)
 
 ---
 
@@ -59,7 +59,7 @@
    - **3) Global Concurrent Probe Budget Pool（ZIP 与非 ZIP 共享 `<= 32 MiB` 预留上限）：** **ZIP 探针与非 ZIP 探针共享同一全局预留总额 `active_probe_budget_bytes <= 32 MiB`**（因 ZIP 与非 ZIP 可并行同时运行，必须共同计入）。**明确声明：该 `32 MiB` 仅为内部协作预留准入限额，不提供 OS 级 `RLIMIT`/Job 硬 RSS 上限保证，不得宣称进程总 RSS 必定不超过 `32 MiB`！**
    - **4) Backend Internal State：** 单句柄 ~16–128 KiB，同步作用域结束前释放；
    - **5) Probe Cache Memory：** `<= 512` 条 / `<= 256 KiB`；
-   - **成对释放与跳过禁入缓存：** 在**所有退出路径**（正常提交、OOM、探测报错、`BudgetPool` 等待取消、`zip_gate` 等待取消及 `start_epoch != state.probe_epoch` 过时丢弃）严格成对释放 `active_probe_budget_bytes`；因预算不足拒绝/跳过或取消的中止结果**绝不写入全局缓存**。
+   - **6) 两类预算失败处置 & 四种 `Probe Mode`（`D-BM-20`）：** **B1 单探针无法安全准入**（`est_probe_bytes > 16 MiB` 或无可靠追溯估值）-> 不执行 L4、保留固有 `state = UNKNOWN`（写明跳过原因，禁标 `UNSUPPORTED`，禁入缓存，`eligibility = NOT_EVALUATED`）；**B2 全局 `32 MiB` 池暂满**（单探针本身 `<= 16 MiB`）-> 通过可取消 `<= 5 ms` `cond_timedwait` 等待（零忙等），取消返 `ARCX_STATUS_CANCELLED`、整体 deadline 耗尽返 `ARCX_ERR_RESOURCE_LIMIT`，全退出路径严格成对归还 `active_probe_budget_bytes` 与 `in_flight` 槽位；**严格保持 `entry.state`、`entry.eligibility` 与 `Probe Resource Budget` 三者正交，绝不因共享预算池暂满而将 `entry.eligibility` 误设为 `REJECTED_RESOURCE_LIMIT`**。四种 `Probe Mode`（`SHALLOW`/`LAZY`/`FULL`/`FORCE_REPROBE`）完整行为矩阵见 [`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) §1.2(2) & [`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) `D-BM-20`。
 
 ### 3.3 R2 修订版：能力证据分层与逐特性证明标准（重点修订 `MULTITHREAD`、`COMPRESSION_LEVEL`、`STREAM_WRITE`）
 
@@ -114,10 +114,9 @@
 
 ## 6. 依赖状态与未决风险清单（诚实保留）
 
-1. **`OPEN-P103-01` & `OPEN-P103-02`（当前状态：`DESIGN_SPECIFIED / NOT_BUILT_YET`，待 `P1-03-01` 实建验证）：**
-   - 已核对上游 `libarchive 3.8.11` 全部显式开关（含 **`ENABLE_BZip2`**、**`ENABLE_WERROR`** Debug 默认 `ON` 须显式 `OFF`、**`ENABLE_*_SHARED`**/**`COVERAGE`**/**`CLANG_TIDY`**/**`INSTALL`**）与 Windows 静态输出 **`archive.lib`**，以及 `zlib 1.4` 静态目标 **`zlibstatic`** (`ZLIB::ZLIBSTATIC`) 与 Windows Release 实名 **`libzs.lib`**；
-   - 已锁定 `libarchive 3.8.11`、`zlib 1.4`、`zstd 1.5.7`、`xz 5.8.5`、`lz4 1.10.0` 官方 URL/SHA-256 与许可证，**`bzip2 1.0.8` 诚实标注官方仅发 `SHA-512`、官方 `SHA-256 = UNRESOLVED`**（详见 [`DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md)）；
-   - 尚未执行全部四平台真实依赖集成构建验证（`Run 48944499124` 仅验证了 `df91476` 时的既有 `P1-02B` 流水线，不代表 `P1-03-01` 已通过）。
+1. **`OPEN-P103-01`（`RESOLVED / PASS @ P1-03-01`）与 `OPEN-P103-02`（`DEPENDENCY_BUILD_LINK = VERIFIED @ P1-03-01`；`RUNTIME_AES_CAPABILITY = TO_VALIDATE @ P1-03-02`）：**
+   - **严守 `Dependency Build Verified ≠ Runtime Capability Proven`：** `P1-03-01`（R3 `6335db8` Run [`49280825916`](https://github.com/xiaokanchengyang/arcx/actions/runs/49280825916) & R4 `433459f` Run [`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) 全 `8/8 PASS`）已完成四平台离线依赖制备、静态编译、`archive.lib`/`libarchive.a` 及 `zlib 1.4` (`libzs.lib`/`zs.lib`/`libz.a`) 实证、`Arcx::*` 导入、`ENABLE_BZip2=ON/OFF`、`bytes_per_block=0` 及 30/30 零泄漏隔离，故 **`OPEN-P103-01` 已正式解决（`RESOLVED / PASS`）**（`bzip2 1.0.8` 官方 `SHA-256` 仍诚实标注 `UNRESOLVED`，统一采用官方 `SHA-512`）。
+   - Windows `PORTABLE` 虽已实际编译并链接 `ENABLE_CNG=ON` (`bcrypt`)，但不代表 WinZip AES-128/256 的真实运行时加解密能力已在 `Backend Manager` 中实证通过；因此 **`OPEN-P103-02` 的运行时 AES 能力继续保持 `TO_VALIDATE @ P1-03-02`**（须待 `T-BM-03`/`06d` 真实解密微样本验证）。
 2. **既有开放项原样保留：**
    - `OPEN-01` (`PARTIAL`)：Linux 缺 `en_US.UTF-8` locale；
    - `OPEN-02` (`PARTIAL` / `TO_VALIDATE`)：`libarchive 3.8.11` ZIP `mktime`/`localtime_r` `libc` TSan 竞态；
@@ -129,5 +128,4 @@
 ---
 
 > **最终结论：**
-> **`P1-03-02 DESIGN CONDITIONS RESOLVED / READY FOR FORMAL EXTERNAL APPROVAL`**
-> `P1-03-01` 与 `R4` 收口均已通过 8/8 云端 CI（[`49726913464`](https://github.com/xiaokanchengyang/arcx/actions/runs/49726913464) / [`49760050682`](https://github.com/xiaokanchengyang/arcx/actions/runs/49760050682)），`COND-01`–`COND-04` 已全部收敛落地。在取得正式批准前，仍严格保持 `API APPROVAL = PENDING_APPROVAL`、`ARCX_API_FROZEN == 0`、`EXPORT SYMBOLS = 30`、零 `src/libarcx/backend/`、`src/libarcx/capability/` 与 `include/arcx/capability.h` 代码。
+> **`READY_FOR_INDEPENDENT_REVIEW`**（`COND-01`–`COND-04` 与 **`D-BM-20`** 已全部收敛落地；在取得正式独立批准前，仍严格保持 `API APPROVAL = PENDING_APPROVAL`、`ARCX_API_FROZEN == 0`、`EXPORT SYMBOLS = 30`、零 `src/libarcx/backend/`、`src/libarcx/capability/` 与 `include/arcx/capability.h` 代码。）
