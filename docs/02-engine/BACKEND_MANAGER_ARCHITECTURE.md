@@ -207,8 +207,8 @@ sequenceDiagram
     ThB->>Gate: "lock_or_poison(zip_gate_mutex) -> waiters--, UNLOCK"
     ThB->>Cache: "lock_or_poison(cache_mutex) -> erase own (key, start_epoch) in_flight, release budget, UNLOCK -> inc(sf_budget_seq)"
     ThB-->>Main: "Return ARCX_STATUS_CANCELLED (NO deadlock, NO leaked lock, NO CondVar reacquire hang)"
-    ThA->>Gate: "lock_or_poison(zip_gate_mutex) -> zip_gate_busy=0 -> UNLOCK -> inc(zip_gate_seq)"
-    ThA->>Cache: "lock_or_poison -> begin_commit -> write cache -> end_commit -> UNLOCK -> inc(sf_budget_seq) -> publish_gate"
+    ThA->>Gate: "lock_or_poison(zip_gate_mutex) -> begin_commit(DRAIN) -> zip_gate_busy=0 -> UNLOCK -> inc(zip_gate_seq) -> end_commit"
+    ThA->>Cache: "lock_or_poison -> begin_commit(ACTIVE) -> write cache -> UNLOCK -> inc(sf_budget_seq) -> end_commit -> publish_gate (Option B)"
 ```
 
 1. **严格无环锁层级（Deadlock Freedom）：** 获取或等待 `zip_gate_mutex` 时**绝不同时持有 `cache_mutex`**；休眠切片期间**不持有任何互斥锁**；获取任一 Coordinator 锁仅通过 `arcx_coord_mutex_lock_or_poison()`（`trylock` + `<= 1 ms` 退避 + `5000 ms` 总限）。
