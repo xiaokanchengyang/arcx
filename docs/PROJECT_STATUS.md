@@ -1,6 +1,6 @@
 # 项目状态（v1.0.5 + Phase 1 演进）
 
-截至 **2026-12-19**（基于设计包基线 **1.0.5**，分支 `phase1-p1-02b-path-engine` + 当前审查分支 **`phase1-p1-03-02-prerequisites`** · **`P1-03-01-R4` 基线 `433459f`** [Run `49726913464` 8/8 PASS] · **`P1-05` 最终源码 `c5e8cb7`** [Run `49996390293` `8/8 PASS`] / `660a7bd` [Run `49998876647` `8/8 PASS`] · `D-BM-21` `f94177d` [Run `50206968201` `8/8 PASS`] · `8c31ba0` [Run `50282925401` `8/8 PASS`] · 前置首轮 `85a4a29` [Run [`50288453403`](https://github.com/xiaokanchengyang/arcx/actions/runs/50288453403) `8/8 PASS`]；当前完成 **Platform Sync 设计二次修订（`READY_FOR_INDEPENDENT_REVIEW` / `API APPROVAL = PENDING_APPROVAL`）**）：
+截至 **2026-12-19**（基于设计包基线 **1.0.5**，分支 `phase1-p1-02b-path-engine` + 当前审查分支 **`phase1-p1-03-02-prerequisites`** · **`P1-03-01-R4` 基线 `433459f`** [Run `49726913464` 8/8 PASS] · **`P1-05` 最终源码 `c5e8cb7`** [Run `49996390293` `8/8 PASS`] / `660a7bd` [Run `49998876647` `8/8 PASS`] · `D-BM-21` `f94177d` [Run `50206968201` `8/8 PASS`] · `8c31ba0` [Run `50282925401` `8/8 PASS`] · 前置首轮 `85a4a29` [Run [`50288453403`](https://github.com/xiaokanchengyang/arcx/actions/runs/50288453403) `8/8 PASS`] · 二轮 `0379717` [Run [`50417606260`](https://github.com/xiaokanchengyang/arcx/actions/runs/50417606260) `8/8 PASS`]；当前完成 **Platform Sync 第三轮最终设计收口（Coordinator Poisoned 状态机 + POSIX 属性销毁回滚 + Win32 无 `memset` 销毁，`READY_FOR_INDEPENDENT_REVIEW` / `API APPROVAL = PENDING_APPROVAL`）**）：
 
 - **项目名称：** ARCX（暂定名称，尚未检查商标、包名、仓库名和域名冲突，`TO_VALIDATE`）。
 - **代码实现进度（Phase 1，`ARCX_API_FROZEN == 0` 未冻结）：**
