@@ -535,18 +535,32 @@ static void test_clock_and_wait_slice(void) {
 /* ---- 5. Concurrent stress: 8 threads x 50,000 + unique thread UIDs ---- */
 #define STRESS_THREADS 8
 #define STRESS_ITERS   50000u
+#define STRESS_MAX_WAIT_NS (UINT64_C(15000) * UINT64_C(1000000))
 
 typedef struct stress_state {
     arcx_plat_mutex mutex;
+    arcx_plat_atomic_u32 abort_flag;
     uint64_t counter;
     uint64_t uids[STRESS_THREADS];
     int use_trylock;
+    int worker_ok[STRESS_THREADS];
 } stress_state;
 
 typedef struct stress_arg {
     stress_state *st;
     int idx;
 } stress_arg;
+
+#define FAIL_MSG(msg)                                                            \
+    do {                                                                         \
+        fprintf(stderr, "FAIL [%s:%d]: %s\n", __FILE__, __LINE__, (msg));        \
+        (void)arcx_plat_atomic_u32_inc_seq(&g_failures);                         \
+    } while (0)
+
+static void request_stress_abort(stress_state *st) {
+    uint32_t exp = 0u;
+    (void)arcx_plat_atomic_u32_cas_seq(&st->abort_flag, &exp, 1u);
+}
 
 #if ARCX_TEST_WIN32
 static unsigned __stdcall stress_worker(void *arg) {
@@ -555,30 +569,78 @@ static void *stress_worker(void *arg) {
 #endif
     stress_arg *a = (stress_arg *)arg;
     stress_state *st = a->st;
+    int ok = 1;
     uint64_t uid1 = arcx_plat_current_thread_uid();
     uint64_t uid2 = arcx_plat_current_thread_uid();
-    CHECK(uid1 != 0u);
-    CHECK(uid1 == uid2);
+    if (uid1 == 0u || uid1 != uid2) {
+        CHECK(uid1 != 0u);
+        CHECK(uid1 == uid2);
+        request_stress_abort(st);
+        ok = 0;
+        goto done;
+    }
     st->uids[a->idx] = uid1;
 
     for (uint32_t i = 0u; i < STRESS_ITERS; i++) {
+        if (arcx_plat_atomic_u32_load_seq(&st->abort_flag) != 0u) {
+            ok = 0;
+            goto done;
+        }
         if (st->use_trylock) {
+            uint64_t spin_start_ns = 0u;
+            uint32_t spins = 0u;
             for (;;) {
                 arcx_plat_trylock_result r = arcx_plat_mutex_trylock(&st->mutex);
                 if (r == ARCX_PLAT_TRYLOCK_ACQUIRED) {
                     break;
                 }
-                CHECK(r == ARCX_PLAT_TRYLOCK_BUSY);
+                if (r != ARCX_PLAT_TRYLOCK_BUSY) {
+                    /* Fail-fast on ARCX_PLAT_TRYLOCK_ERROR: never spin forever. */
+                    CHECK(r == ARCX_PLAT_TRYLOCK_BUSY);
+                    request_stress_abort(st);
+                    ok = 0;
+                    goto done;
+                }
+                if (arcx_plat_atomic_u32_load_seq(&st->abort_flag) != 0u) {
+                    ok = 0;
+                    goto done;
+                }
+                if ((spins & 4095u) == 4095u) {
+                    uint64_t now_ns = arcx_plat_monotonic_now_ns();
+                    if (spin_start_ns == 0u) {
+                        spin_start_ns = now_ns;
+                    } else if (now_ns == 0u || now_ns < spin_start_ns ||
+                               (now_ns - spin_start_ns) >= STRESS_MAX_WAIT_NS) {
+                        FAIL_MSG("stress trylock timed out");
+                        request_stress_abort(st);
+                        ok = 0;
+                        goto done;
+                    }
+                }
+                spins++;
                 arcx_plat_thread_yield();
             }
         } else {
-            CHECK(arcx_plat_mutex_lock(&st->mutex) == 0);
+            if (arcx_plat_mutex_lock(&st->mutex) != 0) {
+                FAIL_MSG("arcx_plat_mutex_lock failed in stress_worker");
+                request_stress_abort(st);
+                ok = 0;
+                goto done;
+            }
         }
         st->counter++;
-        CHECK(arcx_plat_mutex_unlock(&st->mutex) == 0);
+        if (arcx_plat_mutex_unlock(&st->mutex) != 0) {
+            FAIL_MSG("arcx_plat_mutex_unlock failed in stress_worker");
+            request_stress_abort(st);
+            ok = 0;
+            goto done;
+        }
     }
+
+done:
+    st->worker_ok[a->idx] = ok;
 #if ARCX_TEST_WIN32
-    return 0u;
+    return ok ? 0u : 1u;
 #else
     return NULL;
 #endif
@@ -588,139 +650,290 @@ static void test_concurrent_stress_and_uids(int use_trylock) {
     stress_state st;
     memset(&st, 0, sizeof(st));
     st.use_trylock = use_trylock;
-    CHECK(arcx_plat_mutex_init(&st.mutex) == ARCX_PLAT_INIT_OK);
+    arcx_plat_atomic_u32_init(&st.abort_flag, 0u);
+    if (arcx_plat_mutex_init(&st.mutex) != ARCX_PLAT_INIT_OK) {
+        FAIL_MSG("arcx_plat_mutex_init failed in stress test");
+        return;
+    }
 
     stress_arg args[STRESS_THREADS];
+    int created_count = 0;
 #if ARCX_TEST_WIN32
     HANDLE th[STRESS_THREADS];
+    for (int i = 0; i < STRESS_THREADS; i++) {
+        th[i] = NULL;
+    }
     for (int i = 0; i < STRESS_THREADS; i++) {
         args[i].st = &st;
         args[i].idx = i;
         uintptr_t h = _beginthreadex(NULL, 0u, stress_worker, &args[i], 0u, NULL);
-        CHECK(h != 0u);
+        if (h == 0u) {
+            CHECK(h != 0u);
+            uint32_t exp = 0u;
+            (void)arcx_plat_atomic_u32_cas_seq(&st.abort_flag, &exp, 1u);
+            break;
+        }
         th[i] = (HANDLE)h;
+        created_count++;
     }
-    for (int i = 0; i < STRESS_THREADS; i++) {
+    for (int i = 0; i < created_count; i++) {
         if (th[i] != NULL) {
-            CHECK(WaitForSingleObject(th[i], INFINITE) == WAIT_OBJECT_0);
-            CloseHandle(th[i]);
+            DWORD wr = WaitForSingleObject(th[i], INFINITE);
+            CHECK(wr == WAIT_OBJECT_0);
+            DWORD exit_code = 1u;
+            CHECK(GetExitCodeThread(th[i], &exit_code) != 0);
+            CHECK(exit_code == 0u);
+            CHECK(CloseHandle(th[i]) != 0);
+            th[i] = NULL;
         }
     }
 #else
     pthread_t th[STRESS_THREADS];
+    memset(th, 0, sizeof(th));
     for (int i = 0; i < STRESS_THREADS; i++) {
         args[i].st = &st;
         args[i].idx = i;
-        CHECK(pthread_create(&th[i], NULL, stress_worker, &args[i]) == 0);
+        int cr = pthread_create(&th[i], NULL, stress_worker, &args[i]);
+        if (cr != 0) {
+            CHECK(cr == 0);
+            uint32_t exp = 0u;
+            (void)arcx_plat_atomic_u32_cas_seq(&st.abort_flag, &exp, 1u);
+            break;
+        }
+        created_count++;
     }
-    for (int i = 0; i < STRESS_THREADS; i++) {
+    for (int i = 0; i < created_count; i++) {
         CHECK(pthread_join(th[i], NULL) == 0);
     }
 #endif
 
-    CHECK(st.counter == (uint64_t)STRESS_THREADS * (uint64_t)STRESS_ITERS);
-    /* Verify all 8 thread UIDs are distinct and non-zero (and differ from main thread) */
-    uint64_t main_uid = arcx_plat_current_thread_uid();
-    CHECK(main_uid != 0u);
-    for (int i = 0; i < STRESS_THREADS; i++) {
-        CHECK(st.uids[i] != 0u);
-        CHECK(st.uids[i] != main_uid);
-        for (int j = i + 1; j < STRESS_THREADS; j++) {
-            CHECK(st.uids[i] != st.uids[j]);
+    CHECK(created_count == STRESS_THREADS);
+    if (created_count == STRESS_THREADS &&
+        arcx_plat_atomic_u32_load_seq(&st.abort_flag) == 0u) {
+        CHECK(st.counter == (uint64_t)STRESS_THREADS * (uint64_t)STRESS_ITERS);
+        /* Verify all 8 thread UIDs are distinct and non-zero (and differ from main thread) */
+        uint64_t main_uid = arcx_plat_current_thread_uid();
+        CHECK(main_uid != 0u);
+        for (int i = 0; i < STRESS_THREADS; i++) {
+            CHECK(st.worker_ok[i] == 1);
+            CHECK(st.uids[i] != 0u);
+            CHECK(st.uids[i] != main_uid);
+            for (int j = i + 1; j < STRESS_THREADS; j++) {
+                CHECK(st.uids[i] != st.uids[j]);
+            }
         }
     }
     CHECK(arcx_plat_mutex_destroy(&st.mutex) == 0);
 }
 
-/* ---- 6. CondVar signal / broadcast / early wake ---- */
+/* ---- 6. Deterministic CondVar signal / broadcast tests (no fixed Sleep sync) ---- */
+#define COND_BROADCAST_WAITERS 8
+#define COND_REG_TIMEOUT_NS    (UINT64_C(5000) * UINT64_C(1000000))
+
 typedef struct cond_state {
     arcx_plat_mutex mutex;
     arcx_plat_cond cond;
+    int waiters;
     int ready;
+    int abort_wait;
     int exited;
+    int woke_ready;
+    int worker_ok[COND_BROADCAST_WAITERS];
 } cond_state;
+
+typedef struct cond_arg {
+    cond_state *cs;
+    int idx;
+} cond_arg;
 
 #if ARCX_TEST_WIN32
 static unsigned __stdcall cond_waiter(void *arg) {
 #else
 static void *cond_waiter(void *arg) {
 #endif
-    cond_state *cs = (cond_state *)arg;
-    CHECK(arcx_plat_mutex_lock(&cs->mutex) == 0);
-    while (!cs->ready) {
-        arcx_plat_wait_result wr = arcx_plat_cond_timedwait_ms(&cs->cond, &cs->mutex, 2000u);
-        CHECK(wr == ARCX_PLAT_WAIT_SIGNALED);
+    cond_arg *ca = (cond_arg *)arg;
+    cond_state *cs = ca->cs;
+    int ok = 1;
+
+    if (arcx_plat_mutex_lock(&cs->mutex) != 0) {
+        FAIL_MSG("cond_waiter lock failed");
+        cs->worker_ok[ca->idx] = 0;
+#if ARCX_TEST_WIN32
+        return 1u;
+#else
+        return NULL;
+#endif
+    }
+
+    /* Register BEFORE calling timedwait_ms while still holding cs->mutex so that
+     * the main thread observing waiters == N under cs->mutex proves every waiter
+     * has entered the wait path (or is atomically releasing cs->mutex inside wait). */
+    cs->waiters++;
+    while (!cs->ready && !cs->abort_wait) {
+        arcx_plat_wait_result wr = arcx_plat_cond_timedwait_ms(&cs->cond, &cs->mutex, 5000u);
+        if (wr != ARCX_PLAT_WAIT_SIGNALED) {
+            CHECK(wr == ARCX_PLAT_WAIT_SIGNALED);
+            ok = 0;
+            break;
+        }
+    }
+    if (cs->ready && !cs->abort_wait && ok) {
+        cs->woke_ready++;
+    } else {
+        ok = 0;
     }
     cs->exited++;
-    CHECK(arcx_plat_mutex_unlock(&cs->mutex) == 0);
+    cs->worker_ok[ca->idx] = ok;
+
+    if (arcx_plat_mutex_unlock(&cs->mutex) != 0) {
+        FAIL_MSG("cond_waiter unlock failed");
+        ok = 0;
+    }
 #if ARCX_TEST_WIN32
-    return 0u;
+    return ok ? 0u : 1u;
 #else
     return NULL;
 #endif
 }
 
-static void test_cond_signal_and_broadcast(void) {
+static int wait_for_cond_waiters(cond_state *cs, int expected, uint64_t timeout_ns) {
+    uint64_t start_ns = arcx_plat_monotonic_now_ns();
+    if (start_ns == 0u) {
+        return 0;
+    }
+    for (;;) {
+        if (arcx_plat_mutex_lock(&cs->mutex) != 0) {
+            return 0;
+        }
+        int cur = cs->waiters;
+        if (arcx_plat_mutex_unlock(&cs->mutex) != 0) {
+            return 0;
+        }
+        if (cur >= expected) {
+            return 1;
+        }
+        uint64_t now_ns = arcx_plat_monotonic_now_ns();
+        if (now_ns == 0u || now_ns < start_ns || (now_ns - start_ns) >= timeout_ns) {
+            return 0;
+        }
+        arcx_plat_thread_yield();
+    }
+}
+
+static void abort_and_wake_cond_waiters(cond_state *cs) {
+    if (arcx_plat_mutex_lock(&cs->mutex) == 0) {
+        cs->abort_wait = 1;
+        (void)arcx_plat_cond_broadcast(&cs->cond);
+        (void)arcx_plat_mutex_unlock(&cs->mutex);
+    }
+}
+
+static void run_cond_case(int num_waiters, int use_broadcast) {
     cond_state cs;
     memset(&cs, 0, sizeof(cs));
-    CHECK(arcx_plat_mutex_init(&cs.mutex) == ARCX_PLAT_INIT_OK);
-    CHECK(arcx_plat_cond_init(&cs.cond) == ARCX_PLAT_INIT_OK);
+    if (arcx_plat_mutex_init(&cs.mutex) != ARCX_PLAT_INIT_OK) {
+        FAIL_MSG("cond case mutex_init failed");
+        return;
+    }
+    if (arcx_plat_cond_init(&cs.cond) != ARCX_PLAT_INIT_OK) {
+        FAIL_MSG("cond case cond_init failed");
+        CHECK(arcx_plat_mutex_destroy(&cs.mutex) == 0);
+        return;
+    }
 
-    /* Single signal */
+    cond_arg args[COND_BROADCAST_WAITERS];
+    int created_count = 0;
+    int create_ok = 1;
 #if ARCX_TEST_WIN32
-    HANDLE w1 = (HANDLE)_beginthreadex(NULL, 0u, cond_waiter, &cs, 0u, NULL);
-    CHECK(w1 != NULL);
+    HANDLE ws[COND_BROADCAST_WAITERS];
+    for (int i = 0; i < COND_BROADCAST_WAITERS; i++) {
+        ws[i] = NULL;
+    }
+    for (int i = 0; i < num_waiters; i++) {
+        args[i].cs = &cs;
+        args[i].idx = i;
+        uintptr_t h = _beginthreadex(NULL, 0u, cond_waiter, &args[i], 0u, NULL);
+        if (h == 0u) {
+            CHECK(h != 0u);
+            create_ok = 0;
+            break;
+        }
+        ws[i] = (HANDLE)h;
+        created_count++;
+    }
 #else
-    pthread_t w1;
-    CHECK(pthread_create(&w1, NULL, cond_waiter, &cs) == 0);
+    pthread_t ws[COND_BROADCAST_WAITERS];
+    memset(ws, 0, sizeof(ws));
+    for (int i = 0; i < num_waiters; i++) {
+        args[i].cs = &cs;
+        args[i].idx = i;
+        int cr = pthread_create(&ws[i], NULL, cond_waiter, &args[i]);
+        if (cr != 0) {
+            CHECK(cr == 0);
+            create_ok = 0;
+            break;
+        }
+        created_count++;
+    }
 #endif
-    CHECK(arcx_plat_wait_slice_ms(10u) == 0);
-    CHECK(arcx_plat_mutex_lock(&cs.mutex) == 0);
-    cs.ready = 1;
-    CHECK(arcx_plat_cond_signal(&cs.cond) == 0);
-    CHECK(arcx_plat_mutex_unlock(&cs.mutex) == 0);
-#if ARCX_TEST_WIN32
-    CHECK(WaitForSingleObject(w1, INFINITE) == WAIT_OBJECT_0);
-    CloseHandle(w1);
-#else
-    CHECK(pthread_join(w1, NULL) == 0);
-#endif
-    CHECK(cs.exited == 1);
 
-    /* Broadcast to 8 waiters */
-    cs.ready = 0;
-    cs.exited = 0;
+    int all_registered = 0;
+    if (create_ok) {
+        all_registered = wait_for_cond_waiters(&cs, num_waiters, COND_REG_TIMEOUT_NS);
+        CHECK(all_registered == 1);
+    }
+
+    if (create_ok && all_registered) {
+        CHECK(arcx_plat_mutex_lock(&cs.mutex) == 0);
+        CHECK(cs.waiters == num_waiters);
+        cs.ready = 1;
+        if (use_broadcast) {
+            CHECK(arcx_plat_cond_broadcast(&cs.cond) == 0);
+        } else {
+            CHECK(arcx_plat_cond_signal(&cs.cond) == 0);
+        }
+        CHECK(arcx_plat_mutex_unlock(&cs.mutex) == 0);
+    } else {
+        abort_and_wake_cond_waiters(&cs);
+    }
+
+    /* Always join ONLY threads that were successfully created. */
 #if ARCX_TEST_WIN32
-    HANDLE ws[8];
-    for (int i = 0; i < 8; i++) {
-        ws[i] = (HANDLE)_beginthreadex(NULL, 0u, cond_waiter, &cs, 0u, NULL);
-        CHECK(ws[i] != NULL);
+    for (int i = 0; i < created_count; i++) {
+        if (ws[i] != NULL) {
+            DWORD wr = WaitForSingleObject(ws[i], INFINITE);
+            CHECK(wr == WAIT_OBJECT_0);
+            DWORD exit_code = 1u;
+            CHECK(GetExitCodeThread(ws[i], &exit_code) != 0);
+            if (create_ok && all_registered) {
+                CHECK(exit_code == 0u);
+            }
+            CHECK(CloseHandle(ws[i]) != 0);
+            ws[i] = NULL;
+        }
     }
 #else
-    pthread_t ws[8];
-    for (int i = 0; i < 8; i++) {
-        CHECK(pthread_create(&ws[i], NULL, cond_waiter, &cs) == 0);
-    }
-#endif
-    CHECK(arcx_plat_wait_slice_ms(15u) == 0);
-    CHECK(arcx_plat_mutex_lock(&cs.mutex) == 0);
-    cs.ready = 1;
-    CHECK(arcx_plat_cond_broadcast(&cs.cond) == 0);
-    CHECK(arcx_plat_mutex_unlock(&cs.mutex) == 0);
-#if ARCX_TEST_WIN32
-    for (int i = 0; i < 8; i++) {
-        CHECK(WaitForSingleObject(ws[i], INFINITE) == WAIT_OBJECT_0);
-        CloseHandle(ws[i]);
-    }
-#else
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < created_count; i++) {
         CHECK(pthread_join(ws[i], NULL) == 0);
     }
 #endif
-    CHECK(cs.exited == 8);
+
+    if (create_ok && all_registered) {
+        CHECK(cs.waiters == num_waiters);
+        CHECK(cs.exited == num_waiters);
+        CHECK(cs.woke_ready == num_waiters);
+        for (int i = 0; i < num_waiters; i++) {
+            CHECK(cs.worker_ok[i] == 1);
+        }
+    }
 
     CHECK(arcx_plat_cond_destroy(&cs.cond) == 0);
     CHECK(arcx_plat_mutex_destroy(&cs.mutex) == 0);
+}
+
+static void test_cond_signal_and_broadcast(void) {
+    run_cond_case(1, 0);
+    run_cond_case(COND_BROADCAST_WAITERS, 1);
 }
 
 int main(void) {
