@@ -1,0 +1,117 @@
+# ARCX — Platform Sync 8.1 R1 修正与验证报告
+
+> **状态声明：** 本报告记录 `Platform Sync 8.1 R1`（分支 `phase1-p1-03-02-prerequisites`，基线 `a76f1a4802627159bf27e5231610bbd326ef4e97`）的实际缺陷修正、本地 Linux 实测证据与剩余待验证项。**本轮不代表外部最终批准**；在独立审查方复核源码、测试与 Windows x64 实测/CI 结果前，不得进入 `8.2`、Coordinator `8.3`/`8.4` 或 Backend Manager 实现。
+
+---
+
+## 1. 基线与提交划分
+
+| 提交 | 说明 |
+|---|---|
+| `a76f1a4802627159bf27e5231610bbd326ef4e97` | 修正前基线（已将未使用的 `arcx_win_norm_err` 收入 `#if defined(ARCX_INTERNAL_TESTS)`） |
+| **`5f2d632`** | `fix(platform): clear stale clock errors before monotonic reads` |
+| **`c69b6b9`** | `test(platform): make condvar wake tests deterministic` |
+| **`6142198`** | `test(platform): harden cross-platform sync fault coverage` |
+| *本报告提交* | `docs(p1-03-02): record Platform Sync 8.1 R1 verification report` |
+
+红线保持：
+- `ARCX_API_FROZEN = 0`
+- `API APPROVAL = PENDING_APPROVAL`
+- `EXPORT SYMBOLS = 30/30`（ELF 已实测；PE 待本轮推送后由 CI/Windows 实测）
+- `COORDINATOR 8.3/8.4 = NOT STARTED`
+- `BACKEND MANAGER C = NOT STARTED`
+- `include/arcx/`、`src/libarcx/libarcx.map`、Round 7.3 Permit / `CLEANUP` 协议零改动。
+
+---
+
+## 2. 修改文件与关键函数位置
+
+| 文件 | 关键函数 / 符号 | 位置 |
+|---|---|---|
+| `src/libarcx/platform/platform.h` | `arcx_plat_monotonic_now_ns()`、`ARCX_PLAT_FAULT_CLOCK_GETTIME`、`ARCX_PLAT_FAULT_CLOCK_QPF`、`ARCX_PLAT_FAULT_CLOCK_QPC`（仅 `#if defined(ARCX_INTERNAL_TESTS)`） | L217, L251–L253 |
+| `src/libarcx/platform/platform_posix.c` | `arcx_plat_monotonic_now_ns()` | L812–L856 |
+| `src/libarcx/platform/platform_win32.c` | `arcx_plat_monotonic_now_ns()` | L430–L481+ |
+| `tests/unit/test_platform_sync.c` | `test_windows_wrapper_faults()`、`test_clock_and_wait_slice()`、`test_concurrent_stress_and_uids()`、`wait_for_cond_waiters()`、`run_cond_case()`、`test_cond_signal_and_broadcast()` | L462, L587, L861, L1011, L1043, L1146 |
+| `docs/PROJECT_STATUS.md` | 区分本地 Linux 实测、Windows CI 状态与未验证平台 | L3, L11 |
+| `MANIFEST.md` / `SHA256SUMS.txt` | 受控清单与校验和同步 | — |
+
+---
+
+## 3. 缺陷成因与修复前后行为对比
+
+### 3.1 P0：单调时钟旧错误码污染
+- **成因：** `arcx_plat_monotonic_now_ns()` 在调用测试钩子或系统时钟读取（POSIX `clock_gettime()` / Win32 `QueryPerformanceFrequency()` & `QueryPerformanceCounter()`）前未清除调用线程残留的 `errno` / `LastError`；若钩子返回 `0u` 且未设置新错误码，旧的无关错误（如 `EPERM`、`ERROR_ACCESS_DENIED`）会继续残留；若钩子返回非零值，同样可能残留旧错误码。
+- **修复前：** `errno = EPERM; hook() -> 0u` 返回 `0u` 且 `errno` 仍为 `EPERM`；Win32 `SetLastError(ERROR_ACCESS_DENIED); hook() -> 0u` 返回 `0u` 且 `GetLastError()` 仍为 `ERROR_ACCESS_DENIED`。
+- **修复后：**
+  - **POSIX：** 读取钩子指针后立即置 `errno = 0`；钩子返回非 `0u` 时再次置 `errno = 0`；钩子返回 `0u` 时保留钩子显式设置的错误（未设置则为 `0`）；注入 `ARCX_PLAT_FAULT_CLOCK_GETTIME` 时置真实注入错误并返回 `0u`；真实 `clock_gettime()` 失败时保存实际 `errno`（仅当 `0` 时兜底 `EIO`），成功时置 `errno = 0`。
+  - **Windows：** 读取钩子指针后立即调用 `SetLastError(ERROR_SUCCESS)`；钩子返回非 `0u` 时清为 `ERROR_SUCCESS`；钩子返回 `0u` 时保留钩子显式设置的错误码（未设置则为 `ERROR_SUCCESS`）；注入 `QPF`/`QPC` 故障前清零后写入注入错误并返回 `0u`；真实 `QueryPerformanceFrequency()`/`QueryPerformanceCounter()` 失败时**原样保留** `GetLastError()`，不覆盖为零。
+
+### 3.2 P1：CondVar Signal / Broadcast 测试时序不确定性
+- **成因：** 原 `test_cond_signal_and_broadcast()` 依赖固定 `arcx_plat_wait_slice_ms(10u)` / `arcx_plat_wait_slice_ms(15u)` 假设等待线程已进入等待队列，在调度抖动下不具备确定性。
+- **修复前：** 创建线程 -> 固定休眠 10/15 ms -> 加锁改 `ready` 并 signal/broadcast。
+- **修复后：**
+  - `cond_state` 增加受 `cs->mutex` 保护的 `waiters`、`abort_wait`、`woke_ready` 与 `worker_ok[]`。
+  - Waiter 加锁后登记 `cs->waiters++`，在不解锁的情况下直接进入 `while (!cs->ready && !cs->abort_wait)` + `arcx_plat_cond_timedwait_ms(&cs->cond, &cs->mutex, 5000u)`。
+  - 主线程通过 `wait_for_cond_waiters()`（有界单调超时 `5000 ms` + `arcx_plat_thread_yield()`，**零固定 Sleep 同步**）在 `cs->mutex` 内观察 `waiters == N`，确认全部等待者已释放锁进入等待路径后，在锁内设 `ready = 1` 并调用 `signal`/`broadcast`；随后 `join` 全部已创建线程并严格断言 `waiters == N`、`exited == N`、`woke_ready == N`、`worker_ok[i] == 1`。
+
+### 3.3 P1：测试线程生命周期与并发退出加固
+- **成因：** 原 `stress_worker` 在 `trylock` 返回 `ARCX_PLAT_TRYLOCK_ERROR` 时仍继续无限循环重试；线程创建失败路径未记录 `created_count` / 未初始化 `HANDLE` 为 `NULL` / 未及时通知已创建线程退出；`eintr_sender` 未检查 `pthread_create` 返回值再 `pthread_join`。
+- **修复后：**
+  - Windows `HANDLE` 数组全部显式初始化为 `NULL`；POSIX 仅 `join` `0..created_count-1`（`eintr_sender` 仅在 `cr == 0` 时 `join`）。
+  - 创建失败或等待者超时立即置 `abort_flag` / `abort_wait` 并广播唤醒，回收全部已创建线程，避免未 `join` 线程或永久挂起。
+  - `stress_worker` 遇到 `ARCX_PLAT_TRYLOCK_ERROR`、`lock != 0`、`unlock != 0` 或 `15 s` 单调超时立即记录失败、置 `abort_flag` 并退出。
+  - Windows `WaitForSingleObject` 后额外验证 `GetExitCodeThread == 0` 与 `CloseHandle != 0`。
+  - 使用 `FAIL_MSG()` 替代 `CHECK(0 && "...")` 与局部 `uint32_t exp = 0u;`，避免 MSVC `/W4 /WX` 的 `C4127` 常量条件警告。
+
+### 3.4 P1：Windows 包装层故障注入覆盖（区分非原生 OS 错误）
+- 明确标注 Windows `InitializeSRWLock`、`ReleaseSRWLockExclusive`、`Sleep` 均为 `void` 且不存在 `DestroySRWLock`，以下全部属于**包装层模拟故障（wrapper faults），不伪装为原生 OS 错误**：
+  1. `Mutex Init` (`ERROR_OUTOFMEMORY`)：返 `-1`、`initialized == 0`、`primary_err == ERROR_OUTOFMEMORY`、`MUTEX_DESTROY == 0`、后续正常 `init` 成功并清零 `diag` 与 `LastError`。
+  2. `Mutex Destroy` (`ERROR_BUSY`)：返 `-1`、`initialized` 保持 `1`、清除故障后正常 `destroy` 返 `0` 且 `initialized == 0`。
+  3. `Mutex Unlock` (`ERROR_INVALID_HANDLE`)：返 `-1`、`MUTEX_UNLOCK` 计数 `== 1`（零重试）、清除故障后正常 `unlock` 返 `0`。
+  4. `Cond Init` (`ERROR_NOT_ENOUGH_MEMORY`)：返 `-1`、`initialized == 0`、`COND_DESTROY == 0`、后续正常 `init` 成功并清零 `diag`。
+  5. `Cond Destroy` (`ERROR_BUSY`)：返 `-1`、`initialized` 保持 `1`、清除故障后正常 `destroy` 返 `0`。
+  6. `Cond TimedWait`：`ERROR_TIMEOUT` 映射 `TIMEOUT (1)` 且 `LastError == ERROR_SUCCESS`；`ERROR_GEN_FAILURE` 映射 `NATIVE (-2)` 且保留 `ERROR_GEN_FAILURE`。
+  7. `Wait Slice`：`ERROR_GEN_FAILURE` 返 `-1`；`60001u` / `UINT32_MAX` 返 `-1` + `ERROR_INVALID_PARAMETER`；`0u` 返 `0` + `ERROR_SUCCESS`。
+- 同步在 `test_clock_and_wait_slice()` 补齐 POSIX（无错误钩子 `0u` 清零、有错误钩子 `0u` 保留 `ENOSYS`、非零钩子清零、`clock_gettime` 注入 `EIO`）与 Windows（无错误钩子 `0u` 清零、有错误钩子 `0u` 保留 `ERROR_GEN_FAILURE`、非零钩子清零、`QPF` 注入 `ERROR_NOT_SUPPORTED`、`QPC` 注入 `ERROR_INVALID_FUNCTION`）断言。
+
+---
+
+## 4. 测试矩阵与实际结果
+
+**本地实测环境（Linux）：** `gcc (GCC) 16.2.1 20260810`、`clang version 23.1.7`、`cmake version 4.5.2`、`ninja 1.13.2`、`-std=c11 -Wcast-qual -Werror`、`ARCX_DEPENDENCY_MODE=PORTABLE`。
+
+| 平台 / 工具链 | 构建配置 | 证据来源 | CTest 结果 | 耗时 | 退出码 |
+|---|---|---|---|---:|---:|
+| Linux GCC 16.2.1 | Debug | **本地实测** | `13/13 PASS`（`P1_03_02_PlatformSync` `1.19 s`） | `1.22 s` | `0` |
+| Linux GCC 16.2.1 | Release | **本地实测** | `13/13 PASS`（`P1_03_02_PlatformSync` `1.12 s`） | `1.15 s` | `0` |
+| Linux Clang 23.1.7 | Debug | **本地实测** | `13/13 PASS`（`P1_03_02_PlatformSync` `1.09 s`） | `1.12 s` | `0` |
+| Linux Clang 23.1.7 | Release | **本地实测** | `13/13 PASS`（`P1_03_02_PlatformSync` `1.12 s`） | `1.15 s` | `0` |
+| Linux Clang 23.1.7 | Debug + `ASan+UBSan` (`detect_leaks=1:halt_on_error=1`) | **本地实测** | `13/13 PASS`（`P1_03_02_PlatformSync` `1.40 s`） | `1.67 s` | `0` |
+| Linux Clang 23.1.7 | Debug + 零 suppression `TSan` (`halt_on_error=1:second_deadlock_stack=1`) | **本地实测** | `2/2 PASS`（`P1_02A_CrossThreadCancel` `0.03 s`、`P1_03_02_PlatformSync` `5.74 s`） | `5.78 s` | `0` |
+| Windows MSVC x64 | Debug / Release | **待本轮推送后云端 CI / 实机验证** | **`PENDING_CI`**（严禁引用旧提交 `a76f1a4` 结果） | — | — |
+| Windows Clang 23.1.7 x64 | Debug / Release | **待本轮推送后云端 CI / 实机验证** | **`PENDING_CI`** | — | — |
+| Windows TSan | — | 不支持 | **`NOT_SUPPORTED / NOT_RUN`** | — | — |
+| Windows ARM64 | `/std:c11 /volatile:iso` | 未执行 | **`NOT_RUN`** | — | — |
+| macOS APFS / `.dylib` | `OPEN-03` | 延期 | **`DEFERRED / NOT_RUN`** | — | — |
+
+### 导出符号与静态审计（Linux Release）
+- `libarcx.so` (GCC 16.2.1 Release)：精确 **`30/30`**，`arcx_plat_*` / `_for_test` / `g_arcx_*` / `system` / `popen` 零泄漏。
+- `libarcx.so` (Clang 23.1.7 Release)：精确 **`30/30`**，`arcx_plat_*` / `_for_test` / `g_arcx_*` / `system` / `popen` 零泄漏。
+- `include/`：`PUBLIC_INCLUDE_LEAK=NONE`（零 `pthread.h` / `windows.h` / `stdatomic.h` / `platform.h` / `ARCX_INTERNAL_TESTS` 泄漏）。
+- Windows PE `30/30`：待本轮推送后由 Windows x64 CI / 实机复核（`PENDING_CI`）。
+
+---
+
+## 5. 剩余未验证平台与并发风险评估
+
+- **剩余未验证平台：** Windows MSVC x64 / Clang 23.1.7 x64（针对本轮 R1 提交）、Windows ARM64（`NOT_RUN`）、macOS APFS / `.dylib`（`DEFERRED`）。
+- **新增并发风险评估：**
+  - **无新增生产代码并发风险：** 仅修改 `arcx_plat_monotonic_now_ns()` 的 TLS `errno` / `LastError` 清理顺序，以及 `#if defined(ARCX_INTERNAL_TESTS)` 隔离的时钟故障注入点；未触碰任何锁、原子状态机或 Round 7.3 Permit / `CLEANUP` 协议。
+  - **测试代码注意：** `wait_for_cond_waiters()` 依赖单调时钟与 `arcx_plat_thread_yield()`，不存在无界死循环，且在 `TSan` 下零竞争通过（`5.74 s`）。注意在 `test_windows_wrapper_faults()` 中，Windows 端 `#3 Mutex Unlock` 注入故障跳过了 `ReleaseSRWLockExclusive`，测试随后清除了故障钩子并立即执行正常 `unlock` 以释放锁，符合配对约束。
+
+---
+
+## 6. 门禁结论
+
+- **本轮 R1 修正已完成并通过 Linux 全矩阵实测。**
+- **不自行宣布 8.1 获外部最终批准**：推送本轮提交后，须核对 GitHub Actions 四平台（含 Windows MSVC / Clang x64 `13/13` 与 PE `30/30`）实测结果，并交由独立审查方复核源码与测试，再决定是否准许进入 `8.2`。
