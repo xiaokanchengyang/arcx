@@ -432,20 +432,45 @@ uint64_t arcx_plat_monotonic_now_ns(void) {
     AcquireSRWLockShared(&g_arcx_win_clock_hook_lock);
     hook = g_arcx_win_monotonic_hook;
     ReleaseSRWLockShared(&g_arcx_win_clock_hook_lock);
+
+    /* Clear stale caller LastError before executing test hook or QPF/QPC. */
+    SetLastError(ERROR_SUCCESS);
     if (hook != NULL) {
-        return hook();
+        uint64_t hooked_ns = hook();
+        if (hooked_ns != 0u) {
+            SetLastError(ERROR_SUCCESS);
+        }
+        return hooked_ns;
     }
 
     LARGE_INTEGER freq;
     LARGE_INTEGER counter;
+#if defined(ARCX_INTERNAL_TESTS)
+    int inj_err = 0;
+    if (arcx_win_maybe_inject_fault(ARCX_PLAT_FAULT_CLOCK_QPF, &inj_err) != 0) {
+        SetLastError(arcx_win_norm_err(inj_err));
+        return 0u;
+    }
+    SetLastError(ERROR_SUCCESS);
+#endif
     if (!QueryPerformanceFrequency(&freq)) {
+        /* Preserve the Win32 error code produced by QueryPerformanceFrequency(). */
         return 0u;
     }
     if (freq.QuadPart <= 0) {
-        SetLastError(0);
+        SetLastError(ERROR_SUCCESS);
         return 0u;
     }
+#if defined(ARCX_INTERNAL_TESTS)
+    inj_err = 0;
+    if (arcx_win_maybe_inject_fault(ARCX_PLAT_FAULT_CLOCK_QPC, &inj_err) != 0) {
+        SetLastError(arcx_win_norm_err(inj_err));
+        return 0u;
+    }
+    SetLastError(ERROR_SUCCESS);
+#endif
     if (!QueryPerformanceCounter(&counter)) {
+        /* Preserve the Win32 error code produced by QueryPerformanceCounter(). */
         return 0u;
     }
     if (counter.QuadPart < 0) {

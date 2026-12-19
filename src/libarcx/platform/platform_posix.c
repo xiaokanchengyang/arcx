@@ -815,11 +815,26 @@ uint64_t arcx_plat_monotonic_now_ns(void) {
         hook = g_arcx_monotonic_hook;
         pthread_mutex_unlock(&g_arcx_clock_hook_mutex);
     }
+    /* Clear stale caller errno before executing test hook or clock_gettime(). */
+    errno = 0;
     if (hook != NULL) {
-        return hook();
+        uint64_t hooked_ns = hook();
+        if (hooked_ns != 0u) {
+            errno = 0;
+        }
+        return hooked_ns;
     }
 
     struct timespec ts;
+#if defined(ARCX_INTERNAL_TESTS)
+    int inj_err = 0;
+    if (arcx_plat_maybe_inject_fault(ARCX_PLAT_FAULT_CLOCK_GETTIME, &inj_err) != 0) {
+        errno = arcx_norm_posix_err(inj_err);
+        return 0u;
+    }
+    /* Reset errno in case fault-hook mutex/callback touched it. */
+    errno = 0;
+#endif
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
         int saved = errno;
         errno = arcx_norm_posix_err(saved);
