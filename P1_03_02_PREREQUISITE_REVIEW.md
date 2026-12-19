@@ -1,34 +1,38 @@
-# ARCX `P1-03-02` 前置审查汇总与开工条件评估报告（第六轮终审收口版）
+# ARCX `P1-03-02` 前置审查汇总与开工条件评估报告（第七轮终审修订版）
 
-- **工作分支：** `phase1-p1-03-02-prerequisites`（基线 `81636eba46fd7ad49dbcc9aa15f320ef4d99351e`；本轮并行调度 4 个只读 Subagents `Agent A` [C11 原子]、`Agent B` [POSIX]、`Agent C` [Win32]、`Agent D` [测试矩阵] 独立终审后由主 Agent 统一收口）
-- **公共 ABI 门禁实态：** `ARCX_API_FROZEN == 0`、导出符号 **30/30**、零 `include/arcx/capability.h`、零 `src/libarcx/backend/`、零 `src/libarcx/capability/`、零 `.c`/`.h` 改动、已验收 `P1-05` 零改动
+- **工作分支：** `phase1-p1-03-02-prerequisites`（基线 `1c9bf13e8a6e4d59394115da744633b06caf5af8`；本轮并行调度 4 个只读 Subagents `Agent A` [C11 原子]、`Agent B` [POSIX]、`Agent C` [Win32]、`Agent D` [状态机/测试矩阵] 独立终审，**全部 4 路对第六轮基线 `1c9bf13` 独立给出 `REJECTED`**；主 Agent 汇总全部意见并完成第七轮设计修订，完整报告见 [`P1_03_02_ROUND7_FINAL_REVIEW.md`](P1_03_02_ROUND7_FINAL_REVIEW.md)）
+- **公共 ABI 门禁实态：** `ARCX_API_FROZEN == 0`、导出符号 **30/30**、零 `include/arcx/capability.h`、零 `src/libarcx/backend/`、零 `src/libarcx/capability/`、零 `.c`/`.h` 改动、已验收 `P1-02B`/`P1-03-01`/`P1-05` 零改动
 
 ---
 
-## 1. 第六轮并行独立审查发现与统一收口对照
+## 1. 第七轮四路独立审查发现（`4/4 REJECTED` @ `1c9bf13`）与修订收口对照
 
-| 来源 | 发现的关键缺陷 / 风险 | 第六轮正式收口决定 |
-|---|---|---|
-| **Agent A** (`C11`) | `P0-01` `publish_gate()` 与 `*out_report` 写入间边界未定案 | **正式采纳方案 B：** `publish_gate()` (`load_seq == ACTIVE`) 为报告发布唯一逻辑线性化点；物理零写不变量仅约束共享 Coordinator 状态；`*out_report` 交付完全自包含不可变快照（零共享引用），入口置 `NULL` 且失败必为 `NULL`；新增 **`T-SYNC-13H`**。 |
-| **Agent A** (`C11`) | `DRAINING` 拒新许可致运行中探针无法清理；`inc_seq()` 在 `end_commit()` 后存在 UAF/终态后写窗口；缺 `DESTROYED (6)` 与 `ACTIVE_COMMITS_MAX`；缺防双还令牌；`try_quarantine` 禁盲写；缺 `QUARANTINED` 分支拦截 | 新增 **`ACTIVE \| DRAINING` 清理许可**（删己槽/还预算/释 ZIP Gate/减 waiter）；强制顺序 **`unlock -> inc_seq -> end_commit`**；枚举补齐 **`ARCX_COORD_DESTROYED = 6`**（保留 `7`）；定义 **`ACTIVE_COMMITS_MAX = 0x1FFFFFFFu`** + `0` 下溢防护 + **`arcx_coord_commit_permit`** 线性令牌；`try_quarantine` 改强 CAS；统一 `BUSY`/Wait 分支拦截 `{POISONING, POISONED, QUARANTINED, UNINIT, DESTROYED}`。 |
-| **Agent B** (`POSIX`) | macOS 无 `clock_nanosleep`/`pthread_condattr_setclock`；`clock_nanosleep` 直接返 `rc` 非 `errno`；`slice_ms==0` 矛盾文案；成功/非错路径未明 `errno = 0`；`initialized` 非原子；`EBUSY` 属可选 QoI；`secondary_attr_destroy_err` 缺声明 | 在 §2.3 补齐 **Linux/FreeBSD vs macOS vs Win32 可移植矩阵**；纠正 `rc -> errno = saved_rc` 表述与 `rmtp = NULL`；明确 `errno = 0` 全非错路径与 `initialized` 外部串行化前提；在 §2.2 声明 **`arcx_plat_sync_diag`** 诊断结构；校准 **`T-SYNC-14`** 与 IEEE Std 1003.1-2017 分层措辞并增分支 D（`attr_init` 失败 `0` 次销毁）。 |
-| **Agent C** (`Win32`) | `4 << 29` / `5 << 29` 有符号左移 UB & `LONG` 位模式转换；`inc_seq` 返回旧/新值不一致；`load_seq` `const`-cast 违 `-Wcast-qual`；缺 `LONG`/`SRWLOCK` 对齐 `_Static_assert`；`Sleep` 句误写 `1–5 ms` 延迟；`platform_win32.c` 既有 `LastError` 漏清 | 全部移位限定 `UINT32_C` 并引入 **`memcpy` 位模式转换辅助** (`arcx_u32_to_win32_long` / `arcx_win32_long_to_u32`)；`inc_seq` 统一返回**新值**；`load_seq` 移除 `const` 并注明 RFO 权衡；补齐 5 条 `_Static_assert`；注明 Win32 `TRYLOCK_ERROR` 仅来自前置校验；统一非实时延迟表述；登记 `platform_win32.c:75-112` 清理项（获批编码时修复）。 |
-| **Agent D** (`Test`) | 43 行测试均 `PLANNED` 零冲突；`TEST_MATRIX.md:6` 残留 `mutex + condvar`；缺 `T-SYNC-13 H/I/J`、10 退出路径、Shutdown `5000 ms` 全路径、Watchdog 负向自检；`T-SYNC-09` 混淆锁外 `wait_slice_ms` 与 `NATIVE (-2)` | 同步修复 `TEST_MATRIX.md:6`；拆清 `T-SYNC-09` 持锁 vs 零锁；`T-SYNC-10` 明确双禁 `<= 5 ms`/`<= 30 ms` 无条件 SLA；`T-SYNC-11` 增 Watchdog 自检；`T-SYNC-12` 扩零 CondVar/零 `memset`/高位状态测试；`T-SYNC-13` 扩齐 **A–I + `13J`**（计数边界/10 退出路径/14 字段审计/Shutdown `5000 ms`）；`T-BM-13` 同步 `active_commits == 0` 与 `T-SYNC-13D/I`。 |
+| 独立审查角色 | 对 `1c9bf13` 独立裁定 | 关键阻塞缺陷 / 分歧 | 第七轮正式修订收口 |
+|---|---|---|---|
+| **Agent A** (`C11`) | **`REJECTED`** | 1) P0-01 夸大 C11 不可复制线性令牌、`begin_commit` 未清零、`end_commit` owner 错清风险；2) P0-02 `lock_or_poison` 无许可竞态 + 无 `FINALIZING (7u)` 致 `POISONED` 覆写已销毁锁；3) P0-03 谓词缺 `budget`/`zip_gate_busy` 与 `drain_seq` 触发 | 采纳 **方案 A**（撤回 C11 move-only 宣称，加 `kind` + `INIT` + Debug TID + 12 路径表）；提升 `7u` 为 **`ARCX_COORD_FINALIZING = 7u`** + **内部 Option B1 + 外部 Option A**；补齐 5 字段谓词与 `zip_gate_busy: 1->0` 触发、`publish_gate` 按状态掩码判等、`end_commit` 禁重读 `coord_ctrl` |
+| **Agent B** (`POSIX`) | **`REJECTED`** | 1) P0-02.2 `pthread_mutex_trylock` 与 `pthread_mutex_destroy` 竞态（UB/UAF）；2) P0-02.4 部分原生 `destroy` 失败未定义；3) 排空谓词缺 `budget`/`zip_gate_busy`；4) `attr_destroy` 诊断不一致、`unlock` 错契约、POSIX.1-2017 `EBUSY` QoI 及 macOS `_DARWIN_C_SOURCE` | 同上修复 Option B1 + `FINALIZING` + Option A；定义遇错即停、逐锁 `LIVE`/`DESTROYED`/`DESTROY_FAILED`、转 `QUARANTINED`、重复 `Shutdown` `0` `destroy`；补齐 TLS `arcx_plat_sync_diag` A/B/C/D、`unlock` 不重试并 `latch_poison`、macOS `_DARWIN_C_SOURCE` / `nanosleep` / `sched_yield` |
+| **Agent C** (`Win32`) | **`REJECTED`** | 1) `SRWLOCK` 入口 UAF + `DESTROYED (6)` 宿主释放缺外部串行化；2) `TryAcquireSRWLockExclusive` 最低版本误写 Vista；3) 部分 `destroy` 失败与 Win32 无 `EBUSY` 不对称；4) `Sleep` 早醒契约不准确；5) 缺 state `6`/`7`、ARM64 `/volatile:iso`、`platform_win32.c:36` `-Wcast-qual` | 修正最低版本为 **Windows 7+ / Server 2008 R2+ (x64); Windows 10+ (ARM64)**；修正 `Sleep` 早醒/迟醒并补 `SetLastError(0)`；写明 Win32 `destroy==0` 不证明空闲；补全 state `4..7`、`offsetof` 对齐、ARM64 独立验证、`platform_win32.c:36` 待修 |
+| **Agent D** (`Test`) | **`REJECTED`** | 1) P0 3 份文档 3 套不同谓词且主设计漏 `budget`/`zip_gate_busy`；2) `latch_poison` vs `destroy` 竞态与 `destroy!=0` 缺失；3) `13J` 缺项、**场景 `K–O` 全缺**、`13A` 暂停点、`COORD_LOCK_BUSY_TIMEOUT` 未定义、§6 `"7"`->`"8"`/`"9"`、Windows ARM64 & macOS 测试分离缺失、`TEST_MATRIX.md:6` 缺 Win32 TSan 标注 | 全仓统一 **5 字段**谓词；扩齐 **`T-SYNC-13J-1..9`**（12 退出路径、方案 A 禁跨线程共享 `&permit`）及独立场景 **`13-J`–`13-O`**；补齐 `T-SYNC-12` 静态扫描、Windows ARM64、macOS 分离、`TEST_MATRIX.md:6` Win32 `TSAN=NOT_SUPPORTED / NOT_RUN` 与 `T-BM-13e` 交叉引用 |
+
+*(少数意见与分歧说明：四路一致裁定 `REJECTED`；在 Permit 方案上四路均优先推荐 **方案 A**，Agent A 另完整列出 **Option B2** 作为若未来要求 Release 抗 `p2 = p1` 时的备选路径；在错误码映射上 Agent B 建议部分销毁失败统一用 `ARCX_ERR_INTERNAL`，Agent C 建议 `EBUSY -> ARCX_ERR_BUSY` / 其他 `-> ARCX_ERR_INTERNAL`——本版采纳 Agent C 的细粒度映射并在诊断槽保留原始 `rc_cache`/`rc_zip` 与 `PARTIAL_DESTROY_FAILED` 标记。)*
 
 ---
 
 ## 2. 已登记但本轮严禁修改的既有源码前置修补项（待获批编码时落地）
 
-1. [`src/libarcx/platform/platform_posix.c:63`](src/libarcx/platform/platform_posix.c#L63)：`arcx_plat_atomic_flag_clear_seq` 当前为 `memory_order_release` / `__ATOMIC_RELEASE`，须对齐为 `memory_order_seq_cst` / `__ATOMIC_SEQ_CST`（`CTX-C2` / `T-CTX-11`）。
-2. [`src/libarcx/platform/platform_win32.c:75-112`](src/libarcx/platform/platform_win32.c#L75-L112)：`arcx_plat_monotonic_now_ns()` 非 API 失败分支前补 `SetLastError(0)`（防脏 `LastError` 泄入 `T-CTX-07`）并在假想超频 `else` 分支钳制 `rem_ns <= 999999999ULL`。
+1. [`src/libarcx/platform/platform_posix.c:63,65`](src/libarcx/platform/platform_posix.c#L63-L65)：`arcx_plat_atomic_flag_clear_seq` 当前为 `memory_order_release` / `__ATOMIC_RELEASE`，须对齐为 `memory_order_seq_cst` / `__ATOMIC_SEQ_CST`（`CTX-C2` / `T-CTX-11`）。
+2. [`src/libarcx/platform/platform_posix.c:131-143`](src/libarcx/platform/platform_posix.c#L131-L143)：`clock_gettime` 失败路径须补 `EIO` 兜底与干净 `errno`。
+3. [`src/libarcx/platform/platform_win32.c:36`](src/libarcx/platform/platform_win32.c#L36)：`arcx_plat_atomic_flag_load_acquire` 存在丢弃 `const` 转换 `(volatile long *)&flag->value`（违 Clang `-Wcast-qual`）。
+4. [`src/libarcx/platform/platform_win32.c:75-112`](src/libarcx/platform/platform_win32.c#L75-L112)：`arcx_plat_monotonic_now_ns()` 非 API 失败分支前补 `SetLastError(0)` 并在假想超频 `else` 分支钳制 `rem_ns <= 999999999ULL`。
+5. `cmake/ArcxCompilerWarnings.cmake`：检查并为 Clang 启用 `-Wcast-qual` 以支撑 `T-SYNC-12`。
 
 ---
 
 ## 3. 尚未解决的问题清单与双项判断
 
 1. **`P1-03-02` 公共 API 审批：`PENDING_APPROVAL`**（禁建 `include/arcx/capability.h`、`src/libarcx/backend/`、`src/libarcx/capability/`，禁改 `30/30` 白名单与 `ARCX_API_FROZEN`）。
-2. **内部同步原语设计与实现审查：`READY_FOR_INDEPENDENT_REVIEW`（未宣称获准）**，全部 `T-CTX-01`–`12`、`T-SYNC-01`–`14`、`T-BM-01`–`15` 严格维持 **`PLANNED`**。
+2. **内部同步原语设计与实现审查：** 基线 `1c9bf13` 裁定 **`REJECTED (4/4)`**；第七轮修订稿建议评级 **`APPROVED WITH CONDITIONS`**（条件：外部独立审查方复核本轮修订并通过、落地上节 5 项既有源码/CMake 修补并全量跑通 `T-CTX-01`–`12` / `T-SYNC-01`–`14`），**当前仍 `READY_FOR_INDEPENDENT_REVIEW`，严禁自行宣布获准开工**；全部 `T-CTX-*`、`T-SYNC-*`、`T-BM-*` 严格维持 **`PLANNED`**。
 3. **`P1-02A TO_REVIEW` & `OPEN-01`–`04` & `OPEN-P103-02`–`05`：** 保持既有状态不变。
 
-- **判断 A（Platform Sync 实现准入）：** **`待独立审查确认（NOT YET APPROVED — 本轮不自行宣布获准）`**。
-- **判断 B（Backend Manager 实现准入）：** **`否 — 严禁提前开工（NO — NOT AUTHORIZED）`**。
+- **判断 A（Platform Sync 实现准入）：** **`APPROVED WITH CONDITIONS`（待外部独立审查方签字复核后方可启动 C 编码；本轮严禁改动 `.c`/`.h`）**。
+- **判断 B（Backend Manager 实现准入）：** **`否 — 严禁提前开工（NO — NOT AUTHORIZED，公共 API 仍 PENDING_APPROVAL）`**。
