@@ -10,6 +10,8 @@
 
 ---
 
+> *(7.2 后续更新：`e954199` 中遗留的 `QUARANTINED` 无条件禁写矛盾与 `reset_after_external_join()` 失败误置 `UNINIT` 缺陷已于 [`P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md`](P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md) 闭环修订。)*
+
 ## 1. 固定审查 Commit SHA
 
 - **仓库：** `xiaokanchengyang/arcx`

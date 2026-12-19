@@ -34,5 +34,5 @@
 2. **内部同步原语设计与实现审查：** 基线 `1c9bf13` 裁定 **`REJECTED (4/4)`**；第七轮修订稿建议评级 **`APPROVED WITH CONDITIONS`**（条件：外部独立审查方复核本轮修订并通过、落地上节 5 项既有源码/CMake 修补并全量跑通 `T-CTX-01`–`12` / `T-SYNC-01`–`14`），**当前仍 `READY_FOR_INDEPENDENT_REVIEW`，严禁自行宣布获准开工**；全部 `T-CTX-*`、`T-SYNC-*`、`T-BM-*` 严格维持 **`PLANNED`**。
 3. **`P1-02A TO_REVIEW` & `OPEN-01`–`04` & `OPEN-P103-02`–`05`：** 保持既有状态不变。
 
-- **判断 A（Platform Sync 实现准入）：** **`APPROVED WITH CONDITIONS`（待外部独立审查方签字复核后方可启动 C 编码；本轮严禁改动 `.c`/`.h`）**。
+- **判断 A（Platform Sync 实现准入）：** **`APPROVED WITH CONDITIONS`（最新 7.2 终审修订见 [`P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md`](P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md)；待外部独立审查方签字复核后方可启动 8.1 C 编码；本轮严禁改动 `.c`/`.h`）**。
 - **判断 B（Backend Manager 实现准入）：** **`否 — 严禁提前开工（NO — NOT AUTHORIZED，公共 API 仍 PENDING_APPROVAL）`**。

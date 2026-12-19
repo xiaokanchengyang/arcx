@@ -129,4 +129,6 @@
 | [`tests/phase1/p1_03_design/TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md) | `T-BM-01`–`T-BM-15`（含 `T-BM-14A/B/C`）测试矩阵（全 `PLANNED`） | `PROPOSED_FOR_REVIEW` |
 | [`tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md`](tests/phase1/p1_03_design/DEPENDENCY_FEASIBILITY.md) | `libarchive 3.8.11` 与传递依赖静态集成可行性与实证追踪 | `P1-03-01 ACCEPTED / PASS` |
 | [`P1_03_02_ROUND7_FINAL_REVIEW.md`](P1_03_02_ROUND7_FINAL_REVIEW.md) | 第七轮 Permit & Shutdown 最终审查与四路 `REJECTED` 修订报告 | `APPROVED WITH CONDITIONS`（待外部复核） |
+| [`P1_03_02_ROUND7_1_ADVERSARIAL_REVIEW.md`](P1_03_02_ROUND7_1_ADVERSARIAL_REVIEW.md) | 7.1 对抗性复审报告（基线 `3442f1f`） | `APPROVED WITH CONDITIONS` |
+| [`P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md`](P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md) | 7.2 `QUARANTINED` 方案 A & `Reset` 事务性终审报告（基线 `e954199`） | `APPROVED WITH CONDITIONS`（待外部复核） |
 | [`MANIFEST.md`](MANIFEST.md) & [`SHA256SUMS.txt`](SHA256SUMS.txt) | 受控文件清单与全量 SHA-256 完整性校验值 | 与本批次提交完全同步 |
