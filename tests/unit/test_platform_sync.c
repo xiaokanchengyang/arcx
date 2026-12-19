@@ -28,6 +28,22 @@ static arcx_plat_atomic_u32 g_failures;
         }                                                                        \
     } while (0)
 
+/* ---- Deterministic monotonic clock test hooks ---- */
+static uint64_t g_clock_hook_ret = 0u;
+static int g_clock_hook_set_err = 0;
+static int g_clock_hook_err_val = 0;
+
+static uint64_t clock_hook_cb(void) {
+    if (g_clock_hook_set_err) {
+#if ARCX_TEST_WIN32
+        SetLastError((DWORD)g_clock_hook_err_val);
+#else
+        errno = g_clock_hook_err_val;
+#endif
+    }
+    return g_clock_hook_ret;
+}
+
 /* ---- Deterministic fault-injection state ---- */
 typedef struct fault_plan {
     int enabled[ARCX_PLAT_FAULT_OP_COUNT];
@@ -441,6 +457,124 @@ static void *eintr_sender(void *arg) {
     (void)pthread_kill(ea->target, SIGUSR1);
     return NULL;
 }
+#else
+/* ---- 3b. Windows wrapper fault-injection coverage (NOT native OS errors) ---- */
+static void test_windows_wrapper_faults(void) {
+    arcx_plat_sync_test_counters cnt;
+    arcx_plat_mutex m;
+    arcx_plat_cond c;
+    memset(&m, 0, sizeof(m));
+    memset(&c, 0, sizeof(c));
+
+    /* 1. Mutex Init wrapper fault -> clean failure, zero destroy, healthy retry clears diag */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_INIT, (int)ERROR_OUTOFMEMORY);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(GetLastError() == ERROR_OUTOFMEMORY);
+    CHECK(m.initialized == 0u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == (int32_t)ERROR_OUTOFMEMORY);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == 0);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 0u);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_DESTROY] == 0u);
+
+    fault_reset();
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_OK);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+    CHECK(m.initialized == 1u);
+    assert_diag_zero();
+
+    /* 2. Mutex Destroy wrapper fault -> keeps initialized==1, normal destroy succeeds after */
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_DESTROY, (int)ERROR_BUSY);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_mutex_destroy(&m) == -1);
+    CHECK(GetLastError() == ERROR_BUSY);
+    CHECK(m.initialized == 1u);
+    fault_reset();
+    CHECK(arcx_plat_mutex_destroy(&m) == 0);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+    CHECK(m.initialized == 0u);
+
+    /* 3. Mutex Unlock wrapper fault -> returns -1, single call (no retry), normal unlock cleans up */
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_OK);
+    CHECK(arcx_plat_mutex_trylock(&m) == ARCX_PLAT_TRYLOCK_ACQUIRED);
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_UNLOCK, (int)ERROR_INVALID_HANDLE);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_mutex_unlock(&m) == -1);
+    CHECK(GetLastError() == ERROR_INVALID_HANDLE);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_UNLOCK] == 1u);
+    fault_reset();
+    CHECK(arcx_plat_mutex_unlock(&m) == 0);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+
+    /* 4. Cond Init wrapper fault -> clean failure, zero destroy, healthy retry clears diag */
+    fault_enable(ARCX_PLAT_FAULT_COND_INIT, (int)ERROR_NOT_ENOUGH_MEMORY);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(GetLastError() == ERROR_NOT_ENOUGH_MEMORY);
+    CHECK(c.initialized == 0u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == (int32_t)ERROR_NOT_ENOUGH_MEMORY);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == 0);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 0u);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_COND_DESTROY] == 0u);
+
+    fault_reset();
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_OK);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+    CHECK(c.initialized == 1u);
+    assert_diag_zero();
+
+    /* 5. Cond Destroy wrapper fault -> keeps initialized==1, normal destroy succeeds after */
+    fault_enable(ARCX_PLAT_FAULT_COND_DESTROY, (int)ERROR_BUSY);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_destroy(&c) == -1);
+    CHECK(GetLastError() == ERROR_BUSY);
+    CHECK(c.initialized == 1u);
+    fault_reset();
+
+    /* 6. Cond TimedWait wrapper faults: ERROR_TIMEOUT vs native error */
+    CHECK(arcx_plat_mutex_lock(&m) == 0);
+    fault_enable(ARCX_PLAT_FAULT_COND_TIMEDWAIT, (int)ERROR_TIMEOUT);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_timedwait_ms(&c, &m, 5u) == ARCX_PLAT_WAIT_TIMEOUT);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+    fault_reset();
+
+    fault_enable(ARCX_PLAT_FAULT_COND_TIMEDWAIT, (int)ERROR_GEN_FAILURE);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_timedwait_ms(&c, &m, 5u) == ARCX_PLAT_WAIT_ERROR_NATIVE);
+    CHECK(GetLastError() == ERROR_GEN_FAILURE);
+    fault_reset();
+    CHECK(arcx_plat_mutex_unlock(&m) == 0);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+
+    /* 7. Wait Slice wrapper fault & bounds check */
+    fault_enable(ARCX_PLAT_FAULT_WAIT_SLICE, (int)ERROR_GEN_FAILURE);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_wait_slice_ms(5u) == -1);
+    CHECK(GetLastError() == ERROR_GEN_FAILURE);
+    fault_reset();
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_wait_slice_ms(60001u) == -1);
+    CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_wait_slice_ms(UINT32_MAX) == -1);
+    CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
+    CHECK(arcx_plat_wait_slice_ms(0u) == 0);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+
+    CHECK(arcx_plat_cond_destroy(&c) == 0);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+    CHECK(c.initialized == 0u);
+    CHECK(arcx_plat_mutex_destroy(&m) == 0);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+    CHECK(m.initialized == 0u);
+}
 #endif
 
 /* ---- 4. Monotonic clock & wait_slice_ms tests ---- */
@@ -452,10 +586,85 @@ static int cmp_u64(const void *a, const void *b) {
 
 static void test_clock_and_wait_slice(void) {
     fault_reset();
+    arcx_plat_set_monotonic_hook_for_test(NULL);
+
+    /* Stale error code isolation on monotonic_now_ns() hook & fault paths */
+#if !ARCX_TEST_WIN32
+    errno = EPERM;
+    g_clock_hook_ret = 0u;
+    g_clock_hook_set_err = 0;
+    arcx_plat_set_monotonic_hook_for_test(clock_hook_cb);
+    CHECK(arcx_plat_monotonic_now_ns() == 0u);
+    CHECK(errno == 0);
+
+    /* Hook returning 0u WITH explicit OS error must preserve that error */
+    errno = EPERM;
+    g_clock_hook_ret = 0u;
+    g_clock_hook_set_err = 1;
+    g_clock_hook_err_val = ENOSYS;
+    CHECK(arcx_plat_monotonic_now_ns() == 0u);
+    CHECK(errno == ENOSYS);
+
+    /* Hook returning non-zero must clear errno */
+    errno = EPERM;
+    g_clock_hook_ret = UINT64_C(123456);
+    g_clock_hook_set_err = 1;
+    g_clock_hook_err_val = EAGAIN;
+    CHECK(arcx_plat_monotonic_now_ns() == UINT64_C(123456));
+    CHECK(errno == 0);
+    arcx_plat_set_monotonic_hook_for_test(NULL);
+
+    /* Injected clock_gettime() failure must propagate actual error (not 0 or stale EPERM) */
+    fault_enable(ARCX_PLAT_FAULT_CLOCK_GETTIME, EIO);
+    errno = EPERM;
+    CHECK(arcx_plat_monotonic_now_ns() == 0u);
+    CHECK(errno == EIO);
+    fault_reset();
+#else
+    SetLastError(ERROR_ACCESS_DENIED);
+    g_clock_hook_ret = 0u;
+    g_clock_hook_set_err = 0;
+    arcx_plat_set_monotonic_hook_for_test(clock_hook_cb);
+    CHECK(arcx_plat_monotonic_now_ns() == 0u);
+    CHECK(GetLastError() == ERROR_SUCCESS);
+
+    /* Hook returning 0u WITH explicit Win32 error must preserve that error */
+    SetLastError(ERROR_ACCESS_DENIED);
+    g_clock_hook_ret = 0u;
+    g_clock_hook_set_err = 1;
+    g_clock_hook_err_val = (int)ERROR_GEN_FAILURE;
+    CHECK(arcx_plat_monotonic_now_ns() == 0u);
+    CHECK(GetLastError() == ERROR_GEN_FAILURE);
+
+    /* Hook returning non-zero must clear LastError */
+    SetLastError(ERROR_ACCESS_DENIED);
+    g_clock_hook_ret = UINT64_C(123456);
+    g_clock_hook_set_err = 1;
+    g_clock_hook_err_val = (int)ERROR_ACCESS_DENIED;
+    CHECK(arcx_plat_monotonic_now_ns() == UINT64_C(123456));
+    CHECK(GetLastError() == ERROR_SUCCESS);
+    arcx_plat_set_monotonic_hook_for_test(NULL);
+
+    /* Injected QPF / QPC failures must propagate exact error codes */
+    fault_enable(ARCX_PLAT_FAULT_CLOCK_QPF, (int)ERROR_NOT_SUPPORTED);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_monotonic_now_ns() == 0u);
+    CHECK(GetLastError() == ERROR_NOT_SUPPORTED);
+    fault_reset();
+
+    fault_enable(ARCX_PLAT_FAULT_CLOCK_QPC, (int)ERROR_INVALID_FUNCTION);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_monotonic_now_ns() == 0u);
+    CHECK(GetLastError() == ERROR_INVALID_FUNCTION);
+    fault_reset();
+#endif
+
     uint64_t t0 = arcx_plat_monotonic_now_ns();
     CHECK(t0 > 0u);
 #if !ARCX_TEST_WIN32
     CHECK(errno == 0);
+#else
+    CHECK(GetLastError() == ERROR_SUCCESS);
 #endif
     uint64_t t1 = arcx_plat_monotonic_now_ns();
     CHECK(t1 >= t0);
@@ -499,12 +708,15 @@ static void test_clock_and_wait_slice(void) {
         eintr_args ea;
         ea.target = pthread_self();
         pthread_t th;
-        CHECK(pthread_create(&th, NULL, eintr_sender, &ea) == 0);
-        errno = EPERM;
-        int rc = arcx_plat_wait_slice_ms(500u);
-        CHECK(rc == 0);
-        CHECK(errno == 0);
-        CHECK(pthread_join(th, NULL) == 0);
+        int cr = pthread_create(&th, NULL, eintr_sender, &ea);
+        CHECK(cr == 0);
+        if (cr == 0) {
+            errno = EPERM;
+            int rc = arcx_plat_wait_slice_ms(500u);
+            CHECK(rc == 0);
+            CHECK(errno == 0);
+            CHECK(pthread_join(th, NULL) == 0);
+        }
         (void)sigaction(SIGUSR1, &old_sa, NULL);
     }
 #endif
@@ -942,6 +1154,8 @@ int main(void) {
     test_mutex_cond_basics();
 #if !ARCX_TEST_WIN32
     test_posix_branches_a_to_e();
+#else
+    test_windows_wrapper_faults();
 #endif
     test_clock_and_wait_slice();
     test_concurrent_stress_and_uids(0);
