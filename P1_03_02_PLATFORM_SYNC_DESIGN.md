@@ -513,29 +513,75 @@ arcx_coord_ctrl_rc arcx_coord_reset_after_external_join(struct arcx_backend_coor
 - **`end_commit()` 最后一条访存即 `cas_seq`：** 成功后只允许从局部变量 `next_st` 写 `*out_post_state`，**严禁再读 `c->coord_ctrl` 或任何 Coordinator 字段**；
 - **诚实延迟说明：** `end_commit(1 -> 0)` 无法在 `end_commit` 之后再调 `inc_seq(&drain_seq)`，故 Shutdown 在等待 `active_commits: 1 -> 0` 期间依赖有界 `wait_slice_ms(5u)` 轮询（仅影响退出延迟，不影响正确性）。
 
-### 5.2 七类交错无永久丢失唤醒证明（Waiter 亦受 Option B1 保护）
-**更新后的安全 Waiter 协议（`allow_draining = 0`；`load_seq(&chan_seq)` 全程在 `commit_permit` 内，睡眠前释放 `permit`）：**
+### 5.2 七类交错无永久丢失唤醒证明与 **F-02 正常关闭/取消/超时 Waiter `CLEANUP` 排空协议（Round 7.3 定案：方案 A）**
+
+**Round 7.3 `F-02` 设计选择（方案 A 优于方案 B）：**
+- **方案 A（选定 — 复用 `CLEANUP` Permit 与线程私有 `registered` 标志）：** 保留 **3-bit 状态编码 `0..7`** 与单锁一致性（`zip_gate_busy` 与 `zip_gate_waiters` 同受 `zip_gate_mutex` 保护）。Waiter 在锁内登记 `zip_gate_waiters++` 时置线程私有局部变量 **`registered = 1`**（仅本线程可见，绝不共享）。当遇到 `cancel`、`deadline`、`ERR_DRAINING` 或 `lock_or_poison` 返回 `ERR_CANCELLED`/`ERR_DEADLINE`/`ERR_NOT_ACTIVE` 时，**统一进入 `cleanup_waiter:`**：先释放所持 `ACTIVE` 许可（若有），再获取 **`CLEANUP` 许可（`allow_draining = 1`）** 并以 **`opt_ctx = NULL`、有界上限 `ARCX_COORD_LOCK_MAX_WAIT_MS (5000 ms)`** 获取 `zip_gate_mutex`，锁内执行 `assert(zip_gate_waiters > 0); zip_gate_waiters--; became_zero = (zip_gate_waiters == 0); registered = 0;`，随后严守 **`unlock -> if (became_zero) inc_seq(&drain_seq) -> end_commit`**。仅当 `begin_commit(c, 1, &p)` 或 `lock_or_poison` 因 `QUARANTINED`/`POISONING`/`POISONED`/`FINALIZING`（或致命 OS 错）失败时，才返 `ARCX_ERR_INTERNAL` 并按 7.2.1 终态保留 `zip_gate_waiters`（**绝不无锁减计数、绝不伪造 `end_commit()`**）。
+- **为何不选方案 B（将 `zip_gate_waiters` 改为锁外独立 `_Atomic uint32_t`）：** 1) 拆散 `zip_gate_busy` 与 `zip_gate_waiters` 的单锁原子性，`zip_gate_busy: 1->0` 判定 `waiters == 0` 触发 `drain_seq` 会引入双字竞态与漏通知；2) 仍须 `CLEANUP` 许可防 `FINALIZING`/`free(c)` 竞态；3) 新增原子递减证明与状态耦合成本更高。
+
+**Waiter 完整安全协议（含 `registered` exactly-once 与 `cleanup_waiter:`）：**
 ```text
-begin_commit(c, 0, &p) -> if != OK return mapped_err (绝不调用 end_commit!)
-lock_or_poison(c, m, &p, opt_ctx, rem_ms) -> if != OK { end_commit; return mapped_err; }
+int registered = 0;
+arcx_coord_commit_permit p = ARCX_COORD_COMMIT_PERMIT_INIT;
+arcx_result_status exit_rc = ARCX_STATUS_OK;
+
+if (begin_commit(c, 0, &p) != OK) return mapped_err; /* 0 许可，禁调 end_commit */
+if (lock_or_poison(c, &c->zip_gate_mutex, &p, opt_ctx, rem_ms) != OK) {
+    end_commit(c, &p, NULL); return mapped_err;
+}
 while (!pred) {
-    seen = load_seq(&chan_seq);
-    unlock(m);
+    if (!registered) { c->zip_gate_waiters++; registered = 1; } /* 登记与 pred 检查同持锁！ */
+    seen = load_seq(&c->zip_gate_seq);
+    unlock(&c->zip_gate_mutex);
     end_commit(c, &p, NULL);
     for (;;) {
-        check cancel / deadline (opt_ctx);
-        wait_slice_ms(<= 5 ms);   /* 0 锁、0 许可! */
-        if (begin_commit(c, 0, &p) != OK) return mapped_err; /* 见 DRAINING/POISONING/... 直接退出，绝不调 end_commit! */
-        changed = (load_seq(&chan_seq) != seen);
+        if (check_cancel_or_deadline(opt_ctx, &exit_rc) != OK) goto cleanup_waiter; /* cancel/deadline -> CLEANUP */
+        if (wait_slice_ms(<= 5 ms) != 0) { latch_poison(c); return ARCX_ERR_INTERNAL; } /* 0 锁、0 许可 */
+        rc = begin_commit(c, 0, &p);
+        if (rc == ARCX_COORD_CTRL_ERR_DRAINING) { exit_rc = ARCX_ERR_INTERNAL; goto cleanup_waiter; }
+        if (rc != OK) return ARCX_ERR_INTERNAL; /* POISONING/POISONED/QUARANTINED/FINALIZING: 0 许可、终态保留 */
+        changed = (load_seq(&c->zip_gate_seq) != seen);
         if (changed) break;       /* 持 ACTIVE 许可进入下方 lock_or_poison */
         end_commit(c, &p, NULL);
     }
-    if (lock_or_poison(c, m, &p, opt_ctx, rem_ms) != OK) { end_commit; return mapped_err; }
+    lrc = lock_or_poison(c, &c->zip_gate_mutex, &p, opt_ctx, rem_ms);
+    if (lrc != OK) {
+        end_commit(c, &p, NULL);
+        if (lrc == ERR_CANCELLED || lrc == ERR_DEADLINE || lrc == ERR_NOT_ACTIVE) {
+            exit_rc = map_lock_rc(lrc);
+            goto cleanup_waiter;
+        }
+        return ARCX_ERR_INTERNAL; /* POISONED/QUARANTINED/TRYLOCK_FAIL/SLEEP_FAIL/CLOCK_FAIL: 终态保留 */
+    }
 }
-/* 持锁且 pred == true；消费资源后执行 unlock -> inc_seq -> end_commit */
+/* 正常获锁且 pred == true: 同一临界区内完成占用与注销！ */
+if (registered) { c->zip_gate_waiters--; registered = 0; }
+/* ... 执行 zip_gate_busy = 1，随后 unlock -> end_commit ... */
+return ARCX_STATUS_OK;
+
+cleanup_waiter: /* 此时绝不持锁、绝不持 ACTIVE 许可 (registered == 1) */
+if (begin_commit(c, 1, &p) != OK) return ARCX_ERR_INTERNAL; /* QUARANTINED/POISONING/POISONED/FINALIZING: 终态保留 */
+if (lock_or_poison(c, &c->zip_gate_mutex, &p, NULL, ARCX_COORD_LOCK_MAX_WAIT_MS) != OK) {
+    /* 注意 opt_ctx = NULL：已取消/超时的 Context 仍须在 5000ms 有界内完成 CLEANUP 减计数！ */
+    end_commit(c, &p, NULL);
+    return ARCX_ERR_INTERNAL; /* 终态保留，绝不绕锁修改 */
+}
+if (registered) {
+    /* assert(c->zip_gate_waiters > 0); */
+    c->zip_gate_waiters--;
+    became_zero = (c->zip_gate_waiters == 0);
+    registered = 0; /* exactly-once: 本线程绝不会二次递减 */
+}
+unlock(&c->zip_gate_mutex);
+if (became_zero) inc_seq(&c->drain_seq);
+end_commit(c, &p, NULL);
+return exit_rc; /* 正常 CLEANUP 完成后保留原 CANCELLED / RESOURCE_LIMIT / DRAINING 错误语义 */
 ```
 
-- **A–G 七类交错证明完全保持不变**（`unlock_P -sw-> lock_W`、`seen -hb-> inc_seq`、无边沿丢信、刷新 `seen` 防多生产者漏醒、致命错无锁退出）。由于 `load_seq(&chan_seq)` 与 `lock_or_poison(m)` 均在 `commit_permit` 内，且 `wait_slice_ms` 前已释放 `permit`，**既不会阻碍 `POISONING -> POISONED` 推进，也不会与 `FINALIZING` 销毁发生 UAF 竞态**。
+- **A–G 七类交错证明完全保持不变**（`unlock_P -sw-> lock_W`、`seen -hb-> inc_seq`、无边沿丢信、刷新 `seen` 防多生产者漏醒、致命错无锁退出）。由于 `load_seq(&zip_gate_seq)` 与 `lock_or_poison(m)` 均在 `commit_permit` 内，且 `wait_slice_ms` 前已释放 `permit`，**既不会阻碍 `POISONING -> POISONED` 推进，也不会与 `FINALIZING` 销毁发生 UAF 竞态**；同时 `F-02` **`cleanup_waiter:`** 保证正常 `DRAINING`/`cancel`/`deadline` 下 `zip_gate_waiters` 干净归 `0` 并触发 `drain_seq`，使正常 `Shutdown` 稳定收束至 `DESTROYED (6)` 而非轻易进入 `QUARANTINED`！
+- **场景 1（已登记 `zip_gate_waiters++`，尚未进入休眠即触发 `cancel`/`deadline`/`DRAINING`）：** 因 `registered = 1` 在首次 `unlock` 前即置位，`cleanup_waiter:` 路径完全覆盖休眠前退出，保证计数 *exactly-once* 递减。
+- **场景 6–9（`CLEANUP` 许可被拒 / 多 Waiter 并发退出 / `QUARANTINED` 并发）：** 若 `begin_commit(1, &p)` 被拒（仅限 `POISONING`/`POISONED`/`QUARANTINED`/`FINALIZING`/`DESTROYED`/`UNINIT`），直接返 `ARCX_ERR_INTERNAL` 且终态保留 `zip_gate_waiters`；多 Waiter 退出经 `zip_gate_mutex` 串行化，各自私有 `registered` 精确 `1->0` 一次，最后一个归零者采样 `became_zero == 1` 后在 `unlock` 与 `end_commit` 之间递增 `drain_seq`；`QUARANTINED` 立即生效时已持锁清理者按 7.2 方案 A 安全完成当前临界区并收尾。
+- **场景 10（`5000 ms` 有界排空与 `opt_ctx = NULL` 备注）：** `cleanup_waiter:` 中 `lock_or_poison` 传 `opt_ctx = NULL` 与 `max_wait_ms = ARCX_COORD_LOCK_MAX_WAIT_MS (5000 ms)`，避免已取消 Context 自阻清理；若 Shutdown 与 Waiter 同时处于 `DRAINING`，Waiter 持短临界区减 `zip_gate_waiters` 即刻释放，绝无无限等待，Shutdown 在既定 `5000 ms` 总限内可完成排空。 *(注：对于 `Single-Flight` / `BudgetPool` 无计数器等待者同理，醒后 `DRAINING` 直接退出无需 `CLEANUP` 减计数；仅持有登记计数的 `zip_gate_waiters` 走 `cleanup_waiter:`。)*
 
 ### 5.3 32-bit `notify_seq` 回绕与 ABA 分析
 - 三域物理隔离；仅用 **`!=`** 比较（禁 `<` / `>`）；POSIX 无符号回绕良定义、Win32 `memcpy` 无符号解释；极端 `5 ms` 切片回绕需 `~8.59 × 10^{11} inc/s`，且即使发生 VM 暂停触发 ABA，Option B 最多多睡 1 个切片即自愈退出（`T-SYNC-13I`）。
