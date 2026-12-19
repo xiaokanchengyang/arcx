@@ -54,13 +54,13 @@ flowchart TD
 
 ### 2.1 不可变静态描述符（`.rodata`）
 
-静态描述符 `arcx_backend_descriptor` 保持编译期全只读常量（同 R1，见 [`BACKEND_MANAGER_ARCHITECTURE.md`](BACKEND_MANAGER_ARCHITECTURE.md) §2.1 设计结构）；唯一区别在于内部 `probe_micro_l4` 不再接收调用方 `ctx->limits.max_codec_memory_bytes` 作为缓存污染源，而是仅依据 Backend Manager 的独立 **Probe Resource Budget** 准入：
+静态描述符 `arcx_backend_descriptor` 保持编译期全只读常量（同 R1，见 [`BACKEND_MANAGER_ARCHITECTURE.md`](BACKEND_MANAGER_ARCHITECTURE.md) §2.1 设计结构）；唯一区别在于内部 `probe_micro_l4` 不再接收调用方 `limits.max_codec_memory_bytes` 作为缓存污染源，而是仅依据 Backend Manager 的独立 **Probe Resource Budget** 准入：
 
 ```c
 /* 内部探针仅评估后端固有能力 + 独立探针安全预算（与外部 ctx 资源约束解耦） */
 arcx_result_status (*probe_micro_l4)(
     const arcx_cap_probe_target *target,
-    uint64_t probe_codec_budget_bytes, /* 来自全局 Probe Resource Budget，而非 ctx->limits */
+    uint64_t probe_codec_budget_bytes, /* 来自全局 Probe Resource Budget，而非不透明 ctx limits */
     arcx_capability_entry *out_entry,
     arcx_error **out_err
 );
@@ -72,10 +72,10 @@ arcx_result_status (*probe_micro_l4)(
    - **`Backend Intrinsic Capability`（全局共享缓存）：** 记录后端客观固有能力，严格归属于唯一缓存键：
      `cache_key = (backend_id, format_id, filter_id, operation, feature, runtime_fingerprint_digest, probe_protocol_version)`
      **`arcx_context` 的 `max_codec_memory_bytes` / `max_total_size_bytes` / `max_elapsed_ms` 绝不参与该缓存键！**
-   - **`Context Execution Constraints` 与独立 `execution_eligibility`（per-Context 非缓存字段，`COND-01` 已收敛）：** `capability_state != execution_eligibility`！在 `arcx_capability_query_run(ctx, ...)` 构造**本次私有** `arcx_capability_report` 时，**`entry.state` 始终保持真实的后端固有能力状态（例如 `xz MT` 保持 `LIMITED`，绝不因 Context 预算或 `max_threads` 被篡改为 `UNKNOWN`）**；同时针对 `ctx->limits` 独立评估 **`entry.eligibility`**：
+   - **`Context Execution Constraints` 与独立 `execution_eligibility`（per-Context 非缓存字段，`COND-01` 已收敛）：** `capability_state != execution_eligibility`！`arcx_context` 为不透明类型，在 `arcx_capability_query_run(ctx, ...)` 构造**本次私有** `arcx_capability_report` 时须先经 `arcx_context_get_limits(ctx, &limits, out_err)` 安全读取配置：**`entry.state` 始终保持真实的后端固有能力状态（例如 `xz MT` 保持 `LIMITED`，绝不因 Context 预算或 `max_threads` 被篡改为 `UNKNOWN`）**；同时针对 `limits` 独立评估 **`entry.eligibility`**：
      - `ARCX_CAP_ELIG_NOT_EVALUATED (0)`：固有能力自身处于 `UNKNOWN`/`UNSUPPORTED`/`DISABLED`/`UNAVAILABLE` 时置位；
-     - `ARCX_CAP_ELIG_ELIGIBLE (1)`：当前 `ctx->limits`（编解码内存限额及硬内存限制要求）允许使用该能力。**`COND-01` 明确规则：** 在 `0.1` 仅探测能力阶段，`MULTITHREAD` 最高实证仅为 `THREAD_OPTION_ACCEPTED`（不代表真实启动并发线程）；因现行 `0.1` `arcx_context_create()` 将 `max_threads=0` 归一化为 `1` 且拒绝 `> 1`，`0.1` 对 `MULTITHREAD` 的 `execution_eligibility` **仅检验编解码估算内存约束与当前 Context 是否要求不可提供的硬内存上限，绝不因 `ctx->limits.max_threads == 1` 自动将 `THREAD_OPTION_ACCEPTED` 判为 `REJECTED_RESOURCE_LIMIT`**（真实并发线程数门禁留待 `0.2+` 执行计划阶段）；
-     - `ARCX_CAP_ELIG_REJECTED_RESOURCE_LIMIT (2)`：后端具备该能力，但 `ctx->limits`（如 `max_codec_memory_bytes = 256 KiB` 低于所需估算边界，或要求硬内存限额而编码器无法保证）拒绝执行，`eligibility_reason` 注明拒绝原因。
+     - `ARCX_CAP_ELIG_ELIGIBLE (1)`：当前 `limits`（编解码内存限额及硬内存限制要求）允许使用该能力。**`COND-01` 明确规则：** 在 `0.1` 仅探测能力阶段，`MULTITHREAD` 最高实证仅为 `THREAD_OPTION_ACCEPTED`（不代表真实启动并发线程）；因现行 `0.1` `arcx_context_create()` 将 `max_threads=0` 归一化为 `1` 且拒绝 `> 1`，`0.1` 对 `MULTITHREAD` 的 `execution_eligibility` **仅检验编解码估算内存约束与当前 Context 是否要求不可提供的硬内存上限，绝不因 `limits.max_threads == 1` 自动将 `THREAD_OPTION_ACCEPTED` 判为 `REJECTED_RESOURCE_LIMIT`**（真实并发线程数门禁留待 `0.2+` 执行计划阶段）；
+     - `ARCX_CAP_ELIG_REJECTED_RESOURCE_LIMIT (2)`：后端具备该能力，但 `limits`（如 `max_codec_memory_bytes = 256 KiB` 低于所需估算边界，或要求硬内存限额而编码器无法保证）拒绝执行，`eligibility_reason` 注明拒绝原因。
      因此 Context A（`256 KiB`）与 Context B（`512 MiB`）在交错执行后读到的固有 `state` 完全一致，各按自身 `limits` 独立获得正确的 `eligibility`！
    - **`Probe Resource Budget`（独立协作预留池 — 非 OS 级硬 RSS 沙箱）：**
      - `probe_output_buffer_max = 1 MiB`（初配 `64 KiB`）；
