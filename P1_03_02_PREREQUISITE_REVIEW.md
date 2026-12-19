@@ -20,7 +20,7 @@
 
 ## 2. 已登记但本轮严禁修改的既有源码前置修补项（待获批编码时落地）
 
-1. [`src/libarcx/platform/platform_posix.c:63,65`](src/libarcx/platform/platform_posix.c#L63-L65)：`arcx_plat_atomic_flag_clear_seq` 当前为 `memory_order_release` / `__ATOMIC_RELEASE`，须对齐为 `memory_order_seq_cst` / `__ATOMIC_SEQ_CST`（`CTX-C2` / `T-CTX-11`）。
+1. [`src/libarcx/platform/platform_posix.c:52,63,65`](src/libarcx/platform/platform_posix.c#L52-L65)：`:52` `const`-cast 违 Clang `-Wcast-qual`；`:63,65` `arcx_plat_atomic_flag_clear_seq` 当前为 `memory_order_release` / `__ATOMIC_RELEASE`，须对齐为 `memory_order_seq_cst` / `__ATOMIC_SEQ_CST`（`CTX-C2` / `T-CTX-11`）。
 2. [`src/libarcx/platform/platform_posix.c:131-143`](src/libarcx/platform/platform_posix.c#L131-L143)：`clock_gettime` 失败路径须补 `EIO` 兜底与干净 `errno`。
 3. [`src/libarcx/platform/platform_win32.c:36`](src/libarcx/platform/platform_win32.c#L36)：`arcx_plat_atomic_flag_load_acquire` 存在丢弃 `const` 转换 `(volatile long *)&flag->value`（违 Clang `-Wcast-qual`）。
 4. [`src/libarcx/platform/platform_win32.c:75-112`](src/libarcx/platform/platform_win32.c#L75-L112)：`arcx_plat_monotonic_now_ns()` 非 API 失败分支前补 `SetLastError(0)` 并在假想超频 `else` 分支钳制 `rem_ns <= 999999999ULL`。

@@ -15,7 +15,7 @@
 
 ## 1. 原生存储、可移植分工与私有头隔离
 
-1. **私有头隔离：** 在严格私有的 [`src/libarcx/platform/platform.h`](src/libarcx/platform/platform.h) 中按 `#if defined(_WIN32)` 引入 `#ifndef WIN32_LEAN_AND_MEAN` + `<windows.h>` + `<string.h>`（`memcpy`），`#else` 引入 `<pthread.h>` + `<stdatomic.h>`；`include/arcx/*.h` 永远不得包含上述头文件（`T-SYNC-12`）。
+1. **私有头隔离：** 在严格私有的 [`src/libarcx/platform/platform.h`](src/libarcx/platform/platform.h) 中按 `#if defined(_WIN32)` 引入 `#ifndef _WIN32_WINNT` -> `#define _WIN32_WINNT 0x0601`（若外部传 `< 0x0601` 则 `#error`）、`#ifndef WIN32_LEAN_AND_MEAN` + `<windows.h>`（要求 Windows SDK `>= 10.0.20348.0` 以防 `/std:c11` `/Zc:preprocessor` 下 `C5105` `/WX` 失败；若临时受限于旧 SDK 则仅包裹 `<windows.h>` 局部 `#pragma warning(push/disable:5105/pop)`）+ `<stddef.h>`（`offsetof`）+ `<string.h>`（`memcpy`），`#else` 引入 `<pthread.h>` + `<stdatomic.h>`；`include/arcx/*.h` 永远不得包含上述头文件（`T-SYNC-12`）。
 2. **直接原生存储与非原子 `initialized`：** Win32 直接存储 `SRWLOCK native;` / `CONDITION_VARIABLE native;`；POSIX 直接存储 `pthread_mutex_t native;` / `pthread_cond_t native;`。**`uint8_t initialized` 为非原子字段**：低阶原语 `init`/`destroy`/`is_initialized` 必须在外部生命周期串行化下调用。**（第七轮纠偏，撤回第六轮误述）** 在 Coordinator 中，`coord_ctrl` + `ARCX_COORD_FINALIZING (7u)`（内部 Option B1）**仅**保护“仍在 Coordinator 内持许可的线程不与原生 Mutex 销毁竞态”；**对 `free(c)`、宿主指针并发入口与 `DESTROYED -> UNINIT` 重初始化，`coord_ctrl` 无法独立保护已释放指针，必须由外部调用方提供生命周期串行化（Option A：join / 外部闸门）**。
 3. **Coordinator 彻底废弃 CondVar 等待：** `cache_mutex` / `zip_gate_mutex` 仅允许在已持有 `arcx_coord_commit_permit` 期间通过 **`arcx_coord_mutex_lock_or_poison()`** 获取（禁阻塞 `mutex_lock()`，禁在未持 `commit_permit` 时获取锁）；Single-Flight / BudgetPool / ZIP Gate / Shutdown 全部采用 **无锁原子代际 `notify_seq` + 锁外单调切片休眠 `arcx_plat_wait_slice_ms()`**（**0 处调用 `arcx_plat_cond_*` / `pthread_cond_*` / `CONDITION_VARIABLE` / `SleepConditionVariableSRW`**）。通用 `arcx_plat_cond_*` 仅作低阶平台原语（`T-SYNC-04`–`09`、`T-SYNC-13G`）。
 4. **标准标注：** `_Atomic` / `memory_order_seq_cst` 属 **ISO C11（ISO/IEC 9899:2011）**，而非 POSIX.1-2017（POSIX.1-2024 才对齐 C11/C17）。
@@ -96,28 +96,55 @@ typedef enum arcx_plat_wait_result {
     ARCX_PLAT_WAIT_ERROR_NATIVE   = -2  /* OS wait returned non-timeout error; mutex INDETERMINATE */
 } arcx_plat_wait_result;
 
-/* Mutex unlock failure contract (POSIX & Win32):
- *   Caller precondition: mutex MUST be initialized and currently held by the calling thread.
- *   On POSIX pthread_mutex_unlock() != 0: sets errno = saved_rc, returns -1, MUST NOT retry unlock;
- *   Coordinator MUST treat mutex state as INDETERMINATE and call arcx_coord_latch_poison(c).
- *   On Win32 ReleaseSRWLockExclusive(): returns void (calling on unowned/freed SRWLOCK is UB). */
+/* Mutex & CondVar low-level primitives (lifecycle externally serialized; errno=0 / SetLastError(0) on OK):
+ *   - init:    returns ARCX_PLAT_INIT_OK (0), _ERR_CLEAN (-1), or _ERR_LIVE_ROLLBACK_FAILED (-2)
+ *   - destroy: returns 0 (clears initialized=0; errno=0 / SetLastError(0)) or -1 (errno=saved_rc [EIO fallback]
+ *              / Win32 ERROR_INVALID_PARAMETER; LEAVES obj->initialized UNCHANGED — never forces 1!)
+ *   - trylock: returns ARCX_PLAT_TRYLOCK_{ACQUIRED,BUSY,ERROR}; POSIX never relies on errno set by pthread.
+ *   - lock:    internal low-level / non-Coordinator tests ONLY (FORBIDDEN inside Coordinator!).
+ *   - unlock:  precondition = initialized & held by caller. OK -> 0 (errno=0 / SetLastError(0));
+ *              precheck fail -> -1 (errno=EINVAL / SetLastError(ERROR_INVALID_PARAMETER));
+ *              POSIX pthread_mutex_unlock() != 0 -> errno=saved_rc, return -1, MUST NOT retry unlock
+ *              (in `cleanup:` too!), Coordinator treats mutex INDETERMINATE & calls latch_poison(c).
+ *              Win32 ReleaseSRWLockExclusive() returns void (unowned/freed SRWLOCK is UB). */
+int arcx_plat_mutex_init(arcx_plat_mutex *m);
+int arcx_plat_mutex_destroy(arcx_plat_mutex *m);
+int arcx_plat_mutex_lock(arcx_plat_mutex *m);
+arcx_plat_trylock_result arcx_plat_mutex_trylock(arcx_plat_mutex *m);
 int arcx_plat_mutex_unlock(arcx_plat_mutex *m);
 
-/* Thread-local (TLS) secondary diagnostic slot — committed to TLS (NOT ambiguous out-slot),
- * cleared to all-zero on entry to every arcx_plat_mutex_init() / arcx_plat_cond_init(). */
+int arcx_plat_cond_init(arcx_plat_cond *cond);
+int arcx_plat_cond_destroy(arcx_plat_cond *cond);
+int arcx_plat_cond_signal(arcx_plat_cond *cond);
+int arcx_plat_cond_broadcast(arcx_plat_cond *cond);
+arcx_plat_wait_result arcx_plat_cond_wait(arcx_plat_cond *cond, arcx_plat_mutex *m);
+arcx_plat_wait_result arcx_plat_cond_timedwait_ms(arcx_plat_cond *cond, arcx_plat_mutex *m, uint32_t timeout_ms);
+
+/* Portable TLS storage-class macro (MSVC /std:c11 does NOT support C11 _Thread_local in C mode!).
+ * On POSIX without __STDC_NO_THREADS__ uses _Thread_local; otherwise fall back to pthread_getspecific. */
+#if defined(_MSC_VER) && !defined(__cplusplus)
+#  define ARCX_THREAD_LOCAL __declspec(thread)
+#else
+#  define ARCX_THREAD_LOCAL _Thread_local
+#endif
+
+/* Thread-local (TLS) secondary diagnostic slot — cleared to all-zero on entry to every
+ * arcx_plat_mutex_init() / arcx_plat_cond_init(). Returned pointer is invalidated by the next
+ * arcx_plat_*_init() call on the same thread or thread exit (never pass across threads!). */
 typedef struct arcx_plat_sync_diag {
-    int32_t primary_err;                /* Populated across ALL failure branches A / B / C / D */
-    int32_t secondary_attr_destroy_err; /* Non-zero when POSIX cleanup/rollback attr_destroy failed */
+    int32_t primary_err;                /* Populated across ALL failure branches A / B / C / D / E */
+    int32_t secondary_attr_destroy_err; /* Non-zero whenever POSIX cleanup/rollback attr_destroy failed */
     uint8_t attr_cleanup_unconfirmed;   /* 1 whenever ANY attr_destroy returned non-zero (Branches A, B, AND C) */
     uint8_t reserved[3];
 } arcx_plat_sync_diag;
 const arcx_plat_sync_diag *arcx_plat_sync_get_last_diag(void);
 
-void arcx_plat_thread_yield(void); /* POSIX: sched_yield(); Win32: SwitchToThread() */
+void arcx_plat_thread_yield(void); /* POSIX: sched_yield() (ignores rc); Win32: SwitchToThread() (BOOL is non-error) */
 /* Monotonic sleep slice [0..60000 ms]:
- *   0       -> calls arcx_plat_thread_yield(); returns 0 (errno=0 / SetLastError(0)),
- *              or -1 (errno=saved_errno) ONLY if POSIX sched_yield() itself returns -1
- *   1..60000-> POSIX clock_nanosleep: sleeps >= requested (excl. EINTR, which returns 0 early, errno=0)
+ *   0       -> POSIX calls sched_yield() DIRECTLY (not void helper): 0 (errno=0), or -1 (errno=saved_errno, EIO fallback);
+ *              Win32 calls SwitchToThread(), SetLastError(0), returns 0.
+ *   1..60000-> POSIX clock_nanosleep (timespec = {ms/1000, (ms%1000)*1000000L}): sleeps >= requested (excl. EINTR -> 0, errno=0);
+ *              normal completion sets errno=0.
  *              Win32 Sleep(slice_ms): may return SHORTER OR LONGER than slice_ms when < tick resolution;
  *              clears SetLastError(0) and returns 0. Callers MUST loop on real QPC/monotonic elapsed time!
  *   >60000  -> returns -1 (errno=EINVAL / SetLastError(ERROR_INVALID_PARAMETER)) WITHOUT sleeping
@@ -130,12 +157,12 @@ int  arcx_plat_wait_slice_ms(uint32_t slice_ms);
 
 | 操作 / API 类别 | POSIX / Linux / FreeBSD | macOS (`__APPLE__`, 延期 `OPEN-03`) | Windows 7+ / Server 2008 R2+ (x64); Windows 10+ (ARM64) | TLS 错误清理契约 |
 |---|---|---|---|---|
-| **直接返回 `rc` 类** (`pthread_*`, `clock_nanosleep`) | 返回 `0` 或正整数错误码（**绝不写 `errno`**） | 无 `clock_nanosleep` & `pthread_condattr_setclock`；休眠改用 `nanosleep`（POSIX.1-2017 按 `CLOCK_REALTIME` 定义，XNU 内部单调时钟；`-1`+`errno`）或 `mach_wait_until`（须在 `__APPLE__` 下定义 `_DARWIN_C_SOURCE`，因 `platform_posix.c:1` 设 `_POSIX_C_SOURCE 200809L`）；低阶 cond 改用 `pthread_cond_timedwait_relative_np`（伪唤醒重试须重算剩余相对超时） | 无适用（Win32 `TryAcquireSRWLockExclusive` **最低 Windows 7 / Server 2008 R2，`_WIN32_WINNT >= 0x0601`**，返 `BOOLEAN` 从不设 `LastError`；`Sleep` 返 `void`） | 失败：清理后显式写 **`errno = saved_rc`**；成功/非错误结果（`ACQUIRED`/`BUSY`/`SIGNALED`/`TIMEOUT`/`EINTR` 早退 `0`/正常 `yield` `0`）：显式写 **`errno = 0`** / Win32 **`SetLastError(0)`** |
+| **直接返回 `rc` 类** (`pthread_*`, `clock_nanosleep`) | 返回 `0` 或正整数错误码（**绝不写 `errno`**） | 无 `clock_nanosleep` & `pthread_condattr_setclock`；须在 `__APPLE__` 下定义 `_DARWIN_C_SOURCE`（因 `platform_posix.c:1` 设 `_POSIX_C_SOURCE 200809L`）以暴露 `mach_wait_until`（返回 `kern_return_t`，**非** POSIX `rc`/`errno`，须经 `mach_timebase_info()` 安全换算）与 `pthread_cond_timedwait_relative_np`（伪唤醒重试须重算剩余相对超时并校验 `now==0 \|\| now<start`）；`nanosleep` 按 `CLOCK_REALTIME` 定义（XNU 内部单调时钟；`-1`+`errno`） | 无适用（Win32 `TryAcquireSRWLockExclusive` **最低 Windows 7 / Server 2008 R2，`_WIN32_WINNT >= 0x0601`**，返 `BOOLEAN` 从不设 `LastError`；`Sleep` 返 `void`） | 失败：清理后显式写 **`errno = saved_rc`**；成功/非错误结果（`ACQUIRED`/`BUSY`/`SIGNALED`/`TIMEOUT`/`EINTR` 早退 `0`/正常 `yield` `0`）：显式写 **`errno = 0`** / Win32 **`SetLastError(0)`** |
 | **写 `errno` 类** (`clock_gettime`, macOS `nanosleep`, `sched_yield`) | 返 `-1` 并置 `errno` | 同左 | `QPF`/`QPC` 仅 `FALSE` 时保留 `GetLastError()`（非 API 失败须先 `SetLastError(0)`） | 失败即刻保存 `saved_errno = errno`；`clock_gettime` 兜底 `EIO` |
 | **前置校验失败** | `NULL`/`!initialized`/`slice_ms > 60000u`/`timeout_ms > 60000u` | 同左 | 同左 | POSIX 置 `errno = EINVAL`；Win32 置 `SetLastError(ERROR_INVALID_PARAMETER)` |
 | **Win32 `TryAcquireSRWLockExclusive`** | — | — | 非 `0` = `ACQUIRED`，`0` = `BUSY`（**绝不读 `GetLastError()`**） | `ARCX_PLAT_TRYLOCK_ERROR` 在 Win32 **仅**源于前置校验失败 |
 
-*(注：已登记、严禁在本轮修改的既有源码前置修补项（待获批实现时落地）：`src/libarcx/platform/platform_posix.c:63` (`memory_order_release`) 及 `:65` (`#else` `__ATOMIC_RELEASE`) 须对齐为 `seq_cst`；`platform_posix.c:131-143` 须补 `clock_gettime` `EIO` 兜底与干净 `errno`；`src/libarcx/platform/platform_win32.c:36` `arcx_plat_atomic_flag_load_acquire` 存在丢弃 `const` 转换 `(volatile long *)&flag->value` 违 `-Wcast-qual`；`platform_win32.c:75-112` 非 API 失败分支未清 `SetLastError(0)` 且 `else` 分支 `rem_ns` 未钳制 `999,999,999ULL`。)*
+*(注：已登记、严禁在本轮修改的既有源码/构建前置修补项（待获批实现时落地）：`src/libarcx/platform/platform_posix.c:52` (`atomic_load_explicit((atomic_int *)&flag->value, ...)` 丢弃 `const` 违 Clang `-Wcast-qual`)；`platform_posix.c:63` (`memory_order_release`) 及 `:65` (`#else` `__ATOMIC_RELEASE`) 须对齐为 `seq_cst`；`platform_posix.c:131-143` 须补 `clock_gettime` `EIO` 兜底与干净 `errno`；`src/libarcx/platform/platform_win32.c:36` `arcx_plat_atomic_flag_load_acquire` 存在丢弃 `const` 转换 `(volatile long *)&flag->value` 违 `-Wcast-qual`；`platform_win32.c:75-112` 非 API 失败分支未清 `SetLastError(0)` 且 `else` 分支 `rem_ns` 未钳制 `999,999,999ULL`；`cmake/ArcxCompilerWarnings.cmake` 须为 GCC/Clang 启用 `-Wcast-qual`。)*
 
 ### 2.4 `arcx_plat_wait_slice_ms` 与实际时延声明（非 SLA 统一措辞）
 - **`<= 5 ms` 仅是请求休眠切片参数（requested slice），绝非 POSIX 或 Windows 的无条件实时唤醒保证！**
@@ -160,6 +187,7 @@ int  arcx_plat_wait_slice_ms(uint32_t slice_ms);
    - **分支 B（`*_init == 0` 后 `attr_destroy` 返 `rc_ad != 0`，回滚 `pthread_*_destroy` 返 `rc_del != 0` 如 `EBUSY`）：** **保留 `obj->initialized = 1`**，`errno = rc_del`，`diag = { primary_err = rc_del, secondary_attr_destroy_err = rc_ad, attr_cleanup_unconfirmed = 1 }`，返 `ARCX_PLAT_INIT_ERR_LIVE_ROLLBACK_FAILED (-2)`。
    - **分支 C（主 `settype`/`setclock`/`*_init` 失败返 `saved_primary_rc`，清理 `attr_destroy` 亦返 `rc_ad != 0` 双重失败）：** **禁止 `(void)pthread_*attr_destroy(&attr)` 吞错**；隔离废弃栈上 `attr`，**绝不二次调用 `attr_destroy`**（严格 `1` 次），保持 `obj->initialized = 0`，`errno = saved_primary_rc`，`diag = { primary_err = saved_primary_rc, secondary_attr_destroy_err = rc_ad, attr_cleanup_unconfirmed = 1 }`，返 `-1`。
    - **分支 D（`attr_init` 本身失败返 `rc`）：** 调用 `attr_destroy` **`0` 次**，保持 `obj->initialized = 0`，`errno = rc`，`diag = { primary_err = rc, secondary_attr_destroy_err = 0, attr_cleanup_unconfirmed = 0 }`，返 `-1`。
+   - **分支 E（常规单错：主 `settype`/`setclock`/`*_init` 失败返 `rc` 且清理 `attr_destroy == 0`）：** 保持 `obj->initialized = 0`，`errno = rc`，`diag = { primary_err = rc, secondary_attr_destroy_err = 0, attr_cleanup_unconfirmed = 0 }`，返 `-1`（`NULL` 前置检查或既有 `initialized == 1` 返 `-2` 时同样写 `primary_err = EINVAL`、`secondary = 0`、`unconfirmed = 0`）。
 
 ### 3.2 Windows `SRWLOCK` / `CONDITION_VARIABLE` 生命周期与跨平台不对称性
 - **无 Win32 `Destroy*` syscall、无 `EBUSY` 探测：** `arcx_plat_mutex_destroy()` 在 Windows 上返回 `0` **仅代表前置参数校验（非 `NULL`、`initialized == 1`）通过并清除了包装标记 `initialized = 0`，绝不证明没有任何线程正持有或尝试获取该 `SRWLOCK`**！
@@ -215,9 +243,9 @@ stateDiagram-v2
     DRAINING --> FINALIZING: "5-field predicate==0 -> begin_finalize CAS (2,0)->(7,0)"
     DRAINING --> POISONED: "latch_poison CAS (2,0)->(4,0)"
     DRAINING --> POISONING: "latch_poison CAS (2,c>0)->(3,c)"
-    DRAINING --> QUARANTINED: "timeout/clock/sleep/trylock err -> try_quarantine CAS (2,c)->(5,c)"
-    FINALIZING --> DESTROYED: "ALL native destroy()==0 -> finish_finalize CAS (7,0)->(6,0)"
-    FINALIZING --> QUARANTINED: "ANY native destroy()!=0 -> quarantine_from_finalizing CAS (7,0)->(5,0)"
+    DRAINING --> QUARANTINED: "Shutdown timeout/clock/outer-sleep err -> try_quarantine CAS (2,c)->(5,c)"
+    FINALIZING --> DESTROYED: "ALL native destroy()==0 -> finish_finalize(c,1) CAS (7,0)->(6,0)"
+    FINALIZING --> QUARANTINED: "ANY native destroy()!=0 -> finish_finalize(c,0) CAS (7,0)->(5,0)"
     POISONING --> POISONED: "last end_commit CAS (3,1)->(4,0)"
     POISONED --> POISONED: "Terminal until process exit (NO destroy, NO re-init, NO free)"
     QUARANTINED --> QUARANTINED: "Terminal until process exit (NO destroy, NO re-init, NO free)"
@@ -254,68 +282,107 @@ typedef enum arcx_coord_permit_kind {
 
 /* Thread-private, stack-scoped permit (Option A — NOT language-enforced move-only in C11!).
  * RULES: MUST be initialized with ARCX_COORD_COMMIT_PERMIT_INIT; NEVER copied (p2 = p1);
- *        NEVER passed by value or across threads; NEVER escaped; single `cleanup:` label. */
+ *        NEVER passed by value or across threads; NEVER escaped; single `cleanup:` label.
+ * Debug owner ID uses a naturally aligned uint64_t populated from a TLS monotonic atomic counter
+ * (NO 4-byte reserved[0..3] cast at offset 10, NO POSIX pthread_t truncation, NO Win32 DWORD reuse!). */
 typedef struct arcx_coord_commit_permit {
     struct arcx_backend_coordinator *owner;
     uint8_t active;      /* 1 ONLY while held after successful begin_commit; cleared once by end_commit */
     uint8_t kind;        /* arcx_coord_permit_kind (enforces ACTIVE vs CLEANUP write scope) */
-    uint8_t reserved[6]; /* Optional #if !defined(NDEBUG) debug owner thread ID (4B) + pad */
+    uint8_t reserved[6]; /* Pure reserved padding, zeroed (never cast to uint32_t*!) */
+#if !defined(NDEBUG)
+    uint64_t debug_thread_uid; /* 8-byte aligned; TLS monotonic atomic uint64_t (>=1), 0 when inactive */
+#endif
 } arcx_coord_commit_permit;
 
-#define ARCX_COORD_COMMIT_PERMIT_INIT { NULL, 0u, 0u, { 0u } }
+#if !defined(NDEBUG)
+#  define ARCX_COORD_COMMIT_PERMIT_INIT { NULL, 0u, 0u, { 0u }, 0u }
+#else
+#  define ARCX_COORD_COMMIT_PERMIT_INIT { NULL, 0u, 0u, { 0u } }
+#endif
+
+#define ARCX_COORD_LOCK_MAX_WAIT_MS 5000u
+
+typedef enum arcx_mutex_life {
+    ARCX_MUTEX_LIFE_LIVE           = 0u,
+    ARCX_MUTEX_LIFE_DESTROYED      = 1u,
+    ARCX_MUTEX_LIFE_DESTROY_FAILED = 2u
+} arcx_mutex_life;
+
+typedef enum arcx_coord_quarantine_reason {
+    ARCX_COORD_QREASON_NONE                   = 0u,
+    ARCX_COORD_QREASON_SHUTDOWN_TIMEOUT       = 1u,
+    ARCX_COORD_QREASON_CLOCK_ERROR            = 2u,
+    ARCX_COORD_QREASON_SHUTDOWN_SLEEP_ERROR   = 3u,
+    ARCX_COORD_QREASON_PARTIAL_DESTROY_FAILED = 4u
+} arcx_coord_quarantine_reason;
+
+typedef struct arcx_coord_destroy_diag {
+    int32_t rc;                 /* Wrapper return: 0 (OK) or -1 (failed) */
+    arcx_os_error_domain domain;/* Saved OS error domain (POSIX_ERRNO / WIN32_ERROR / NONE) */
+    int64_t os_code;            /* Saved positive errno / GetLastError() (0 on OK; EIO fallback if 0 on error) */
+} arcx_coord_destroy_diag;
 
 typedef enum arcx_coord_ctrl_rc {
     ARCX_COORD_CTRL_OK                  =  0,
     ARCX_COORD_CTRL_ERR_DRAINING        = -1,
     ARCX_COORD_CTRL_ERR_POISONED        = -2, /* Covers POISONING and POISONED */
     ARCX_COORD_CTRL_ERR_QUARANTINED     = -3,
-    ARCX_COORD_CTRL_ERR_NOT_ACTIVE      = -4, /* UNINIT, DESTROYED, or FINALIZING */
+    ARCX_COORD_CTRL_ERR_NOT_ACTIVE      = -4, /* UNINIT, DESTROYED, or FINALIZING (for begin_commit/init_activate/begin_drain) */
     ARCX_COORD_CTRL_ERR_COMMIT_OVERFLOW = -5, /* commits == ACTIVE_COMMITS_MAX (0x1FFFFFFF) */
     ARCX_COORD_CTRL_ERR_INVALID_PERMIT  = -6, /* NULL / inactive / active!=0 on begin / wrong owner / kind */
     ARCX_COORD_CTRL_ERR_UNDERFLOW       = -7, /* commits == 0 or invalid state in end_commit -> calls latch_poison()! */
-    ARCX_COORD_CTRL_ERR_ALREADY_STATE   = -8, /* Idempotent no-op (e.g. poison while already POISONED/QUARANTINED/FINALIZING) */
+    ARCX_COORD_CTRL_ERR_ALREADY_STATE   = -8, /* Idempotent no-op for poison/try_quarantine when already POISONED/QUARANTINED/FINALIZING */
     ARCX_COORD_CTRL_ERR_INVALID_ARG     = -9  /* c == NULL across ALL arcx_coord_* functions */
 } arcx_coord_ctrl_rc;
 
 /* 9 coord_ctrl operations (8 mutating CAS + 1 read-only load_seq publish_gate): */
-arcx_coord_ctrl_rc arcx_coord_init_activate(struct arcx_backend_coordinator *c);    /* CAS (UNINIT,0)->(ACTIVE,0) */
-arcx_coord_ctrl_rc arcx_coord_begin_commit(                                          /* Rejects c==NULL, out_permit==NULL, out_permit->active!=0 (without clobbering!). */
-    struct arcx_backend_coordinator *c, int allow_draining,                          /* On clean reject, zeroes *out_permit. Checks state first, then cnt == MAX. */
+arcx_coord_ctrl_rc arcx_coord_init_activate(struct arcx_backend_coordinator *c);    /* CAS (UNINIT,0)->(ACTIVE,0); fails ERR_NOT_ACTIVE on non-UNINIT */
+arcx_coord_ctrl_rc arcx_coord_begin_commit(                                          /* Check order: c==NULL(INVALID_ARG, no clobber), out_permit==NULL(INVALID_PERMIT), */
+    struct arcx_backend_coordinator *c, int allow_draining,                          /* out_permit->active!=0(INVALID_PERMIT, no clobber!), state, cnt==MAX. Clean reject zeroes *out_permit. */
     arcx_coord_commit_permit *out_permit);
-arcx_coord_ctrl_rc arcx_coord_end_commit(                                            /* Checks c!=NULL, permit!=NULL, active==1, owner==c (if owner!=c, MUST NOT clear active!). */
-    struct arcx_backend_coordinator *c, arcx_coord_commit_permit *permit,            /* Clears active/owner/kind strictly AFTER passing checks. Nullable out_post_state receives */
-    arcx_coord_state *out_post_state);                                               /* enum value from LOCAL next_st ONLY (FORBIDDEN to re-read c->coord_ctrl post-CAS!). */
-arcx_coord_ctrl_rc arcx_coord_latch_poison(struct arcx_backend_coordinator *c);      /* CAS (ACTIVE|DRAINING,c)->(c?POISONING:POISONED,c); NEVER overwrites FINALIZING/QUARANTINED */
-arcx_coord_ctrl_rc arcx_coord_publish_gate(struct arcx_backend_coordinator *c);      /* Wait-free: ARCX_COORD_GET_STATE(load_seq(&c->coord_ctrl)) == ARCX_COORD_ACTIVE (Option B) */
-arcx_coord_ctrl_rc arcx_coord_begin_drain(struct arcx_backend_coordinator *c);       /* CAS (ACTIVE,c)->(DRAINING,c); concurrent 2nd caller gets ERR_DRAINING and MUST NOT teardown */
-arcx_coord_ctrl_rc arcx_coord_try_quarantine(struct arcx_backend_coordinator *c);    /* CAS (DRAINING,c)->(QUARANTINED,c), NEVER blind store & NEVER overwrites POISONING/POISONED/FINALIZING */
+arcx_coord_ctrl_rc arcx_coord_end_commit(                                            /* Checks c!=NULL, permit!=NULL, active==1, owner==c, kind in {ACTIVE,CLEANUP} (owner!=c MUST NOT clear active!). */
+    struct arcx_backend_coordinator *c, arcx_coord_commit_permit *permit,            /* Clears permit strictly AFTER checks. Nullable out_post_state receives LOCAL next_st (unchanged on ERR_UNDERFLOW); */
+    arcx_coord_state *out_post_state);                                               /* FORBIDDEN to re-read c->coord_ctrl post-CAS! */
+arcx_coord_ctrl_rc arcx_coord_latch_poison(struct arcx_backend_coordinator *c);      /* CAS (ACTIVE|DRAINING,c)->(c?POISONING:POISONED,c); POISONING/POISONED/QUARANTINED/FINALIZING->ERR_ALREADY_STATE; UNINIT/DESTROYED->ERR_NOT_ACTIVE */
+arcx_coord_ctrl_rc arcx_coord_publish_gate(struct arcx_backend_coordinator *c);      /* Wait-free: ARCX_COORD_GET_STATE(load_seq(&c->coord_ctrl))==ACTIVE -> OK; else mapped ERR_DRAINING/POISONED/QUARANTINED/NOT_ACTIVE */
+arcx_coord_ctrl_rc arcx_coord_begin_drain(struct arcx_backend_coordinator *c);       /* CAS (ACTIVE,c)->(DRAINING,c); DRAINING->ERR_DRAINING, POISONING/POISONED->ERR_POISONED, QUARANTINED->ERR_QUARANTINED, FINALIZING/DESTROYED/UNINIT->ERR_NOT_ACTIVE */
+arcx_coord_ctrl_rc arcx_coord_try_quarantine(struct arcx_backend_coordinator *c);    /* CAS (DRAINING,c)->(QUARANTINED,c), NEVER blind store; POISONING/POISONED/QUARANTINED/FINALIZING->ERR_ALREADY_STATE; UNINIT/DESTROYED->ERR_NOT_ACTIVE */
 arcx_coord_ctrl_rc arcx_coord_begin_finalize(struct arcx_backend_coordinator *c);    /* CAS (DRAINING,0)->(FINALIZING,0); sole winner owns native mutex destroy() */
-arcx_coord_ctrl_rc arcx_coord_finish_finalize(                                       /* CAS (FINALIZING,0)->(all_ok?DESTROYED:QUARANTINED,0); records partial-destroy diag */
-    struct arcx_backend_coordinator *c, int all_native_destroyed_ok);
+arcx_coord_ctrl_rc arcx_coord_finish_finalize(                                       /* CAS (FINALIZING,0)->(all_ok?DESTROYED:QUARANTINED,0). On CAS failure: fail-closed (NEVER return OK, */
+    struct arcx_backend_coordinator *c, int all_native_destroyed_ok);                /* NEVER blind-store DESTROYED, NEVER retry destroy, NEVER free(c)!). Write destroy diags STRICTLY BEFORE CAS. */
 
 /* Coordinator Poison-Aware Lock Acquisition (MUST be called ONLY while holding an active commit_permit!): */
 typedef enum arcx_coord_lock_rc {
     ARCX_COORD_LOCK_OK               =  0, /* Exclusively acquired; caller owns unlock */
-    ARCX_COORD_LOCK_ERR_INVALID_ARG  = -1, /* NULL / invalid permit / permit.owner != c */
+    ARCX_COORD_LOCK_ERR_INVALID_ARG  = -1, /* NULL / active!=1 / kind not in {ACTIVE,CLEANUP} / permit.owner!=c / max_wait_ms>60000 */
     ARCX_COORD_LOCK_ERR_POISONED     = -2, /* POISONING / POISONED (0 unlock needed) */
     ARCX_COORD_LOCK_ERR_QUARANTINED  = -3, /* QUARANTINED */
-    ARCX_COORD_LOCK_ERR_NOT_ACTIVE   = -4, /* UNINIT / DESTROYED / FINALIZING / (DRAINING when allow_draining==0) */
-    ARCX_COORD_LOCK_ERR_BUSY_TIMEOUT = -5, /* Healthy BUSY hit ARCX_COORD_LOCK_MAX_WAIT_MS (5000 ms) */
+    ARCX_COORD_LOCK_ERR_NOT_ACTIVE   = -4, /* UNINIT / DESTROYED / FINALIZING / (DRAINING when held_permit->kind != ARCX_COORD_PERMIT_CLEANUP) */
+    ARCX_COORD_LOCK_ERR_BUSY_TIMEOUT = -5, /* Healthy BUSY hit max_wait_ms (0 means single trylock attempt only) */
     ARCX_COORD_LOCK_ERR_CANCELLED    = -6, /* opt_ctx cancelled during backoff */
     ARCX_COORD_LOCK_ERR_DEADLINE     = -7, /* opt_ctx max_elapsed_ms exceeded during backoff */
     ARCX_COORD_LOCK_ERR_TRYLOCK_FAIL = -8, /* Precheck or POSIX non-EBUSY trylock error (triggers latch_poison) */
-    ARCX_COORD_LOCK_ERR_SLEEP_FAIL   = -9, /* wait_slice_ms returned -1 (triggers latch_poison or quarantine) */
-    ARCX_COORD_LOCK_ERR_CLOCK_FAIL   = -10 /* monotonic_now_ns()==0 or now<start (fail-closed) */
+    ARCX_COORD_LOCK_ERR_SLEEP_FAIL   = -9, /* wait_slice_ms returned -1 (worker lock_or_poison -> latch_poison(); Shutdown outer loop -> try_quarantine()) */
+    ARCX_COORD_LOCK_ERR_CLOCK_FAIL   = -10 /* monotonic_now_ns()==0 or now<start (worker -> latch_poison(); Shutdown -> try_quarantine()) */
 } arcx_coord_lock_rc;
 
 /* Checks coord_ctrl + opt_ctx checkpoint on ALL 4 initial yield iterations AND every 1 ms sleep slice,
- * AND re-checks coord_ctrl immediately AFTER trylock == ACQUIRED (unlocking immediately with 0 writes if poisoned). */
+ * AND re-checks coord_ctrl immediately AFTER trylock == ACQUIRED (unlocking immediately with 0 writes if poisoned).
+ * If an ACTIVE-permit caller receives ERR_NOT_ACTIVE (due to DRAINING mid-backoff), it MUST drop the ACTIVE permit
+ * and re-acquire a CLEANUP permit to clean up own Rows 4-7! Note: on Win32, TRYLOCK_FAIL/SLEEP_FAIL occur ONLY on
+ * precheck failure (valid slice_ms <= 60000 never fails natively). */
 arcx_coord_lock_rc arcx_coord_mutex_lock_or_poison(
     struct arcx_backend_coordinator *c,
     arcx_plat_mutex *m,
     const arcx_coord_commit_permit *held_permit,
     arcx_context *opt_ctx,
     uint32_t max_wait_ms);
+
+/* Option A external-join-only reset: STRICTLY rejects state != ARCX_COORD_DESTROYED (never resets POISONED/QUARANTINED!).
+ * Resets notify_seq (0), counters (0), life (LIVE), destroy diags (0), quarantine_reason (NONE), re-inits native mutexes
+ * (keeps UNINIT on init failure), and stores coord_ctrl = UNINIT via atomic_init / InterlockedExchange. */
+arcx_coord_ctrl_rc arcx_coord_reset_after_external_join(struct arcx_backend_coordinator *c);
 ```
 
 *(注：`DESTROYED -> UNINIT` 复位不设并发 CAS 函数，**严格限定在 Option A 外部全部线程已 join 后**，通过内部 `arcx_coord_reset_after_external_join()` 经 `atomic_init` / `InterlockedExchange` 与重新初始化原生锁完成。)*
@@ -361,12 +428,15 @@ arcx_coord_lock_rc arcx_coord_mutex_lock_or_poison(
 | 9 | `coord_ctrl` | 无锁原子 | 全路径 `load_seq` | 仅限 **8 个** `seq_cst` CAS 函数（第 9 个 `publish_gate` 只读） | 仅 `end_commit` 晋升 `POISONED` | 仅 `end_commit` 减至 `0`（保 `QUARANTINED`） | 自身即准入载体 | 仅 `Option A` 外部 join 后可释放 |
 | 10 | `sf_budget_seq` | 无锁原子 | **持许可** `load_seq` | **仅限 `unlock` 后、`end_commit` 前** `inc_seq` | 仅限先已持许可者收尾 | **否** | **是（受保于 `commits>0`）** | 防 `DESTROYED` UAF |
 | 11 | `zip_gate_seq` | 无锁原子 | **持许可** `load_seq` | 同上（含 `zip_gate_busy: 1->0`） | 同上 | **否** | **是（受保于 `commits>0`）** | 防 `DESTROYED` UAF |
-| 12 | `drain_seq` | 无锁原子 | **持许可** `load_seq` | 同上：**`in_flight` / `budget` / `zip_gate_waiters` / `zip_gate_busy` 归 0 时必增** | 同上 | **否** | **是（受保于 `commits>0`）** | 补齐 `zip_gate_busy: 1->0` |
+| 12 | `drain_seq` | 无锁原子 | **持许可** `load_seq` | 同上：**`in_flight` / `budget` / `zip_gate_waiters` 归 0 时，及 `zip_gate_busy: 1->0` 且 `waiters == 0` 时必增** | 同上 | **否** | **是（受保于 `commits>0`）** | 与 §5.1 严格一致 |
 | 13 | `built_report` | 线程独占 | 构造线程 | 构造线程 | 是（线程私有） | 是（释放） | 否 | 独占释放，0 UAF |
 | 14 | `*out_report` | 调用方独占 | 调用方 | `if (out_report) *out_report = NULL` 及 `publish_gate()==ACTIVE` 后 | 仅当 `T_publish < T_poison_req` | 同左 | 否 | 零引用 Coordinator |
-| 15 | `cache_mutex.initialized` / `life` | 非原子 | **持许可** / `FINALIZING` | `init` / 唯一获胜 `Shutdown` 在 `FINALIZING` 下 | 否 | 否（只读诊断） | **是（B1）/ `FINALIZING`** | `LIVE=0, DESTROYED=1, DESTROY_FAILED=2` |
-| 16 | `zip_gate_mutex.initialized` / `life` | 非原子 | **持许可** / `FINALIZING` | 同上 | 否 | 否（只读诊断） | **是（B1）/ `FINALIZING`** | 同上 |
-| 17 | `arcx_plat_sync_diag` | **TLS（线程局部）** | 本线程只读 | `arcx_plat_*_init` 入口清零并写入 | 是（线程私有） | 是 | 否（无共享状态） | 明确提交 TLS，非模糊 out-slot |
+| 15 | `cache_mutex.initialized` / `life` | 非原子（`life` 属 Coordinator） | **持许可** / `FINALIZING` | `init` / 唯一获胜 `Shutdown` 在 `FINALIZING` 下 | 否 | 否（只读诊断） | **是（B1）/ `FINALIZING`** | `LIVE=0, DESTROYED=1, DESTROY_FAILED=2` |
+| 16 | `zip_gate_mutex.initialized` / `life` | 非原子（`life` 属 Coordinator） | **持许可** / `FINALIZING` | 同上 | 否 | 否（只读诊断） | **是（B1）/ `FINALIZING`** | 同上 |
+| 17 | `arcx_plat_sync_diag` | **TLS（`ARCX_THREAD_LOCAL`）** | 本线程只读 | `arcx_plat_*_init` 入口清零并写入 | 是（线程私有） | 是 | 否（无共享状态） | 下次同线程 `init` 覆写 |
+| 18 | `quarantine_reason` | 原子 write-once (`arcx_plat_atomic_u32`) | `load_seq`（仅 `QUARANTINED` 后读） | 仅唯一获胜 `Shutdown` 在 `finish_finalize(c,0)` 前写，或 `try_quarantine` 路径经 `CAS(NONE->reason)` | 否 | 否（不可覆写） | 否（`seq_cst`） | 失败竞态不得污染原因 |
+| 19 | `rc_cache_destroy` | `arcx_coord_destroy_diag` | 仅 `load_seq == QUARANTINED` 后 | **仅唯一获胜 `Shutdown` 在 `finish_finalize(c,0)` `seq_cst` CAS 前写** | 否 | 否（只读） | 否（`FINALIZING` 独占） | 存 `{rc, domain, os_code}` |
+| 20 | `rc_zip_destroy` | `arcx_coord_destroy_diag` | 同上 | 同上 | 否 | 否（只读） | 否（`FINALIZING` 独占） | 存 `{rc, domain, os_code}` |
 
 ### 4.5 POSIX C11 与 Win32 原子操作精确对照
 
@@ -389,8 +459,26 @@ arcx_coord_lock_rc arcx_coord_mutex_lock_or_poison(
 - **诚实延迟说明：** `end_commit(1 -> 0)` 无法在 `end_commit` 之后再调 `inc_seq(&drain_seq)`，故 Shutdown 在等待 `active_commits: 1 -> 0` 期间依赖有界 `wait_slice_ms(5u)` 轮询（仅影响退出延迟，不影响正确性）。
 
 ### 5.2 七类交错无永久丢失唤醒证明（Waiter 亦受 Option B1 保护）
-**更新后的安全 Waiter 协议（`load_seq(&chan_seq)` 全程在 `commit_permit` 内，睡眠前释放 `permit`）：**
-`begin_commit` -> `lock_or_poison(m)` -> 查 `pred` -> 读 `seen = load_seq(&chan_seq)` -> `unlock(m)` -> `end_commit` -> 循环 `{ begin_commit(allow_draining); 见非 ACTIVE 则 end_commit 并退出; 若 load_seq(&chan_seq) != seen { end_commit; break; } end_commit; 查 cancel/deadline; wait_slice_ms(<=5 ms) [0 锁、0 许可!]; }` -> `begin_commit` -> `lock_or_poison(m)` -> 重检 `pred`。
+**更新后的安全 Waiter 协议（`allow_draining = 0`；`load_seq(&chan_seq)` 全程在 `commit_permit` 内，睡眠前释放 `permit`）：**
+```text
+begin_commit(c, 0, &p) -> if != OK return mapped_err (绝不调用 end_commit!)
+lock_or_poison(c, m, &p, opt_ctx, rem_ms) -> if != OK { end_commit; return mapped_err; }
+while (!pred) {
+    seen = load_seq(&chan_seq);
+    unlock(m);
+    end_commit(c, &p, NULL);
+    for (;;) {
+        check cancel / deadline (opt_ctx);
+        wait_slice_ms(<= 5 ms);   /* 0 锁、0 许可! */
+        if (begin_commit(c, 0, &p) != OK) return mapped_err; /* 见 DRAINING/POISONING/... 直接退出，绝不调 end_commit! */
+        changed = (load_seq(&chan_seq) != seen);
+        if (changed) break;       /* 持 ACTIVE 许可进入下方 lock_or_poison */
+        end_commit(c, &p, NULL);
+    }
+    if (lock_or_poison(c, m, &p, opt_ctx, rem_ms) != OK) { end_commit; return mapped_err; }
+}
+/* 持锁且 pred == true；消费资源后执行 unlock -> inc_seq -> end_commit */
+```
 
 - **A–G 七类交错证明完全保持不变**（`unlock_P -sw-> lock_W`、`seen -hb-> inc_seq`、无边沿丢信、刷新 `seen` 防多生产者漏醒、致命错无锁退出）。由于 `load_seq(&chan_seq)` 与 `lock_or_poison(m)` 均在 `commit_permit` 内，且 `wait_slice_ms` 前已释放 `permit`，**既不会阻碍 `POISONING -> POISONED` 推进，也不会与 `FINALIZING` 销毁发生 UAF 竞态**。
 
@@ -409,14 +497,19 @@ arcx_coord_lock_rc arcx_coord_mutex_lock_or_poison(
 
 `in_flight == 0` **不能**推导 `active_probe_budget_bytes == 0`（会计错位/部分失败可泄漏预算）；`zip_gate_waiters == 0` **不能**推导 `zip_gate_busy == 0`（唯一活跃持锁者 `waiters == 0, busy == 1` 会导致 UAF！）。必须独立检查全部 5 个字段，**且严格遵守先见 `(DRAINING, 0)` 的检查顺序**：
 
-1. **入口与单调时钟：** 调 `begin_drain(c)`；若返回 `ERR_DRAINING`（并发重复 Shutdown），本调用方**严禁**执行 `try_quarantine` 或 `destroy`（返 `ARCX_ERR_BUSY`）；若已 `QUARANTINED`，**幂等返回粘滞错且调 `destroy()` `0` 次**；若 `POISONING`/`POISONED`，**立即停止、不调 `try_quarantine()`、`0` 次 `destroy`、返 `ARCX_ERR_INTERNAL`**。唯一获胜者读取 `start_ns = monotonic_now_ns()`；若 `start_ns == 0` 或后续 `now < start_ns` -> 调 `try_quarantine()` 置 `QUARANTINED (5)`、`0` 次 `destroy`、返 `ARCX_ERR_INTERNAL`。
-2. **Step 0 — 观察 `(DRAINING, 0)`（单调化前置门）：** 循环比对真实流逝时长 `>= 5000 ms`（超时调 `try_quarantine()` 置 `QUARANTINED` 返 `ARCX_ERR_BUSY`，**不假设 1000 轮**）。一旦见 `coord_ctrl == (DRAINING, 0)`，由于 `DRAINING` 永不再发 `ACTIVE` 新工许可，以下 4 个受锁计数器必然单调不增：
-3. **Step 1 — `cache_mutex` 独立检查（持 `CLEANUP` 许可）：** 采样 `seen_drain = load_seq(&c->drain_seq)`，`lock_or_poison(cache_mutex)`，独立验证 **`in_flight == 0 && active_probe_budget_bytes == 0`**，解锁，`end_commit`。若非 0，锁外休眠 `wait_slice_ms(5u)` 后回 Step 0。
-4. **Step 2 — `zip_gate_mutex` 独立检查（持 `CLEANUP` 许可）：** `lock_or_poison(zip_gate_mutex)`，独立验证 **`zip_gate_busy == 0 && zip_gate_waiters == 0`**，解锁，`end_commit`。若非 0，休眠 `wait_slice_ms(5u)` 后回 Step 0。
-5. **Step 3 — 独占销毁切换：** **`arcx_coord_begin_finalize(c)`：`CAS((DRAINING, 0) -> (FINALIZING, 0))`**。若失败（如清理许可瞬时 `0->1` 或并发 `latch_poison()` 胜出），若仍 `DRAINING` 则回 Step 0；若 `POISONING`/`POISONED` 则**不调 `try_quarantine()`** 立即停手、`0` 销毁、返 `ARCX_ERR_INTERNAL`；若 `QUARANTINED` 则直接停手。
+1. **入口与单调时钟：** 调 `begin_drain(c)`；映射全 8 态：
+   - `ERR_DRAINING`（并发重复 Shutdown）-> 严禁执行 `try_quarantine` 或 `destroy`，返 `ARCX_ERR_BUSY`；
+   - `ERR_NOT_ACTIVE` -> 若 `FINALIZING` 返 `ARCX_ERR_BUSY`（`0` `try_quarantine`、`0` `destroy`）；若 `DESTROYED` 幂等无操作返 `ARCX_STATUS_OK`（`0` `destroy`）；若 `UNINIT` 返 `ARCX_ERR_INVALID_ARGUMENT`（`0` `destroy`）；
+   - `ERR_QUARANTINED` -> **幂等返回粘滞错**（读原子 `quarantine_reason` / `rc_*_destroy`，POSIX `EBUSY -> ARCX_ERR_BUSY` [注明 `QUARANTINED` 为终态不可重试！]，其余 `-> ARCX_ERR_INTERNAL`）且调 `destroy()` **`0` 次**；
+   - `ERR_POISONED`（`POISONING`/`POISONED`）-> **立即停止、不调 `try_quarantine()`、`0` 次 `destroy`、返 `ARCX_ERR_INTERNAL`**。
+   唯一获胜者读取 `start_ns = monotonic_now_ns()`；若 `start_ns == 0` 或后续 `now == 0 || now < start_ns` -> 置原子 `quarantine_reason = CLOCK_ERROR` 后调 `try_quarantine()` 置 `QUARANTINED (5)`、`0` 次 `destroy`、返 `ARCX_ERR_INTERNAL`。
+2. **Step 0 — 观察 `(DRAINING, 0)`（单调化前置门）：** 循环比对真实流逝时长 `elapsed_ms >= 5000`（超时则设 `SHUTDOWN_TIMEOUT` 并调 `try_quarantine()` 置 `QUARANTINED` 返 `ARCX_ERR_BUSY`，**不假设 1000 轮**）。一旦见 `coord_ctrl == (DRAINING, 0)`，计算 **`remaining_ms = 5000u - elapsed_ms`**（若 `elapsed_ms >= 5000` 按超时处理）：
+3. **Step 1 — `cache_mutex` 独立检查（持 `CLEANUP` 许可）：** 调 `begin_commit(c, 1, &p)`（若败则回 Step 0 分支，`POISONING`/`POISONED` 直返 `INTERNAL`）；`lock_or_poison(cache_mutex, ..., remaining_ms)`（失败：`POISONED -> INTERNAL` 零 `try_quarantine`；`BUSY_TIMEOUT`/`CLOCK_FAIL`/`SLEEP_FAIL -> try_quarantine()`；若 `ACQUIRED` 则独立验证 **`in_flight == 0 && active_probe_budget_bytes == 0`**，解锁，`end_commit`）。若非 0，锁外休眠 `wait_slice_ms(5u)`（遇 OS 错则 `SHUTDOWN_SLEEP_ERROR` + `try_quarantine()`）后回 Step 0。
+4. **Step 2 — `zip_gate_mutex` 独立检查（持 `CLEANUP` 许可）：** 以更新后的 `remaining_ms` 重复同 Step 1 错误处理，`lock_or_poison(zip_gate_mutex, ..., remaining_ms)`，独立验证 **`zip_gate_busy == 0 && zip_gate_waiters == 0`**，解锁，`end_commit`。若非 0，休眠 `wait_slice_ms(5u)` 后回 Step 0。
+5. **Step 3 — 独占销毁切换：** **`arcx_coord_begin_finalize(c)`：`CAS((DRAINING, 0) -> (FINALIZING, 0))`**。若失败：若仍 `DRAINING` 则回 Step 0；若 `POISONING`/`POISONED` 则**不调 `try_quarantine()`** 立即停手、`0` 销毁、返 `ARCX_ERR_INTERNAL`；若 `QUARANTINED` 则直接停手。
 6. **Step 4 — 固定顺序原生销毁（遇错即停）：** 仅唯一进入 `FINALIZING (7)` 者执行：**先 `cache_mutex`，后 `zip_gate_mutex`**。
-   - **全部返回 `0`：** `cache_mutex.life = DESTROYED (initialized = 0)`、`zip_gate_mutex.life = DESTROYED (initialized = 0)` -> `finish_finalize(c, 1)` -> **`DESTROYED (6)`**，返 `ARCX_STATUS_OK`。*(仅外部 join 后允许 `free(c)` 或 `reset`)*
-   - **任一返回非 `0`（P0-02.4 部分销毁失败）：** 立即停止销毁后续锁！记录 `rc_cache_destroy` / `rc_zip_destroy`、`quarantine_reason = PARTIAL_DESTROY_FAILED` 与逐锁状态（`DESTROYED` 者 `initialized = 0` 永不再碰；`DESTROY_FAILED` 者 `initialized = 1` 原样保留；未尝试者 `LIVE` `initialized = 1`）-> `finish_finalize(c, 0)` -> **`QUARANTINED (5)`**，**绝不重 `init` 已销毁锁、绝不再次调用 `destroy`、绝不释放宿主内存**；错误码映射：`EBUSY -> ARCX_ERR_BUSY`，其他 -> `ARCX_ERR_INTERNAL`。
+   - **全部返回 `0`：** `cache_mutex.life = DESTROYED (initialized = 0)`、`zip_gate_mutex.life = DESTROYED (initialized = 0)` -> `finish_finalize(c, 1)`（若 CAS 意外失败则 fail-closed 返 `INTERNAL`，禁盲写 `DESTROYED` 或 `free(c)`）-> **`DESTROYED (6)`**，返 `ARCX_STATUS_OK`。*(仅外部 join 后允许 `free(c)` 或 `reset_after_external_join`)*
+   - **任一返回非 `0`（P0-02.4 部分销毁失败）：** 立即停止销毁后续锁！在 **`finish_finalize(c, 0)` `seq_cst` CAS 之前**记录 `rc_cache_destroy` / `rc_zip_destroy`（`{rc, domain, os_code}`）、原子 `quarantine_reason = PARTIAL_DESTROY_FAILED` 与逐锁状态（`DESTROYED` 者 `initialized = 0` 永不再碰；`DESTROY_FAILED` 者 **`initialized` 保持调用前原值不变**，绝不强行置 `1`；未尝试者 `LIVE` 保持原值）-> `finish_finalize(c, 0)` -> **`QUARANTINED (5)`**，**绝不重 `init` 已销毁锁、绝不再次调用 `destroy`、绝不释放宿主内存**；错误码映射：`domain == ARCX_OS_ERR_DOMAIN_POSIX_ERRNO && os_code == EBUSY -> ARCX_ERR_BUSY`（终态不可重试！），其余（含全部 Win32 销毁预检错 `ERROR_INVALID_PARAMETER`）`-> ARCX_ERR_INTERNAL`。
 
 ---
 

@@ -1,7 +1,7 @@
 # 文件清单（phase1-p1-03-02-prerequisites + P1-03-01/P1-05 Accepted + P1-03-02 Prerequisite Review）
 
 本仓库快照基于分支 **`phase1-p1-03-02-prerequisites`**（切出于基准 **`phase1-p1-02b-path-engine`** `8c31ba0` · Run [`50282925401`](https://github.com/xiaokanchengyang/arcx/actions/runs/50282925401) `8/8 PASS`；`85a4a29`/`0379717`/`15e1231`/`5f0d230`/`81636eb`/`1c9bf13`；包含 `P1-02B` `f87a0c4`、`P1-03-01` `433459f` & **`P1-05` 最终源码 `c5e8cb7` / `660a7bd` 全 `ACCEPTED / PASS`**），已完成 **`P1-03-02` Context Checkpoint 审查（`ACCEPTED WITH CONDITIONS`）、跨平台 `Platform Sync` 第七轮 Permit & Shutdown 最终修订（四路独立审查 `Agent A/B/C/D` 对基线 `1c9bf13` 一致裁定 `REJECTED`；修订稿修复方案 A 私有 Permit + `kind` + 12 路径、`ARCX_COORD_FINALIZING = 7u` + 内部 Option B1 / 外部 Option A、5 字段谓词、部分销毁失败隔离、Win7+/ARM64/macOS 差异，见 [`P1_03_02_ROUND7_FINAL_REVIEW.md`](P1_03_02_ROUND7_FINAL_REVIEW.md)）与 `T-CTX-01`–`12` / `T-SYNC-01`–`14`（含 `13J-1..9` & `13-J..O`）前置测试计划（全 `PLANNED`）**（修订稿建议评级 `APPROVED WITH CONDITIONS`，待外部独立复核；`API APPROVAL = PENDING_APPROVAL`，`ARCX_API_FROZEN == 0`，`EXPORT SYMBOLS = 30`，`PLATFORM SYNC C IMPLEMENTATION = NOT STARTED`，`BACKEND MANAGER C IMPLEMENTATION = NOT STARTED`）。
-下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **483 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **483 个** 受控文件及 `MANIFEST.md` 自身（共 **484 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
+下列受控文件清单（不含 `MANIFEST.md` 与 `SHA256SUMS.txt`）共 **484 个**；校验清单 `SHA256SUMS.txt` 对上述全部 **484 个** 受控文件及 `MANIFEST.md` 自身（共 **485 个** 文件）做 SHA-256 完整性校验，不包含 `SHA256SUMS.txt` 自身：
 
 - `.agents/skills/arcx-development/SKILL.md`
 - `.github/workflows/ci.yml`
@@ -23,6 +23,7 @@
 - `P1_03_02_PREREQUISITE_REVIEW.md`
 - `P1_03_02_PREREQUISITE_TEST_PLAN.md`
 - `P1_03_02_PRE_REVIEW_PACKAGE.md`
+- `P1_03_02_ROUND7_1_ADVERSARIAL_REVIEW.md`
 - `P1_03_02_ROUND7_FINAL_REVIEW.md`
 - `P1_03_BACKEND_MANAGER_DESIGN.md`
 - `P1_05_COMPLETION_REPORT.md`

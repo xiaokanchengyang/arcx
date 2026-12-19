@@ -169,7 +169,7 @@ coord_ctrl == (DRAINING, 0)         [Step 0: 先验单调前置门]
 - **对基线 `1c9bf13`（第六轮）：** **`REJECTED`**（4/4 独立审查一致驳回，不可直接编码）。
 - **对本轮修订稿（第七轮）：** **`APPROVED WITH CONDITIONS`**
   - **条件 1：** 由外部独立审查方复核本轮提交相对于 `1c9bf13` 的全部修订并正式签署放行；
-  - **条件 2：** 放行后仅允许先实施 `platform/`（同步修复 §2 所列 5 处既有源码/CMake 缺陷）与 `T-CTX-01`–`12` / `T-SYNC-01`–`14` 内部单元测试（含 Linux GCC/Clang、ASan+UBSan、零 suppression TSan、Windows MSVC/Clang x64 与 ARM64 `/std:c11 /volatile:iso`）；
+  - **条件 2：** 放行后仅允许先实施 `platform/`（同步修复 §13 #3 所列既有源码/CMake 缺陷，并纳入 7.1 复审补充的 `platform_posix.c:52`）与 `T-CTX-01`–`12` / `T-SYNC-01`–`14` 内部单元测试（含 Linux GCC 16.2.1 / Clang 23.1.7、ASan+UBSan、零 suppression TSan、Windows MSVC/Clang x64 与 ARM64 `/std:c11 /volatile:iso`）；
   - **条件 3（严格隔离）：** **Backend Manager 公共 API 审批仍为 `PENDING_APPROVAL`（`ARCX_API_FROZEN == 0`、`30/30` 符号），严禁同步开启 `include/arcx/capability.h`、`src/libarcx/backend/` 或 `src/libarcx/capability/` 编码！**
 
 ---
