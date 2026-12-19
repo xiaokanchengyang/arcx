@@ -24,11 +24,11 @@ flowchart TD
     BM["Backend Manager (src/libarcx/backend/backend_manager.c)"]
     Registry["Static Backend Registry (.rodata arcx_backend_descriptor)"]
     CapEngine["Capability Engine (src/libarcx/capability: Intrinsic Cache, Single-Flight, Context Overlay)"]
-    ZipGate["Cancelable ZIP Probe Gate (platform mutex + cond_timedwait 5ms)"]
+    ZipGate["Cancelable ZIP Probe Gate (lock_or_poison + zip_gate_seq + wait_slice_ms <=5ms)"]
     BudgetPool["Global Probe Budget Pool (total <= 32 MiB reservation)"]
     Adapter["Libarchive Adapter (src/libarcx/backend/libarchive_adapter.c)"]
     ExtStub["External Process Adapter (DEFERRED Metadata Placeholder)"]
-    Platform["Platform Primitives (src/libarcx/platform: Mutex, CondTimedWait, Clock)"]
+    Platform["Platform Primitives (src/libarcx/platform: Trylock, AtomicSeq, WaitSlice, Clock)"]
     LibArchive["libarchive 3.8.11 Runtime (SYSTEM or PORTABLE archive.lib/libarchive.a)"]
 
     PublicAPI --> CoreMod
@@ -81,22 +81,23 @@ arcx_result_status (*probe_micro_l4)(
      - `probe_output_buffer_max = 1 MiB`（初配 `64 KiB`）；
      - `probe_single_codec_max = 16 MiB`（所有 L4 探针必须有明确 `est_probe_bytes` 出处；对于高内存、内部堆不可事前估界或无法证明 `<= 16 MiB` 安全边界的编码器配置，例如 `xz -T4` 或无上限 MT 默认块分配，**直接拒绝执行 L4 探针并保留 `UNKNOWN`**）；
      - **全局并发预留池 `global_active_probe_budget_cap = 32 MiB`**：**ZIP 探针与非 ZIP 探针共用同一全局预算池**（`zip_probe_gate` 之外的 ZIP 探针仍可与非 ZIP 探针同时运行，故必须共同计入 `active_probe_budget_bytes` 预留总额！）。
-     - **真实保证范围红线（`D-BM-14`）：** `32 MiB` 仅为对已知可估算编解码器的协作式内部预留上限，**不是 OS 级强制作业（`RLIMIT` / Job Memory Limit）保证，严禁宣称进程总 RSS 必定不超过 `32 MiB`**；
-     - **两类预算失败处置与三概念正交（`D-BM-20`）：** **B1（单探针无法安全准入：`est_probe_bytes > 16 MiB` 或无可靠可追溯估值）**：不跑 L4、固有 `entry.state` 保留 `UNKNOWN` 写明跳过原因、绝不标 `UNSUPPORTED`、禁入全局缓存、`entry.eligibility = NOT_EVALUATED`；**B2（单探针 `<= 16 MiB` 但全局 `32 MiB` 池暂满）**：在 `cache_mutex` + `probe_cond` 上以可取消 `cond_timedwait`（单次 `<= 5 ms`，零忙等）等待释放，取消返 `ARCX_STATUS_CANCELLED`、整体 deadline 耗尽返 `ARCX_ERR_RESOURCE_LIMIT`（`*out_report == NULL`）；**严格隔离 `entry.state`（固有能力）、`entry.eligibility`（Context 配额资格）与 `Probe Resource Budget`（安全探针预留），共享预算暂满绝不将 `eligibility` 设为 `REJECTED_RESOURCE_LIMIT`**；
+     - **两级锁与无互斥等待原语（替代原 CondVar，见 [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](../../P1_03_02_PLATFORM_SYNC_DESIGN.md) §4–§5）：** 使用 **`arcx_coord_mutex_lock_or_poison()`**（`trylock` + `seq_cst` 状态重检 + `<= 1 ms` 退避）获取 `cache_mutex` / `zip_gate_mutex`，并以无锁原子代际计数 **`sf_budget_seq`** / **`zip_gate_seq`** + 单调切片休眠 **`wait_slice_ms(<= 5 ms)`** 取代 `probe_cond`/`zip_gate_cond`/`cond_timedwait`（零 CondVar 锁重取挂死）；共享缓存写与报告发布受 `coord_ctrl` 原子提交准入协议（`begin_commit` / `end_commit` / `publish_gate`）线性化保护；
+   - **真实保证范围红线（`D-BM-14`）：** `32 MiB` 仅为对已知可估算编解码器的协作式内部预留上限，**不是 OS 级强制作业（`RLIMIT` / Job Memory Limit）保证，严禁宣称进程总 RSS 必定不超过 `32 MiB`**；
+     - **两类预算失败处置与三概念正交（`D-BM-20`）：** **B1（单探针无法安全准入：`est_probe_bytes > 16 MiB` 或无可靠可追溯估值）**：不跑 L4、固有 `entry.state` 保留 `UNKNOWN` 写明跳过原因、绝不标 `UNSUPPORTED`、禁入全局缓存、`entry.eligibility = NOT_EVALUATED`；**B2（单探针 `<= 16 MiB` 但全局 `32 MiB` 池暂满）**：记录 **`sf_budget_seq`** 并先解锁 `cache_mutex` 后于锁外执行可取消 **`wait_slice_ms(<= 5 ms)`** 切片休眠（零 CondVar 锁重取挂死、零忙等，见 [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](../../P1_03_02_PLATFORM_SYNC_DESIGN.md) §5），取消返 `ARCX_STATUS_CANCELLED`、整体 deadline 耗尽返 `ARCX_ERR_RESOURCE_LIMIT`、`POISONING`/`POISONED` 零锁返 `ARCX_ERR_INTERNAL`（`*out_report == NULL`）；**严格隔离 `entry.state`（固有能力）、`entry.eligibility`（Context 配额资格）与 `Probe Resource Budget`（安全探针预留），共享预算暂满绝不将 `eligibility` 设为 `REJECTED_RESOURCE_LIMIT`**；
      - **全路径成对释放 & 严格禁入缓存六边界（`D-BM-21`）：** 无论正常提交、OOM、探测报错、锁等待取消、`BudgetPool` 等待取消、Single-Flight 等待取消还是过时 `epoch`，均必须严格成对归还 Query 预留的 `active_probe_budget_bytes` 与自有 `(cache_key, start_epoch)` `in_flight` 槽位；**Query 报告原子性**（任一 OOM/取消/deadline/内部错误必返非成功、`*out_report == NULL`）与**固有能力缓存独立提交**明确分层：严禁缓存探针失败、被取消、`B1` 跳过、deadline/资源错误中止、过时 `start_epoch` 及指纹变化的结果；而单条已完整成功且未取消、无资源错误、`start_epoch == current_epoch`、指纹及 `(cache_key, epoch)` 槽位均归己所有的 L4 固有结果允许独立提交保留在全局缓存。
 
    - **四种 `Probe Mode` 与同代 Single-Flight 固定行为矩阵（`D-BM-20`, `D-BM-21`）：**
      1. **`SHALLOW`：** 仅静态注册表 + L1–L3，绝不启动 L4，且即使缓存已有热 L4 也绝不返回热 L4（输出与历史 `FULL`/`LAZY` 无关）；
-     2. **`LAZY`：** 按 Query 四维从静态候选矩阵 `k_libarchive_candidates[]` 展开具体 5 元组 `(backend, format, filter, operation, feature)`（禁 wildcard 合成），先查当前指纹+`epoch` 热缓存；遇同代 `(cache_key, current_epoch)` 已有 `in_flight` 时在锁外通过 `probe_cond` `<= 5 ms` 可取消/限期等待复用（**同代 Single-Flight，禁发重复 L4**）；**仅当筛选后恰好 `1` 个无热缓存且无同代 `in_flight` 的冷 L4 合格候选项时运行该冷 L4**；多个冷候选项禁由宽泛/`ANY` 查询启动多冷探针（只返有效热缓存+已有同代复用+L1–L3）；`0` 合格候选项不启 L4；
-     3. **`FULL`：** 严格限于本次 Query 筛选候选集（禁越界探测），复用当前有效缓存，遇同代 `in_flight` 走 **Single-Flight** 等待复用（禁重复启动 L4），并实探其余合格冷候选项，对 L4 资源受限候选项保留 `UNKNOWN`，完探即释预算，池满走可取消 `cond_timedwait`（`<= 5 ms` 禁忙等），`ctx` 取消/整体超时/OOM 致整个 Query 失败并保证 `*out_report == NULL`；
-     4. **`FORCE_REPROBE`：** 参数校验或初始检查点失败**绝不递增 `probe_epoch`**；通过后于 `cache_mutex` 内单调唯一递增全局 `probe_epoch` `1` 次作为**不可逆提交点**（并发有序递增，此后 OOM/取消/整体超时**严禁回滚 `probe_epoch`**）；此递增使**全局全部**旧代缓存（含未选候选项）整体失效，仅在当前筛选候选子集内按 `FULL` 实探新代（不主动探未选候选项，后续 `LAZY` 查未选候选项必 cache miss），旧 `in_flight` 禁写新代缓存且仅限清理自己 `(cache_key, start_epoch)` 槽位（禁删改/误唤醒新代同键槽位），新代探针可立即登记运行，旧 `report` 独立可读不变。
+     2. **`LAZY`：** 按 Query 四维从静态候选矩阵 `k_libarchive_candidates[]` 展开具体 5 元组 `(backend, format, filter, operation, feature)`（禁 wildcard 合成），先查当前指纹+`epoch` 热缓存；遇同代 `(cache_key, current_epoch)` 已有 `in_flight` 时记录 **`sf_budget_seq` 并先解锁 `cache_mutex`**，在锁外通过 **`wait_slice_ms(<= 5 ms)` + `lock_or_poison`** 可取消/限期等待复用（**同代 Single-Flight，禁发重复 L4，零 CondVar 锁重取挂死**）；**仅当筛选后恰好 `1` 个无热缓存且无同代 `in_flight` 的冷 L4 合格候选项时运行该冷 L4**；多个冷候选项禁由宽泛/`ANY` 查询启动多冷探针（只返有效热缓存+已有同代复用+L1–L3）；`0` 合格候选项不启 L4；
+     3. **`FULL`：** 严格限于本次 Query 筛选候选集（禁越界探测），复用当前有效缓存，遇同代 `in_flight` 走 **Single-Flight** 等待复用（禁重复启动 L4），并实探其余合格冷候选项，对 L4 资源受限候选项保留 `UNKNOWN`，完探即释预算，池满走无锁 **`sf_budget_seq + wait_slice_ms(<= 5 ms)`**（禁忙等），`ctx` 取消/整体超时/OOM/`POISONED` 致整个 Query 失败并保证 `*out_report == NULL`；
+     4. **`FORCE_REPROBE`：** 参数校验或初始检查点失败**绝不递增 `probe_epoch`**；通过后于 `cache_mutex` 内单调唯一递增全局 `probe_epoch` `1` 次作为**不可逆提交点**（并发有序递增，此后 OOM/取消/整体超时**严禁回滚 `probe_epoch`**）；此递增使**全局全部**旧代缓存（含未选候选项）整体失效，仅在当前筛选候选子集内按 `FULL` 实探新代（不主动探未选候选项，后续 `LAZY` 查未选候选项必 cache miss），旧 `in_flight` 禁写新代缓存且仅限清理自己 `(cache_key, start_epoch)` 槽位（禁删改新代同键槽位），新代探针可立即登记运行，旧 `report` 独立可读不变。
 
 2. **精确运行态指纹与 `probe_epoch` 过时丢弃契约：**
    - `arcx_runtime_fingerprint` 包含：`abi_magic`、`probe_protocol_version`、`dependency_mode` (`SYSTEM`/`PORTABLE`)、`compile_version_num`、`runtime_version_num`、`details_siphash`（含 `archive_version_details()` 与全量 `archive_*_version()` 子库串）与 `probe_epoch`。
    - **并发 `FORCE_REPROBE` 与 `(cache_key, epoch)` 槽位所有权隔离（`COND-02`, `D-BM-21`）：**
      1) 每个 `in_flight` 槽位必须由 **`(cache_key, epoch)`** 唯一标识（或等价唯一代际 token）；
      2) 当其他线程执行有效 `ARCX_CAP_PROBE_FORCE_REPROBE` 不可逆递增 `state.probe_epoch`（例如 `1 -> 2`）并全局失效全部旧 `epoch` 缓存条目后，新一代冷探针可立即建立并登记自己的 `(cache_key, epoch=2)` 槽位，不受旧代慢探针阻挡；
-     3) 旧探针（`start_epoch = 1`）完成耗时 L4 回到 `cache_mutex` 后，发现 `start_epoch != state.probe_epoch` 时：**严禁**把过时结果写入缓存，**仅允许按 `(cache_key, start_epoch)` 匹配并删除自己创建的那一个旧槽位**、广播自己的旧代条件等待者、并成对释放自己预留的 `active_probe_budget_bytes`；**绝不允许**按 `cache_key` 无差别删除、覆盖或误唤醒新代 `(cache_key, epoch=2)` 槽位；
+     3) 旧探针（`start_epoch = 1`）完成耗时 L4 经 `lock_or_poison` 回到 `cache_mutex` 后，发现 `start_epoch != state.probe_epoch` 时：**严禁**把过时结果写入缓存，**仅允许按 `(cache_key, start_epoch)` 匹配并删除自己创建的那一个旧槽位**、解锁后递增原子 **`sf_budget_seq`** 通知旧代等待者、并成对释放自己预留的 `active_probe_budget_bytes`；**绝不允许**按 `cache_key` 无差别删除、覆盖新代 `(cache_key, epoch=2)` 槽位；
      4) 所有成功、失败、OOM、取消与过时路径均须准确归还各自的预算预留。
    - **`SHALLOW` 模式确定性边界与 `(format_id, filter_id)` 组合矩阵（`COND-03` 已收敛）：**
      1) **`ARCX_CAP_PROBE_SHALLOW` 严格不返 L4：** `SHALLOW` 仅执行静态注册表 + L1 + L2 + L3，不主动启动 L4；**即使全局固有缓存已存有某条目的热 L4 结果，`SHALLOW` 仍严格仅产出 L1–L3 状态**，保证查询输出完全不依赖此前调用历史；
@@ -114,18 +115,18 @@ stateDiagram-v2
     BOOTSTRAPPING --> L2_L3_READY: "L2 Fingerprint + L3 Version-Scoped Rules Ready"
     L2_L3_READY --> CACHED_QUERY: "cache_mutex: Check Epoch + Intrinsic Cache"
     CACHED_QUERY --> CONTEXT_OVERLAY: "Intrinsic Cache Hit OR SHALLOW Mode -> Release cache_mutex"
-    CACHED_QUERY --> IN_FLIGHT_WAIT: "Same-Gen (key, epoch) in_flight -> Release mutex, cond_timedwait(<=5ms)"
+    CACHED_QUERY --> IN_FLIGHT_WAIT: "Same-Gen (key, epoch) in_flight -> Release mutex, wait_slice_ms(<=5ms) + notify_seq"
     IN_FLIGHT_WAIT --> CONTEXT_OVERLAY: "Reuse Completed Result / Error"
     CACHED_QUERY --> IN_FLIGHT_PROBE: "Cold Miss & Permits L4: Claim (key, epoch) + Reserve Budget (<=32MiB)"
-    IN_FLIGHT_PROBE --> ZIP_GATE_WAIT: "If ARCX_FMT_ZIP: Wait Cancelable Zip Probe Gate (5ms cond_timedwait)"
+    IN_FLIGHT_PROBE --> ZIP_GATE_WAIT: "If ARCX_FMT_ZIP: Wait Zip Gate (zip_gate_seq + wait_slice_ms <=5ms)"
     ZIP_GATE_WAIT --> CACHED_QUERY: "If ctx Cancelled -> Release Budget + Remove (key, epoch) -> CANCELLED"
     ZIP_GATE_WAIT --> RUN_L4_PROBE: "Acquired Zip Gate (or Non-ZIP skips Gate directly)"
     IN_FLIGHT_PROBE --> RUN_L4_PROBE: "Non-ZIP Parallel Execution (Unlock cache_mutex)"
-    RUN_L4_PROBE --> COMMIT_CHECK: "Release Zip Gate & Budget -> Lock cache_mutex"
-    COMMIT_CHECK --> CONTEXT_OVERLAY: "If ok & uncancelled & start_epoch == current_epoch -> Commit Single L4, else Discard"
-    CONTEXT_OVERLAY --> [*]: "Evaluate Per-Context execution_eligibility (state unchanged) -> Return Snapshot"
+    RUN_L4_PROBE --> COMMIT_CHECK: "Release Zip Gate & Budget -> lock_or_poison(cache_mutex)"
+    COMMIT_CHECK --> CONTEXT_OVERLAY: "If coord_ctrl ACTIVE & ok & uncancelled & start_epoch == current_epoch -> Atomic Commit, else Discard"
+    CONTEXT_OVERLAY --> [*]: "Evaluate Per-Context execution_eligibility & publish_gate -> Return Snapshot"
     CACHED_QUERY --> REPROBING: "Valid FORCE_REPROBE (After Checkpoint) OR L2 Fingerprint Changed"
-    REPROBING --> L2_L3_READY: "probe_epoch++ (Irreversible), Global-Invalidate Old Cache, Broadcast probe_cond"
+    REPROBING --> L2_L3_READY: "probe_epoch++ (Irreversible), Global-Invalidate Old Cache, Unlock & inc(sf_budget_seq)"
 ```
 
 ---
@@ -179,8 +180,8 @@ typedef struct arcx_capability_entry {
 ### 4.1 为什么原生阻塞互斥锁不够
 `arcx_context_request_cancel(ctx)` 严格要求可跨线程仅做纯原子 `release` 置位（无锁、不反锁其他互斥量以免死锁）。因此若线程 B 直接阻塞在 `pthread_mutex_lock(&zip_mutex)` 或 Win32 `EnterCriticalSection` 上，在持锁线程 A 耗时几十毫秒期间 B 无法被通知退出。
 
-### 4.2 `arcx_zip_probe_gate` 结构、锁序与清理保证
-在 `src/libarcx/platform/` 补充可移植条件变量超时等待抽象 `arcx_plat_cond_timedwait_ms(cond, mutex, uint32_t timeout_ms)`（POSIX：`pthread_condattr_setclock(..., CLOCK_MONOTONIC)` + `pthread_cond_timedwait`；Win32：`SleepConditionVariableSRW` / `SleepConditionVariableCS(..., 5, ...)` — 零忙等、零 `pthread_barrier_t`）。
+### 4.2 `arcx_zip_probe_gate` 结构、无锁等待 (`zip_gate_seq + wait_slice_ms`) 与清理保证（`D-BM-11` / 第五轮协调器收敛）
+为彻底消除原生阻塞锁及 `CondVar` 超时重取原 Mutex 可能永久卡死 OS 内部的竞态，Coordinator 全路径废弃 `probe_cond`/`zip_gate_cond`/`cond_timedwait_ms`，统一采用 [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](../../P1_03_02_PLATFORM_SYNC_DESIGN.md) §4–§5 规范的 **Poison-Aware `arcx_coord_mutex_lock_or_poison()` + 无锁原子代际 `zip_gate_seq` + 单调有限切片休眠 `arcx_plat_wait_slice_ms(<= 5 ms)`**（POSIX `clock_nanosleep` / Win32 `Sleep`，零锁重取、零忙等、零 `pthread_barrier_t`）。
 
 ```mermaid
 sequenceDiagram
@@ -188,28 +189,28 @@ sequenceDiagram
     participant ThA as "Thread A (ctx_a, Slow ZIP Probe)"
     participant ThB as "Thread B (ctx_b, Contending ZIP Probe)"
     participant ThC as "Thread C (ctx_c, Non-ZIP tar+zstd)"
-    participant Gate as "arcx_zip_probe_gate (zip_gate_mutex + zip_gate_cond)"
-    participant Cache as "cache_mutex + in_flight"
+    participant Gate as "arcx_zip_probe_gate (zip_gate_mutex + zip_gate_seq)"
+    participant Cache as "cache_mutex + coord_ctrl + sf_budget_seq"
 
-    ThA->>Cache: "Lock cache_mutex, claim zip_deflate in_flight, UNLOCK cache_mutex"
-    ThA->>Gate: "Lock zip_gate_mutex -> zip_gate_busy=1 -> UNLOCK zip_gate_mutex"
-    ThA->>ThA: "Executing controlled slow ZIP L4 probe (cache_mutex FREE!)"
-    ThC->>Cache: "Lock cache_mutex, claim tar_pax in_flight, UNLOCK cache_mutex"
+    ThA->>Cache: "lock_or_poison(cache_mutex), claim zip_deflate in_flight, UNLOCK"
+    ThA->>Gate: "lock_or_poison(zip_gate_mutex) -> zip_gate_busy=1 -> UNLOCK"
+    ThA->>ThA: "Executing controlled slow ZIP L4 probe (ALL mutexes FREE!)"
+    ThC->>Cache: "lock_or_poison(cache_mutex), claim tar_pax in_flight, UNLOCK"
     ThC->>ThC: "Runs tar_pax L4 in PARALLEL without touching Gate!"
-    ThB->>Cache: "Lock cache_mutex, claim zip_zstd in_flight, UNLOCK cache_mutex"
-    ThB->>Gate: "Lock zip_gate_mutex -> sees zip_gate_busy==1 -> zip_gate_waiters++"
-    loop "Wait while zip_gate_busy == 1"
-        ThB->>Gate: "cond_timedwait_ms(5 ms) [releases zip_gate_mutex; 0% CPU spin]"
+    ThB->>Cache: "lock_or_poison(cache_mutex), claim zip_zstd in_flight, UNLOCK"
+    ThB->>Gate: "lock_or_poison(zip_gate_mutex) -> zip_gate_busy==1 -> seen=zip_gate_seq, waiters++, UNLOCK"
+    loop "Wait unlocked while busy == 1"
+        ThB->>ThB: "check coord_ctrl(POISONED) + cancel + zip_gate_seq -> wait_slice_ms(<=5 ms) [0 locks held!]"
         Main->>ThB: "arcx_context_request_cancel(ctx_b) [pure atomic release]"
-        ThB->>ThB: "Wakes within <=5 ms -> sees is_cancelled(ctx_b)==1"
+        ThB->>ThB: "Wakes <=5 ms (or POISONED zero-lock exit) -> sees cancelled==1"
     end
-    ThB->>Gate: "zip_gate_waiters--, UNLOCK zip_gate_mutex"
-    ThB->>Cache: "Re-lock cache_mutex -> erase own (key, start_epoch) in_flight, release probe budget, broadcast probe_cond -> UNLOCK"
-    ThB-->>Main: "Return ARCX_STATUS_CANCELLED (NO deadlock, NO leaked lock, NO cache poison)"
-    ThA->>Gate: "Lock zip_gate_mutex -> zip_gate_busy=0 -> cond_signal/broadcast -> UNLOCK"
-    ThA->>Cache: "Commit zip_deflate if clean & start_epoch == current_epoch & slot owned -> UNLOCK"
+    ThB->>Gate: "lock_or_poison(zip_gate_mutex) -> waiters--, UNLOCK"
+    ThB->>Cache: "lock_or_poison(cache_mutex) -> erase own (key, start_epoch) in_flight, release budget, UNLOCK -> inc(sf_budget_seq)"
+    ThB-->>Main: "Return ARCX_STATUS_CANCELLED (NO deadlock, NO leaked lock, NO CondVar reacquire hang)"
+    ThA->>Gate: "lock_or_poison(zip_gate_mutex) -> zip_gate_busy=0 -> UNLOCK -> inc(zip_gate_seq)"
+    ThA->>Cache: "lock_or_poison -> begin_commit -> write cache -> end_commit -> UNLOCK -> inc(sf_budget_seq) -> publish_gate"
 ```
 
-1. **严格无环锁层级（Deadlock Freedom）：** 获取或等待 `zip_gate_mutex` 时**绝不同时持有 `cache_mutex`**；获取 `cache_mutex` 后也**绝不进入 `zip_gate_mutex`**。两把小锁永不嵌套！
-2. **失败与异常清理：** `arcx_zip_gate_acquire()` 返回取消后，调用者必须依次：1) 归还从 `BudgetPool` 预留的估算字节数；2) 重入 `cache_mutex` 按 **`(cache_key, start_epoch)`** 仅删除自己登记的 `in_flight` 槽位（绝不误删新代槽位）并 `cond_broadcast(&probe_cond)`（唤醒同代同键等待者），绝不留下孤立 `in_flight` 死槽位。
+1. **严格无环锁层级（Deadlock Freedom）：** 获取或等待 `zip_gate_mutex` 时**绝不同时持有 `cache_mutex`**；休眠切片期间**不持有任何互斥锁**；获取任一 Coordinator 锁仅通过 `arcx_coord_mutex_lock_or_poison()`（`trylock` + `<= 1 ms` 退避 + `5000 ms` 总限）。
+2. **失败、毒化与异常清理：** `arcx_zip_gate_acquire()` 返回取消后，健康路径下通过 `lock_or_poison` 依次归还 `BudgetPool` 预算、按 `(cache_key, start_epoch)` 仅删除自己登记的 `in_flight` 槽位、解锁并递增原子 `sf_budget_seq`；若任一节点遭遇 `POISONING`/`POISONED`，**绝不触碰故障失效锁**，零锁直接退出返回 `ARCX_ERR_INTERNAL`。
 3. **`OPEN-02` 红线继续原样保留：** 该闸门仅序列化 `Backend Manager` 内部 ZIP L4 能力探针，**绝不宣称已解决 `libarchive` 全局时区缓存竞态，亦不开放 `0.1` 多 `arcx_context` 并发 ZIP 归档读/写**。

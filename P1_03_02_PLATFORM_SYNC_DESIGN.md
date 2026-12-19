@@ -1,22 +1,26 @@
-# ARCX `P1-03-02` 跨平台同步原语设计规范（Platform Sync Abstraction — 第四轮审查修订版）
+# ARCX `P1-03-02` 跨平台同步原语与协调器并发协议设计规范（第五轮审查修订版）
 
-- **状态：** `PROPOSED_FOR_PREREQUISITE_REVIEW`（**仅设计文档修订，本轮不实现 Mutex / Condition Variable C 代码，不修改任何 `.c`/`.h` 源码，维持 30/30 导出符号与 `ARCX_API_FROZEN == 0`**）
-- **目标分支：** `phase1-p1-03-02-prerequisites`（第四轮修订基于 `15e123160f938b371c964d6b62b2da14bd48a7f3`）
-- **归属层：** 内部平台适配层 `src/libarcx/platform/platform.h`、`platform_posix.c`、`platform_win32.c`（**严禁被 `include/arcx/` 任何公共头包含，严禁暴露 OS 原语类型至公共 ABI**）
-- **服务目标：** 为未来 `P1-03-02` Backend Manager 的 **Single-Flight**、`<= 32 MiB` 全局协作预算池、`arcx_zip_probe_gate`、内部 cache/`in_flight` 协调及 `Coordinator Poisoned` 致命故障隔离提供**可线性化证明、无永久阻塞且可跨平台审计**的同步基础（彻底取代禁止使用的 `pthread_barrier_t`）。
+- **状态：** `PROPOSED_FOR_PREREQUISITE_REVIEW`（**仅设计文档修订，本轮不实现任何 `.c` / `.h` 源码，维持 30/30 导出符号与 `ARCX_API_FROZEN == 0`**）
+- **目标分支：** `phase1-p1-03-02-prerequisites`（第五轮修订基于 `5f0d230186fb122721be05a57fcc3fdac0fae33e`）
+- **归属层：** 内部平台适配层 [`src/libarcx/platform/platform.h`](src/libarcx/platform/platform.h)、`platform_posix.c`、`platform_win32.c` 与未来内部 Coordinator（**严禁暴露至 `include/arcx/` 公共头与导出表**）
+- **第五轮核心重构摘要：**
+  1. **P0-01 + P1-03（Poison-Aware Commit Admission 协议）：** 引入单一 32-bit 原子控制字 `coord_ctrl`（`Packed State [UNINIT/ACTIVE/DRAINING/POISONING/POISONED] + Active Commit Count`），全读写统一 `memory_order_seq_cst` / Win32 `InterlockedCompareExchange`，实现与无阻塞 `arcx_coord_mutex_lock_or_poison()` 正交的双层提交准入屏障与报告发布门禁；
+  2. **P0-02（废弃 Coordinator 路径的 Condition Variable 等待）：** 针对 `pthread_cond_timedwait` / `SleepConditionVariableSRW` 超时后须重取关联 Mutex 导致可能永久卡死 OS 内部的致命缺陷，**Coordinator 全路径（Single-Flight、BudgetPool、ZIP Gate、Shutdown）彻底废弃 `probe_cond` / `zip_gate_cond` / `cond_timedwait`**，改用**不依赖原 Coordinator Mutex 的原子通知代际 `notify_seq` + 单调有限切片休眠（Option B）+ Poison-Aware `trylock`**；
+  3. **P1-04（POSIX `attr_destroy` 措辞精确对齐 IEEE Std 1003.1-2017）：** 严格区分标准明文约定与 ARCX 主动防御隔离策略。
 
 ---
 
 ## 1. 设计目标、原生存储策略与选型依据
 
-### 1.1 直接原生存储（废弃 `void *opaque_ptr`）
-1. 在**严格私有**的内部头文件 [`src/libarcx/platform/platform.h`](src/libarcx/platform/platform.h) 中，于 `#if defined(_WIN32)` 分支引入 `#ifndef WIN32_LEAN_AND_MEAN` + `<windows.h>`，于 `#else` 分支引入 `<pthread.h>`；
-2. 直接在结构体内存储原生类型 **`SRWLOCK native;` / `CONDITION_VARIABLE native;`**（Win32）与 **`pthread_mutex_t native;` / `pthread_cond_t native;`**（POSIX），彻底消除 C11 `6.5p7` 严格别名与对齐失配风险，并在构建期以 `_Static_assert`（C11）补充结构语义核验；
-3. **公共头隔离门禁：** `include/arcx/*.h` 永远不得 `#include "platform/platform.h"` 或 `<windows.h>` / `<pthread.h>`；所有公共构建与消费者继续通过导出表及独立 `-std=c11`/`-std=c++17` 消费者校验（`T-SYNC-12`）。
+### 1.1 直接原生存储与私有头隔离
+1. 在**严格私有**的 [`src/libarcx/platform/platform.h`](src/libarcx/platform/platform.h) 中，`#if defined(_WIN32)` 引入 `#ifndef WIN32_LEAN_AND_MEAN` + `<windows.h>`，`#else` 引入 `<pthread.h>` 与 `<stdatomic.h>`；
+2. 直接存储原生 **`SRWLOCK native;` / `CONDITION_VARIABLE native;`**（Win32）与 **`pthread_mutex_t native;` / `pthread_cond_t native;`**（POSIX），消除 C11 `6.5p7` 严格别名与对齐风险（`_Static_assert` 核验）；
+3. **公共头隔离门禁：** `include/arcx/*.h` 永不 `#include "platform/platform.h"`、`<windows.h>`、`<pthread.h>` 或 `<stdatomic.h>`（`-std=c11`/`-std=c++17` 消费者校验，`T-SYNC-12`）。
 
-### 1.2 平台选型对照（绝不隐藏真实平台差异）
-- **POSIX：** `pthread_mutex_t`（显式 `PTHREAD_MUTEX_NORMAL` 属性；支持 `pthread_mutex_trylock`）+ `pthread_cond_t`（强制绑定 `CLOCK_MONOTONIC`）；
-- **Windows：** `SRWLOCK`（支持 `TryAcquireSRWLockExclusive`）+ `CONDITION_VARIABLE`（自 Windows Vista 原生内建、零内核句柄泄漏、严格非递归、支持 `SleepConditionVariableSRW`；**无 OS destroy syscall**，且**不得依赖未保证的内存布局或将 `memset()` 原始清零作为通用销毁手段**，详见 §3.3）。
+### 1.2 平台原语分工：**Coordinator 正式废弃 CondVar 等待**
+- **Mutex 层（Coordinator & 通用）：** POSIX `PTHREAD_MUTEX_NORMAL` + `pthread_mutex_trylock` / Win32 排他 `SRWLOCK` + `TryAcquireSRWLockExclusive`。**Coordinator 严禁直接调用阻塞式 `arcx_plat_mutex_lock()`**。
+- **Coordinator 等待层（Option B — 彻底替换 `probe_cond` / `zip_gate_cond`）：** 采用**无锁原子代际计数 `arcx_plat_atomic_u32 notify_seq` + 单调有限切片休眠 `arcx_plat_wait_slice_ms(slice_ms)`**（POSIX `clock_nanosleep(CLOCK_MONOTONIC, ...)` / Win32 `Sleep(slice_ms)`）+ `arcx_coord_mutex_lock_or_poison()`。**Coordinator 全路径 100% 不再持有或创建 `probe_cond` / `zip_gate_cond`!**
+- **通用底层 `arcx_plat_cond_*` 保留定位：** 仅作为内部平台层低阶测试/非 Poisoned 完整性原语（用于 `T-SYNC-04`–`09` 与 **`T-SYNC-13G` 超时重取竞争实证**），**Coordinator 源码禁止调用 `arcx_plat_cond_wait()` 或 `arcx_plat_cond_timedwait_ms()`**。
 
 ---
 
@@ -29,8 +33,11 @@
 #    define WIN32_LEAN_AND_MEAN
 #  endif
 #  include <windows.h>
+typedef struct arcx_plat_atomic_u32 { volatile LONG raw; } arcx_plat_atomic_u32;
 #else
 #  include <pthread.h>
+#  include <stdatomic.h>
+typedef struct arcx_plat_atomic_u32 { _Atomic uint32_t raw; } arcx_plat_atomic_u32;
 #endif
 
 typedef struct arcx_plat_mutex {
@@ -42,115 +49,86 @@ typedef struct arcx_plat_mutex {
     uint8_t initialized; /* Caller must zero-init ({0}) before first init */
 } arcx_plat_mutex;
 
+/* Note: arcx_plat_cond is retained ONLY as a low-level platform primitive
+ * (for T-SYNC-04..09 / T-SYNC-13G); BANNED in all Coordinator execution/shutdown paths! */
 typedef struct arcx_plat_cond {
 #if defined(_WIN32)
     CONDITION_VARIABLE native;
 #else
     pthread_cond_t native;
 #endif
-    uint8_t initialized; /* Caller must zero-init ({0}) before first init */
+    uint8_t initialized;
 } arcx_plat_cond;
 
-/* Init return postcondition invariant:
- *   0  -> success (obj->initialized == 1; caller owns destroy responsibility)
- *  -1  -> clean/uninitialized failure (obj == NULL or obj->initialized == 0; NO destroy needed;
- *         see §3.1 for secondary diagnostic when attr_destroy itself fails during pre-init cleanup)
- *  -2  -> native object STILL LIVE (already initialized, or *_init==0 then attr_destroy+rollback failed;
- *         obj->initialized == 1 preserved; caller MUST attempt destroy or quarantine!) */
 #define ARCX_PLAT_INIT_OK                         0
 #define ARCX_PLAT_INIT_ERR_CLEAN                 (-1)
 #define ARCX_PLAT_INIT_ERR_LIVE_ROLLBACK_FAILED  (-2)
 
 typedef enum arcx_plat_trylock_result {
-    ARCX_PLAT_TRYLOCK_ACQUIRED =  0, /* Exclusively acquired mutex; caller 100% owns unlock */
-    ARCX_PLAT_TRYLOCK_BUSY     =  1, /* Currently held by another owner; caller does NOT hold mutex */
-    ARCX_PLAT_TRYLOCK_ERROR    = -1  /* Precheck invalid or native trylock system error; NOT acquired */
+    ARCX_PLAT_TRYLOCK_ACQUIRED =  0, /* Exclusively acquired; caller 100% owns unlock */
+    ARCX_PLAT_TRYLOCK_BUSY     =  1, /* Held by another owner; caller does NOT hold mutex */
+    ARCX_PLAT_TRYLOCK_ERROR    = -1  /* Precheck invalid or native trylock system error; NOT held */
 } arcx_plat_trylock_result;
 
 typedef enum arcx_plat_wait_result {
-    ARCX_PLAT_WAIT_SIGNALED       =  0, /* Woken by signal/broadcast; mutex 100% RE-ACQUIRED */
-    ARCX_PLAT_WAIT_TIMEOUT        =  1, /* Timed out; mutex 100% RE-ACQUIRED */
-    ARCX_PLAT_WAIT_ERROR_PRECHECK = -1, /* Pre-wait arg/range/clock failure; OS wait NOT called; mutex STILL HELD */
-    ARCX_PLAT_WAIT_ERROR_NATIVE   = -2  /* Native OS wait returned non-timeout system error; mutex ownership INDETERMINATE */
+    ARCX_PLAT_WAIT_SIGNALED       =  0,
+    ARCX_PLAT_WAIT_TIMEOUT        =  1,
+    ARCX_PLAT_WAIT_ERROR_PRECHECK = -1, /* Pre-wait arg/range/clock failure; mutex STILL HELD */
+    ARCX_PLAT_WAIT_ERROR_NATIVE   = -2  /* Native OS wait system error; mutex ownership INDETERMINATE */
 } arcx_plat_wait_result;
 
+/* Sequential-consistency atomic helpers (identical C11 seq_cst & Win32 Interlocked semantics) */
+uint32_t arcx_plat_atomic_u32_load_seq(const arcx_plat_atomic_u32 *a);
+int      arcx_plat_atomic_u32_cas_seq(arcx_plat_atomic_u32 *a, uint32_t *expected, uint32_t desired);
+uint32_t arcx_plat_atomic_u32_inc_seq(arcx_plat_atomic_u32 *a);
+
+/* Mutex & Mutex-independent Wait Slice primitives */
 int arcx_plat_mutex_init(arcx_plat_mutex *m);
 int arcx_plat_mutex_destroy(arcx_plat_mutex *m);
 int arcx_plat_mutex_is_initialized(const arcx_plat_mutex *m);
-int arcx_plat_mutex_lock(arcx_plat_mutex *m);
+int arcx_plat_mutex_lock(arcx_plat_mutex *m); /* BANNED in Coordinator! Use lock_or_poison */
 arcx_plat_trylock_result arcx_plat_mutex_trylock(arcx_plat_mutex *m);
 int arcx_plat_mutex_unlock(arcx_plat_mutex *m);
+void arcx_plat_thread_yield(void);
+int  arcx_plat_wait_slice_ms(uint32_t slice_ms); /* Monotonic sleep [1..60000 ms]; 0=yield; -1 on OS sleep error */
 
+/* Low-level CondVar primitives (BANNED in Coordinator!) */
 int arcx_plat_cond_init(arcx_plat_cond *c);
 int arcx_plat_cond_destroy(arcx_plat_cond *c);
 int arcx_plat_cond_is_initialized(const arcx_plat_cond *c);
-arcx_plat_wait_result arcx_plat_cond_wait(arcx_plat_cond *c, arcx_plat_mutex *m); /* STRICTLY BANNED in Coordinator paths! */
-arcx_plat_wait_result arcx_plat_cond_timedwait_ms(
-    arcx_plat_cond *c,
-    arcx_plat_mutex *m,
-    uint32_t timeout_ms
-);
+arcx_plat_wait_result arcx_plat_cond_wait(arcx_plat_cond *c, arcx_plat_mutex *m);
+arcx_plat_wait_result arcx_plat_cond_timedwait_ms(arcx_plat_cond *c, arcx_plat_mutex *m, uint32_t timeout_ms);
 int arcx_plat_cond_signal(arcx_plat_cond *c);
 int arcx_plat_cond_broadcast(arcx_plat_cond *c);
-void arcx_plat_backoff_sleep_ms(uint32_t ms); /* Yield + bounded sleep (1 ms) for Poison-aware trylock loop */
 ```
 
-### 2.1 POSIX `pthread_*` 错误返回与唯一 TLS 错误传递规则
-
-**明确标准事实：** 下述全部 POSIX `pthread` 接口**直接以函数 `int` 返回值给出 `0` 或正整数 `errno` 错误码，从不自动设置线程局部 `errno`**；绝对禁止假定它们会修改 `errno`：
-1. `pthread_mutexattr_init`
-2. `pthread_mutexattr_settype`
-3. `pthread_mutex_init`
-4. `pthread_mutex_destroy`
-5. `pthread_mutex_lock` / `pthread_mutex_trylock`
-6. `pthread_mutex_unlock`
-7. `pthread_condattr_init`
-8. `pthread_condattr_setclock`
-9. `pthread_cond_init`
-10. `pthread_cond_destroy`
-11. `pthread_cond_wait`
-12. `pthread_cond_timedwait`
-*(注：`pthread_cond_signal` 与 `pthread_cond_broadcast` 同样直接返回 `int` 错误号而不设置 `errno`。)*
-
-**全平台唯一确定错误传递方案（兼容 `arcx_plat_capture_os_error()`）：**
-- **规则 1（进入前零过期错误）：** 任何同步封装函数在进入校验或 OS 调用前按需覆盖自身返回路径错误（绝不把前序无关系统调用残留的 `errno`/`GetLastError()` 透传给调用方）：
-  - **POSIX 前置参数校验失败**（`NULL`、未初始化、重复初始化、`timeout_ms > 60000u`）：显式置 **`errno = EINVAL;`** 后返回 `-1` / `-2` / `ARCX_PLAT_WAIT_ERROR_PRECHECK (-1)` / `ARCX_PLAT_TRYLOCK_ERROR (-1)`；
-  - **Win32 前置参数校验失败**：显式调用 **`SetLastError(ERROR_INVALID_PARAMETER);`** 后返回对应错误码。
-- **规则 2（POSIX `pthread_*` 显式写回 `errno`）：**
-  - `pthread_mutex_trylock(&m->native)`：返回 `0` -> `ARCX_PLAT_TRYLOCK_ACQUIRED`；返回 `EBUSY` -> 置 `errno = EBUSY`（正常争用路径）返 `ARCX_PLAT_TRYLOCK_BUSY`；其余非 `0` 错误 -> 置 `errno = rc` 返 `ARCX_PLAT_TRYLOCK_ERROR (-1)`；
-  - `pthread_cond_timedwait` 返回 `ETIMEDOUT` -> 置 `errno = 0;` 返 `ARCX_PLAT_WAIT_TIMEOUT`；
-  - 其余**任何** `rc != 0` 失败分支 -> 保存 `saved_rc = rc`，完成对应清理后按 §3.1 规则写回 `errno`。
-- **规则 3（`clock_gettime` 在 `timedwait_ms` 前清 `errno`）：** `errno = 0;` 后再调用 `clock_gettime(CLOCK_MONOTONIC, &now)`，非 `0` 则返 `ARCX_PLAT_WAIT_ERROR_PRECHECK (-1)`（兜底 `errno = EIO`）；`time_t` 加法溢出置 `errno = EOVERFLOW` 返 `ARCX_PLAT_WAIT_ERROR_PRECHECK (-1)`。
-- **规则 4（Win32 失败隔离）：** `TryAcquireSRWLockExclusive(&m->native)` 非 0 -> `ACQUIRED`，`0` -> `BUSY`；`SleepConditionVariableSRW` 前执行 `SetLastError(ERROR_SUCCESS);`，返回 `FALSE` 且 `GetLastError() == ERROR_TIMEOUT` -> `TIMEOUT`，其余非超时返回恢复 `err`（零兜底 `ERROR_GEN_FAILURE`）并返 **`ARCX_PLAT_WAIT_ERROR_NATIVE (-2)`**。
-- **规则 5（调用方读取铁律）：** 收到错误后立即调用 `arcx_plat_capture_os_error(&dom, &os_code)`，确保采集到的 OS 错误码绝不过期。
+### 2.1 POSIX `pthread_*` 与系统休眠错误传递规则
+1. **12+2 `pthread_*` API 不设置 `errno`：** 全部直接返回 `int` 错误号，封装层必须在局部清理后显式写回 `errno = saved_rc`（超时返回 `ETIMEDOUT` 置 `errno = 0`）。前置参数校验错 POSIX 置 `errno = EINVAL`、Win32 置 `SetLastError(ERROR_INVALID_PARAMETER)`。
+2. **`arcx_plat_wait_slice_ms(slice_ms)` 错误语义（Fail-Closed）：**
+   - `slice_ms == 0u || slice_ms > 60000u` -> 参数错（`0u` 可约定立即返回或仅允许 `[1..60000]`；固定：`slice_ms == 0` 调 `yield` 返 `0`，`slice_ms > 60000u` 置 `EINVAL`/`ERROR_INVALID_PARAMETER` 返 `-1`）；
+   - **POSIX：** 使用 `clock_nanosleep(CLOCK_MONOTONIC, 0, &req, &rem)`；若返回 **`EINTR`**：计算单调剩余时间继续睡满本切片（或返回 `0` 交由外层立即提前察觉 `POISONED`/cancel——后者更优：允许 `EINTR` 早醒返 `0` 令外层立刻复查原子控制字，零死循环）；若返回非 `0` 且非 `EINTR`（如 `EINVAL`/`ENOTSUP`）-> `errno = rc`，**返回 `-1`（外层立即 Fail-Closed 触发 `POISONED` 或 `ARCX_ERR_INTERNAL`）**！
+   - **Win32：** `Sleep(slice_ms)`（`void` 无失败返回，前提已在入口拦截 `slice_ms > 60000u` 与 `INFINITE`）。
 
 ---
 
-## 3. 初始化、属性销毁回滚与销毁生命周期（POSIX & Windows 分层严格规范）
+## 3. POSIX / Windows 生命周期与 `attr_destroy` 精确规范
 
-### 3.1 POSIX 属性销毁失败时的回滚语义与双重失败隔离（含第四轮 §4 补充审计）
+### 3.1 POSIX 初始化回滚与 `pthread_*attr_destroy` 双重失败（P1-04 精确对齐 IEEE Std 1003.1-2017）
 
-逐项核对 `pthread_mutexattr_destroy`、`pthread_condattr_destroy`、`pthread_mutex_init` 与 `pthread_cond_init`：
-
-1. **入口守卫：** `obj == NULL` -> `errno = EINVAL`，返 `-1`；`obj->initialized != 0`（向已活对象重复调 `init`）-> 严禁覆盖原 `native`，`errno = EINVAL`，返 **`-2`** 并保持 `obj->initialized == 1`。
-2. **`*_init == 0` 成功后，`pthread_*attr_destroy` 失败（保留第三轮严格回滚方案）：**
-   - `pthread_mutex_init` / `pthread_cond_init` 返回 `0` 时**立即置 `obj->initialized = 1`**（此时原生对象已存活，**绝不允许未确认销毁前清 `0`**）；
-   - 若随后 `pthread_*attr_destroy(&attr)` 返回 `rc_ad != 0`：保存 `saved_attr_err = rc_ad`，立刻调用 **`rc_del = pthread_*_destroy(&obj->native)`** 回滚：
-     - **回滚 `rc_del == 0`：** 确认原生对象已回收 -> 清 **`obj->initialized = 0`**，置 `errno = saved_attr_err`，返 **`-1`**（调用者无需再销毁）；
-     - **回滚 `rc_del != 0`（如 `EBUSY`）：** **保留 `obj->initialized = 1`**（严禁错误清 `0`！），置 `errno = rc_del`，返 **`-2`**（配合 `*_is_initialized(obj) == 1` 双向确证对象仍存活，必须后续销毁或隔离）。
-3. **补充审计：主失败（属性配置 / 原生 `*_init` 失败）之后，`pthread_*attr_destroy(&attr)` 本身也失败的“双重失败”处理（第四轮 §4 强制修订）：**
-   - **触发条件：** Step 2（`pthread_mutexattr_settype` / `pthread_condattr_setclock`）或 Step 3（`pthread_mutex_init` / `pthread_cond_init`）已失败返回 `saved_primary_rc != 0`，随后在清理栈上局部 `attr` 时，`int rc_ad = pthread_*attr_destroy(&attr)` **自身也返回 `rc_ad != 0`**！
-   - **POSIX.1-2017 语义依据：** 依据 IEEE Std 1003.1-2017，若 `pthread_mutexattr_destroy` / `pthread_condattr_destroy` 返回非 `0` 错误（如 `EINVAL` 或实现内部故障），该局部 `attr` 对象的状态被规范定性为**未定义 / 不可用（unspecified / indeterminate）**：
-     - 禁止在未重新 `attr_init` 前再次使用该 `attr`；
-     - **严禁对其再次重复调用 `pthread_*attr_destroy(&attr)`**（防双重释放 / UB）；
-     - 若某些 POSIX 实现内部为 `attr` 挂接了额外资源，则在 `rc_ad != 0` 时该属性资源**未被确认释放**。
-   - **强制处理与隔离策略（禁止 `(void)pthread_*attr_destroy(&attr)` 静默忽略并宣称“100% 零泄漏”）：**
-     1. **严禁伪造清理结论：** 绝不能简单写 `(void)pthread_*attr_destroy(&attr)` 然后对外宣称“资源已完全清理”；必须显式检查 `int rc_ad = pthread_*attr_destroy(&attr)` 的返回值；
-     2. **属性对象状态隔离：** `attr` 严格限定为函数作用域内局部自动变量（绝不逃逸或共享）；发生 `rc_ad != 0` 后，将其定性为 **隔离废弃（`ATTR_INDETERMINATE_ABANDONED`）**，立即离开作用域且禁再调用任何 `pthread_*attr_*` API；
-     3. **主对象 `obj` 状态准确保持：** 因主路径 `settype`/`setclock`/`*_init` 已失败，`obj->native` 从未成功创建，故 `obj->initialized` 必须继续准确维持 **`0`**（绝不误置 `1` 诱使调用者对未构造 `obj->native` 调用 `pthread_*_destroy` 产生 UB）；
-     4. **双错误上报通道：** 函数保留主错误码 `errno = saved_primary_rc` 并返回 `-1`（对 `obj` 自身无需调用 `destroy`），同时**必须**向内部诊断/审计接口上报次级属性销毁失败（记录 `secondary_attr_destroy_rc = rc_ad` 与隔离事件计数；在 `init` 审计/单元测试中允许断言捕获该二次失败而非掩盖），如实披露潜在属性资源滞留风险。
-
-#### POSIX Mutex / Condition 初始化与双重失败状态转换图
+1. **保留第三轮 `*_init == 0` 成功后 `attr_destroy != 0` 原生回滚机制：**
+   - `pthread_mutex_init` / `pthread_cond_init` 返回 `0` 时立即置 `obj->initialized = 1`；若随后 `pthread_*attr_destroy(&attr)` 返回 `rc_ad != 0`（记 `saved_attr_err = rc_ad`），立刻调用 `rc_del = pthread_*_destroy(&obj->native)`：
+     - `rc_del == 0` -> 确认原生对象已回收，清 `obj->initialized = 0`，`errno = saved_attr_err`，返 `-1`（无需调用方再销毁）；
+     - `rc_del != 0` -> **严禁清零！保持 `obj->initialized = 1`**，`errno = rc_del`，返 `-2`（配合 `_is_initialized() == 1` 明确对象仍存活，调用方必须处理或隔离）。
+2. **主失败后 `pthread_*attr_destroy` 双重失败的“标准 vs 策略”明确分层（P1-04 校准）：**
+   - **IEEE Std 1003.1-2017（POSIX.1-2017）明文规定：**
+     1. `pthread_mutexattr_destroy()` / `pthread_condattr_destroy()` 成功返回 `0`，失败直接返回非零错误号（不设置 `errno`）；
+     2. 已成功销毁的属性对象若未重新 `*_init` 而再被使用，行为未定义（UB）；
+     3. **标准未明确保证的事项：** POSIX.1-2017 **没有**规定当 `pthread_*attr_destroy()` 自身返回非零错误时属性对象的内部状态必定完整释放，也**没有**规定对其再次调用 `destroy` 是否安全可恢复。
+   - **ARCX 自行选择的防御隔离策略（明确区分，不冒充标准保证）：**
+     1. **严禁使用 `(void)pthread_*attr_destroy(&attr)` 静默丢弃错误并宣称“属性资源必定 100% 清理”；**
+     2. 一旦在配置或 `*_init` 失败（`saved_primary_rc`）后的清理中观察到 `rc_ad = pthread_*attr_destroy(&attr) != 0`：ARCX 主动将该作用域局部 `attr` 标记为 **本地不可再复用并孤立废弃（`ATTR_CLEANUP_UNCONFIRMED`）**，**绝不第二次调用 `pthread_*attr_destroy(&attr)`**（防重复销毁触发未定义行为）；
+     3. 因主路径 `obj->native` 从未建立，`obj->initialized` 准确维持 `0`（不诱导上层对未初始化 `obj->native` 调 `pthread_*_destroy`），保留主错误 `errno = saved_primary_rc` 返 `-1`；
+     4. **保留次级错误并诚实披露资源风险：** 通过内部次级诊断记录槽/计数器保存 `secondary_attr_destroy_rc = rc_ad`，如实报告“此局部属性对象若在特定 libc 实现下持有内部附加资源，其释放未被确认”。
 
 ```mermaid
 stateDiagram-v2
@@ -161,161 +139,173 @@ stateDiagram-v2
     ATTR_CREATED --> ATTR_CONFIGURED: "settype(NORMAL) / setclock(MONOTONIC) == 0"
     ATTR_CREATED --> CLEANUP_ATTR_ON_ERR: "settype / setclock != 0 (saved_primary_rc)"
 
-    ATTR_CONFIGURED --> NATIVE_LIVE: "pthread_*_init(&obj->native, &attr) == 0 [SET initialized=1]"
+    ATTR_CONFIGURED --> NATIVE_LIVE: "pthread_*_init == 0 [SET init=1]"
     ATTR_CONFIGURED --> CLEANUP_ATTR_ON_ERR: "pthread_*_init != 0 (saved_primary_rc)"
 
-    CLEANUP_ATTR_ON_ERR --> INIT_FAIL_CLEAN: "pthread_*attr_destroy == 0 -> return -1 (init=0, attr freed)"
-    CLEANUP_ATTR_ON_ERR --> INIT_FAIL_ATTR_LEAK_ISOLATED: "pthread_*attr_destroy != 0 (rc_ad) -> report secondary err, abandon attr (NO retry), keep init=0, return -1"
+    CLEANUP_ATTR_ON_ERR --> INIT_FAIL_CLEAN: "attr_destroy == 0 -> return -1 (init=0)"
+    CLEANUP_ATTR_ON_ERR --> ATTR_CLEANUP_UNCONFIRMED: "attr_destroy != 0 (rc_ad) -> log secondary err, NO retry destroy, keep init=0, return -1"
 
-    NATIVE_LIVE --> READY: "pthread_*attr_destroy(&attr) == 0 -> return 0 (init=1)"
-    NATIVE_LIVE --> ROLLBACK_NATIVE: "pthread_*attr_destroy != 0 (saved_attr_err)"
+    NATIVE_LIVE --> READY: "attr_destroy == 0 -> return 0 (init=1)"
+    NATIVE_LIVE --> ROLLBACK_NATIVE: "attr_destroy != 0 (saved_attr_err)"
 
-    ROLLBACK_NATIVE --> INIT_FAIL_CLEAN: "pthread_*_destroy(&native) == 0 [SET initialized=0, errno=saved_attr_err] -> return -1"
-    ROLLBACK_NATIVE --> LIVE_ROLLBACK_FAILED: "pthread_*_destroy != 0 [KEEP initialized=1, errno=rc_del] -> return -2"
-
-    READY --> UNINIT: "destroy() confirmed rc == 0 [SET initialized=0]"
-    READY --> READY: "destroy() rc != 0 (EBUSY) [KEEP initialized=1] -> return -1"
+    ROLLBACK_NATIVE --> INIT_FAIL_CLEAN: "pthread_*_destroy == 0 [SET init=0, errno=saved_attr_err] -> return -1"
+    ROLLBACK_NATIVE --> LIVE_ROLLBACK_FAILED: "pthread_*_destroy != 0 [KEEP init=1, errno=rc_del] -> return -2"
 ```
 
-#### POSIX 初始化与回滚全路径状态转换表（含双重失败分支）
-
-| 阶段 / 触发事件 | 前态 `initialized` | 动作、属性处置与清理结论 | 终态 `initialized` | 返回值 & `errno` / 诊断 | 调用者对 `obj` 后续要求 |
-|---|---|---|---|---|---|
-| `obj == NULL` / 重复 `init` | N/A / `1` | 拒写，不覆既有 `native` | N/A / **`1`** | `-1` / **`-2`** (`EINVAL`) | 无需 / 原主流程负责销毁 |
-| `pthread_*attr_init` 失败 | `0` | 无 `attr` 创建 | **`0`** | `-1` (`errno = rc`) | **无需销毁** |
-| `settype`/`setclock`/`*_init` 失败 -> `attr_destroy == 0` | `0` | 确认局部 `attr` 释放干净 | **`0`** | `-1` (`errno = saved_primary_rc`) | **无需销毁** |
-| `settype`/`setclock`/`*_init` 失败 -> **`attr_destroy != 0`（双重失败）** | `0` | **`attr` 状态不确定 -> 隔离废弃禁二次销毁；禁止宣称完全清理！** | **`0`** | `-1` (`errno = saved_primary_rc` + **次级诊断记录 `rc_ad`**) | **对 `obj` 无需调 `destroy`（`native` 未建），但须诚实记录属性滞留告警** |
-| `*_init == 0` 且 `attr_destroy == 0` | `0` -> `1` | 完整成功 | **`1`** | `0` | **用完必须调 `destroy`** |
-| `*_init == 0` 但 `attr_destroy` 失败 -> **回滚 `destroy == 0`** | `0` -> `1` -> `0` | 确认 `pthread_*_destroy == 0` | **`0`** | `-1` (`errno = saved_attr_err`) | **已确认回收，无需销毁** |
-| `*_init == 0` 但 `attr_destroy` 失败 -> **回滚 `destroy != 0`** | `0` -> `1` | **严禁清零！保留真实活状态** | **`1`** | `-2` (`errno = rc_del`) | **仍存活！需解除占用后销毁或隔离** |
-
-### 3.2 Mutex 与 Condition Variable 跨平台契约摘要（Unlock 硬前置条件 & POSIX 销毁语义）
-
-| 维度 | POSIX (`pthread_mutex_t` / `pthread_cond_t`) | Windows (`SRWLOCK` / `CONDITION_VARIABLE`) | 统一契约 |
-|---|---|---|---|
-| **Mutex 锁类型 & `trylock`** | `PTHREAD_MUTEX_NORMAL` + `pthread_mutex_trylock` | 原生排他 `SRWLOCK` + `TryAcquireSRWLockExclusive` | 严格非递归；支持无阻塞试探加锁 |
-| **Mutex `unlock()`** | `PTHREAD_MUTEX_NORMAL` 未持有解锁为 **UB** | `ReleaseSRWLockExclusive` 返回 `void`，未持有释放为 **UB** | **调用方硬前置条件（当前线程独占持有且 1:1 配对）**；`NULL`/`!initialized` 返 `-1` |
-| **Normal Destroy** | 先调 `rc = pthread_*_destroy`：`rc == 0` 方清 `initialized = 0`；`EBUSY` 保留 `1` 返 `-1` | 见 **§3.3**（无 syscall；零 `memset`；仅清 `initialized = 0`） | 销毁失败保留真实状态；`POISONED` 禁常规销毁 |
-
-### 3.3 Windows 原生同步对象（`SRWLOCK` / `CONDITION_VARIABLE`）生命周期策略
-
-1. **无 Win32 Destroy Syscall：** Windows `SRWLOCK` / `CONDITION_VARIABLE` 无内核句柄、无 `Destroy*` API，亦无系统级 `EBUSY` 探测。
-2. **禁止依赖未保证内存布局与 `memset()` 原始清零：** Microsoft SDK 视内部位域为不透明实现细节；**严禁**在通用 `destroy` 中调用 `memset(&m->native, 0, ...)` / `memset(&c->native, 0, ...)` 作为销毁步骤，亦不得假设全零等于安全销毁。
-3. **退出前门禁与标记清理：** 仅当确认所有使用者和等待者已完全退出（正常排空 `in_flight == 0 && waiters == 0 && active == 0`；`POISONED` 下禁止）后，Win32 `destroy` 仅置 `initialized = 0` 返 `0`，不触碰 `native` 字节。
-4. **重新初始化强制规则：** 从 `initialized == 0` 再次初始化时**必须**显式调用 **`InitializeSRWLock(&m->native)`** / **`InitializeConditionVariable(&c->native)`**，再置 `initialized = 1`。
+### 3.2 Windows 原生对象（`SRWLOCK` / `CONDITION_VARIABLE`）生命周期策略
+1. 无 Win32 `DestroySRWLock` / `DestroyConditionVariable` syscall，亦无 `EBUSY` 探测；
+2. **严禁**依赖内部内存布局，**严禁**在通用 `destroy` 中将 `memset(&obj->native, 0, sizeof(obj->native))` 作为销毁必要步骤；
+3. 仅在确认所有持有者与等待者完全退出（`POISONED` / `QUARANTINED` 禁销毁）后，清包装生命周期标记 `initialized = 0`；
+4. 重新初始化时**必须**显式调用 **`InitializeSRWLock(&m->native)`** / **`InitializeConditionVariable(&c->native)`**。
 
 ---
 
-## 4. 消除 TOCTOU 竞态：Poison-Aware 锁获取、线性化证明与 Wait 全路径审计（第四轮 §1–§2 核心修正）
+## 4. P0-01 + P1-03：Poison-Aware 提交准入线性化协议与 `coord_ctrl` 内存模型
 
-### 4.1 原先 TOCTOU 竞态根因分析
+### 4.1 为什么“加一次 `atomic_load` 检查”仍然失败？
+第四轮方案中，Poisoned 触发方不持有 `cache_mutex`，直接写 `coord_state = POISONED`；而 Thread A 持有 `cache_mutex` 后先检 `coord_state == ACTIVE`，随后暂停在写缓存前，恢复后继续写入共享缓存——因为单靠一次前置 load 与后续非原子写内存之间没有互斥或原子准入计数，Thread A 无法阻止在写缓存期间 `coord_state` 已变更为终态 `POISONED`。
 
-原三轮方案在入口与 L4 后提交阶段先执行 `atomic_load(coord_state) == ACTIVE`，再调用普通阻塞式 `arcx_plat_mutex_lock(&cache_mutex)`。两者非原子，导致以下致命交错：
-1. **入口锁 TOCTOU（场景 A）：** Thread A 读取 `coord_state == ACTIVE`，暂停于调用 `mutex_lock` 前 -> Thread B 在 `cond_timedwait_ms` 返回 `ARCX_PLAT_WAIT_ERROR_NATIVE (-2)`（锁 `INDETERMINATE`，**可能仍处于已锁/损坏状态且 Thread B 被禁止 `unlock`**），随即原子将 `coord_state` 置为 `POISONED` -> Thread A 恢复并进入普通阻塞式 `arcx_plat_mutex_lock(&cache_mutex)` -> **若该互斥锁仍由 Thread B 持有，Thread A 永久死等，永远无法读到已经变更为 `POISONED` 的状态！**
-2. **L4 后缓存提交 TOCTOU（场景 B）：** Thread A 在无锁状态完成 L4 微探针，读 `coord_state == ACTIVE` 后暂停于重获取 `cache_mutex` 前（或进入临界区准备提交全局缓存前）-> Thread B 触发 `NATIVE` 错误并置 `coord_state = POISONED` -> Thread A 恢复后若走阻塞 `lock`，要么永久卡死，要么在状态已毒化时继续向全局缓存或 `in_flight` 提交失效/不完整账目。
+### 4.2 选定协议：`Packed Atomic State + Active Commit Count`（32-bit `coord_ctrl`）
 
-### 4.2 选定方案：Poison-Aware Mutex 获取原语（`trylock` + 状态重检 + 有界退避）
+Coordinator 持有一个独立于所有互斥锁的 **32-bit 唯一原子控制字 `arcx_plat_atomic_u32 coord_ctrl`**：
 
-针对 Coordinator 的 `cache_mutex` 与 `zip_gate_mutex`，**彻底禁止直接调用无边界阻塞式 `arcx_plat_mutex_lock()`**，统一替换为内部辅助函数 **`arcx_coord_mutex_lock_or_poison(coord, mutex, opt_ctx)`**：
-
-```c
-/* Pseudocode in internal coordinator — NEVER blocks permanently on poisoned mutex */
-arcx_coord_lock_status arcx_coord_mutex_lock_or_poison(
-    arcx_backend_coordinator *coord,
-    arcx_plat_mutex *mutex,
-    arcx_context *opt_ctx /* Optional; NULL during shutdown/no-ctx paths */
-) {
-    uint32_t spin_iter = 0;
-    for (;;) {
-        /* Step 1: Pre-trylock poisoned barrier */
-        int32_t s = atomic_load_explicit(&coord->coord_state, memory_order_acquire);
-        if (s == ARCX_COORD_POISONED) {
-            return ARCX_COORD_LOCK_POISONED;
-        }
-        /* Optional deadline/cancel check via ctx during contention */
-        if (opt_ctx != NULL && checkpoint_cancelled_or_timeout(opt_ctx)) {
-            return ARCX_COORD_LOCK_CTX_ABORT;
-        }
-
-        /* Step 2: Non-blocking trylock (pthread_mutex_trylock / TryAcquireSRWLockExclusive) */
-        arcx_plat_trylock_result tr = arcx_plat_mutex_trylock(mutex);
-        if (tr == ARCX_PLAT_TRYLOCK_ACQUIRED) {
-            /* Step 3 (MANDATORY post-lock state re-check!):
-             * Caller 100% deterministically OWNS mutex because trylock returned ACQUIRED! */
-            int32_t s_after = atomic_load_explicit(&coord->coord_state, memory_order_acquire);
-            if (s_after == ARCX_COORD_POISONED) {
-                arcx_plat_mutex_unlock(mutex); /* SAFE: guaranteed 1:1 lock ownership */
-                return ARCX_COORD_LOCK_POISONED;
-            }
-            return ARCX_COORD_LOCK_HELD; /* Lock 100% HELD and Coordinator confirmed NOT POISONED */
-        }
-
-        if (tr == ARCX_PLAT_TRYLOCK_ERROR) {
-            /* Native trylock itself failed (not EBUSY): capture OS err & latch POISONED */
-            coord_capture_err_and_latch_poison(coord);
-            return ARCX_COORD_LOCK_POISONED;
-        }
-
-        /* Step 4 (tr == ARCX_PLAT_TRYLOCK_BUSY): Lock currently held by another thread.
-         * Either a healthy thread is in a microsecond CS (will release momentarily),
-         * OR a faulted thread exited wait with INDETERMINATE and is latching/latched POISONED.
-         * Re-check state immediately, then bounded yield / 1 ms backoff! */
-        if (atomic_load_explicit(&coord->coord_state, memory_order_acquire) == ARCX_COORD_POISONED) {
-            return ARCX_COORD_LOCK_POISONED;
-        }
-        if (spin_iter < 4u) {
-            spin_iter++;
-            arcx_plat_thread_yield(); /* sched_yield() / SwitchToThread() */
-        } else {
-            arcx_plat_backoff_sleep_ms(1u); /* Finite <= 1 ms sleep; NEVER unconditional OS lock wait */
-        }
-    }
-}
+```text
+ 31   29 28                                                      0
++-------+---------------------------------------------------------+
+| state |                  active_commits (29-bit)                |
++-------+---------------------------------------------------------+
+state 编码 (state_val << 29):
+  0 = ARCX_COORD_UNINIT       (未初始化 / Clean Destroyed 后可复用)
+  1 = ARCX_COORD_ACTIVE       (健康运行态，允许新提交准入)
+  2 = ARCX_COORD_DRAINING     (关闭排空态，拒绝新提交准入，等待 active_commits 归 0)
+  3 = ARCX_COORD_POISONING    (已触发毒化！拒绝一切新读/新锁/新提交/新报告交付；等待既已准入之微秒级写完成归零)
+  4 = ARCX_COORD_POISONED     (终态不可恢复隔离态：active_commits 必定 == 0，永不产生新写)
+  5 = ARCX_COORD_QUARANTINED  (Shutdown BUSY 超时隔离态，禁止对其调 pthread_*_destroy)
 ```
 
-### 4.3 线性化证明与并发交错完全性（Linearization Proof）
+```mermaid
+stateDiagram-v2
+    [*] --> UNINIT: "state=0, commits=0"
+    UNINIT --> ACTIVE: "Init OK -> (ACTIVE, 0)"
+    ACTIVE --> ACTIVE: "begin_commit CAS: (ACTIVE, c)->(ACTIVE, c+1); end_commit CAS: ->(ACTIVE, c-1)"
+    ACTIVE --> DRAINING: "Shutdown: CAS (ACTIVE, c)->(DRAINING, c)"
+    ACTIVE --> POISONED: "Poison trigger when commits==0: CAS (ACTIVE, 0)->(POISONED, 0)"
+    ACTIVE --> POISONING: "Poison trigger when commits>0: CAS (ACTIVE, c)->(POISONING, c)"
+    DRAINING --> DESTROYED: "commits==0 & in_flight==0 -> destroy==0"
+    DRAINING --> POISONED: "Poison trigger when commits==0: CAS (DRAINING, 0)->(POISONED, 0)"
+    DRAINING --> POISONING: "Poison trigger when commits>0: CAS (DRAINING, c)->(POISONING, c)"
+    DRAINING --> QUARANTINED: "Shutdown BUSY/Timeout (no wait forever)"
+    POISONING --> POISONED: "Last end_commit CAS: (POISONING, 1)->(POISONED, 0)"
+    POISONED --> POISONED: "Terminal invariant: commits==0 forever, ZERO writes"
+    QUARANTINED --> QUARANTINED: "Terminal invariant: NO destroy"
+```
 
-**不变量与前提（全部由 §4.2–§4.4 结构性保证）：**
-- **(P1) 唯一永久持锁源：** Coordinator 的两把叶锁（`cache_mutex` / `zip_gate_mutex`）保护区仅含内存态微秒级查表、预算加减与槽位登记，**严禁持锁执行 L4、文件 I/O、休眠或交叉请求另一把锁**；任何健康持锁线程必定在有限微秒内调用 `unlock()` 释放锁。
-- **(P2) 错误路径即刻无锁毒化：** 唯一允许不调用 `unlock()` 退出持锁路径的情形，是 `cond_timedwait_ms`（或内部故障）返回 **`ARCX_PLAT_WAIT_ERROR_NATIVE (-2)`**；该路径在返回后**不申请任何锁、不分配内存**，直接执行 `atomic_store_explicit(&coord->coord_state, ARCX_COORD_POISONED, memory_order_seq_cst)`（全局线性化点 `T_poison`）。
-- **(P3) 非阻塞原子试探：** `pthread_mutex_trylock` 与 `TryAcquireSRWLockExclusive` 在所有合法实现上均为非阻塞操作，遇到 `EBUSY` / `0` 在有限机器指令内立刻返回，**永不阻塞在目标互斥锁的等待队列上**。
+### 4.3 C11 内存模型与 POSIX / Win32 原子操作清单（P1-03 规范）
 
-**全交错穷举证明（证明任一线程永不永久阻塞在已 `POISONED` 的 Coordinator 上）：**
-- **交错 1（TOCTOU A/B — 先见 `ACTIVE`，暂停，后变 `POISONED`，锁仍被故障线程持有）：**
-  Thread A 恢复后调 `trylock` -> 因锁被持有，**非阻塞**返 `BUSY (1)` -> 紧接读取 `coord_state`（因 `T_poison` 使用 `seq_cst`，`load_acquire` 必然观测到 `POISONED`）-> 立即退出返回 `ARCX_COORD_LOCK_POISONED`（0 阻塞、0 `unlock` 调用）。
-- **交错 2（TOCTOU C — `trylock` 与 `T_poison` 交错，锁恰好未被故障线程持有导致 `trylock` 返回 `ACQUIRED`）：**
-  Thread A 的 `trylock` 返回 `ACQUIRED (0)` -> **Thread A 本身通过此次 `trylock` 严格获得确定性独占所有权** -> 立即执行 Step 3 持锁重检 `coord_state == POISONED` -> Thread A **确定性安全调用 `arcx_plat_mutex_unlock(mutex)`** 并退出返 `ARCX_COORD_LOCK_POISONED`（绝非盲目解锁未知锁，且零共享数据修改）。
-- **交错 3（时序窗口 — Thread B 刚返回 `WAIT_ERROR_NATIVE (-2)` 尚未执行到 `T_poison`，Thread A 先读 `ACTIVE` 并见 `BUSY`）：**
-  Thread A 进入 Step 4 `yield` / `1 ms` 有界退避循环；由于 Thread B 在 (P2) 下**无条件、无阻塞**地在数条指令内到达 `T_poison`（或其余健康持锁线程在微秒级临界区结束后必定释放锁），在有限时间内必发生以下二者之一：**a)** Thread A 在下一次（`<= 1 ms`）循环读到 `coord_state == POISONED` 并退出；或 **b)** 锁释放后 Thread A 拿到 `trylock`，并于 Step 3 见 `POISONED` 后安全解锁退出。
-- **交错 4（线性化点 `T_poison` 与正在执行的临界区、缓存提交的先后关系）：**
+**彻底消除 `store_seq_cst` 与 `load_acquire` 混用问题：** 依照 ISO/IEC 9899:2011 §7.17.3，当仅用 `store_seq_cst` 配对 `load_acquire` 时，`load_acquire` 并不进入全局顺序一致性全序 `S`。**本协议强制规定：`coord_ctrl` 的全部读（`load`）与读-改-写（`CAS`）在 POSIX 与 Win32 下均采用严格顺序一致性语义（`memory_order_seq_cst`）：**
 
-| 操作与 `T_poison` 的相对顺序 | 临界区状态与动作语义 | 允许完成 / 必须拒绝结论 |
-|---|---|---|
-| **查询与 `*out_report` 交付均发生在 `T_poison` 之前** | 完整持锁建槽、健康 L4、持锁提交并已解锁交付调用方 | **允许完成**；既已交付的不可变 `report` 快照继续只读有效并可正常 `report_free()` |
-| **`trylock` 发生在 `T_poison` 之后（或刚拿锁在 Step 3 见 `POISONED`）** | 尚未开始修改共享表 / 尚未写入缓存 | **必须拒绝**；若 `trylock == ACQUIRED` 则立即安全 `unlock()`；禁止读/写共享状态、禁止启动或提交 L4 |
-| **锁外刚完成 L4，准备回写全局缓存时遇到 `T_poison`** | `arcx_coord_mutex_lock_or_poison` 见 `POISONED` 直接失败 | **必须拒绝提交！** 跳过加锁（绝不硬等可能被故障线程持有的 `cache_mutex`），丢弃 L4 结果，销毁私有 `struct archive *`，返 `ARCX_ERR_INTERNAL` (`*out_report = NULL`) |
-| **健康线程已在 `T_poison` 前拿到 `cache_mutex` 准备提交全局缓存** | **强提交门禁：** 在修改全局缓存/`in_flight` 前在锁内再查 `atomic_load_acquire(&coord_state)`：<br>a) 若此时已见 `POISONED` -> 放弃缓存写入、`unlock()` 退错；<br>b) 若微秒写完并 `unlock()` 准备交付 `*out_report` 前复查已见 `POISONED` -> 释放私建 `report` 草稿、置 `*out_report = NULL` 返 `ARCX_ERR_INTERNAL` | **临界区内见 `POISONED` 必拒缓存提交；跨 `T_poison` 未交付完的 Query 必拒交付报告（`T_poison` 后没有任何线程再读全局缓存，双保险 zero leak / zero phantom commit）** |
-
-### 4.4 Coordinator 全 Wait 路径全面审计表（禁用无超时 `cond_wait` 证明）
-
-**结论：** 本轮审查确认原有设计对 `Shutdown / Teardown` 及通用内部等待留有 `arcx_plat_cond_wait()` 口子；若被等待的线程遭遇 `POISONED`，因毒化后无法安全保证跨线程 `Signal`/`Broadcast` 必达，无超时 `cond_wait()` 存在永久挂起风险。**现正式确立刚性审计规则：Backend Manager Coordinator 全部执行期与关闭期路径 100% 禁止使用无超时 `arcx_plat_cond_wait()`！**
-
-| Coordinator 位置 / 组件 | 原先机制 | 第四轮审计与调整后机制 | Poisoned 无 Signal/Broadcast 下的有限退出时间证明 | 是否满足要求 |
+| 操作 | 内部操作原语 | POSIX C11 内存序 | Win32 实现与语义 | 与 `coord_ctrl` 修改序关系 |
 |---|---|---|---|---|
-| **1. `cache_mutex` 获取**（入口、L4 前、L4 后提交、退出清理） | 读状态 + `mutex_lock`（存在 TOCTOU 永久阻塞风险） | **`arcx_coord_mutex_lock_or_poison()`**（`trylock` + 前后两次状态重检 + `<= 1 ms` 退避） | 每次 `trylock` 非阻塞，每次退避 `<= 1 ms`，下一轮立即感知 `coord_state == POISONED` 并安全退出 | **是（已修复）** |
-| **2. `zip_gate_mutex` 获取** | `mutex_lock` | **`arcx_coord_mutex_lock_or_poison()`**（`trylock` + 状态重检 + `<= 1 ms` 退避） | 同上，非阻塞 `trylock` + `<= 1 ms` 退避确保有限退出，零永久锁等待 | **是（已修复）** |
-| **3. Single-Flight 等待**（`probe_cond` + `cache_mutex`） | `cond_timedwait_ms(..., <= 5 ms)` | 保持 **`cond_timedwait_ms(..., slice <= 5 ms)`** + 醒后首检 `coord_state == POISONED` + `check_checkpoint()` | 即使无人 `broadcast(&probe_cond)`，健康等待者最迟在 `<= 5 ms` 切片（+ OS 调度）到期 `TIMEOUT`（100% 重持锁），读到 `POISONED` 禁再等待，干净 `unlock(cache_mutex)` 并退出 | **是** |
-| **4. BudgetPool 等待**（`probe_cond` + `cache_mutex`） | `cond_timedwait_ms(..., <= 5 ms)` | 保持 **`cond_timedwait_ms(..., slice <= 5 ms)`** + 醒后首检 `coord_state == POISONED` + `check_checkpoint()` | 同上：`TIMEOUT` 重持锁后第一时间见 `POISONED` 立即中止等待并合法解锁，绝不依赖 `signal` | **是** |
-| **5. ZIP Gate 等待**（`zip_gate_cond` + `zip_gate_mutex`） | `cond_timedwait_ms(..., <= 5 ms)` | 保持 **`cond_timedwait_ms(..., slice <= 5 ms)`** + 醒后首检 `coord_state == POISONED` + `check_checkpoint()`；退出后重取 `cache_mutex` 时改用 `lock_or_poison` | 最迟 `<= 5 ms` 切片（+ OS 调度）到期重持 `zip_gate_mutex` 见 `POISONED` 干净 `unlock(zip_gate_mutex)`；随后**跳过 `cache_mutex` 直接失败退出**（不死等可能毒化的 `cache_mutex`） | **是（已加强）** |
-| **6. Shutdown / Teardown**（`ACTIVE -> DRAINING` 排空期） | 若使用无超时 `cond_wait()` 等待 `in_flight == 0` 会在他线程 `POISONED` 后永久卡死 | **强制改用：`arcx_coord_mutex_lock_or_poison()` + 有限切片 `cond_timedwait_ms(&drain_cond_or_probe_cond, &cache_mutex, 5u)` 循环** | 每轮加锁与 `<= 5 ms` 切片均首检 `coord_state == POISONED`；一旦发现其他线程在排空期触发 `POISONED`，Shutdown 立即终止等待并跃迁至 `POISONED` Quarantine 退出（跳过 `pthread_*_destroy` / `initialized` 清理），零无限挂起 | **是（已调整）** |
-| **7. `arcx_plat_cond_wait()` 原语本身** | 未禁止 Coordinator 调用 | **保留为底层平台完整原语，但加注文档硬红线：Coordinator 全路径严禁调用！** | 所有 Coordinator 等待路径 100% 收口至 `cond_timedwait_ms(..., <= 5 ms)` + `lock_or_poison` | **是** |
+| **1. 状态读取 / 发布门禁复核** | `arcx_plat_atomic_u32_load_seq(&coord_ctrl)` | `atomic_load_explicit(&raw, memory_order_seq_cst)` | `InterlockedCompareExchange(&raw, 0, 0)`（全屏障 RMW 读取，Win32 x86_64/ARM64 全 `seq_cst`） | **直接落入单一全局全序 `S` 与 `coord_ctrl` 单原子修改序** |
+| **2. 提交准入 `begin_commit`** | `arcx_coord_begin_commit()` | `CAS` 循环：`expected = (ACTIVE \| c)`, `desired = (ACTIVE \| (c+1))`, `seq_cst / seq_cst` | `InterlockedCompareExchange(&raw, desired, expected)` | 仅当 `state == ACTIVE` 时方递增 `active_commits`；与毒化 CAS 构成严格全序互斥 |
+| **3. 提交结束 `end_commit`** | `arcx_coord_end_commit()` | `CAS` 循环：`(s, c) -> ((s == POISONING && c == 1) ? POISONED : s, c - 1)`, `seq_cst / seq_cst` | `InterlockedCompareExchange` 循环 | 最后退出提交的线程若见 `POISONING && c==1` 原子晋升 `(POISONED, 0)` |
+| **4. 毒化触发 `latch_poison`** | `arcx_coord_latch_poison()` | `CAS` 循环：若 `s in {ACTIVE, DRAINING}` -> 设 `(c == 0 ? POISONED : POISONING, c)`, `seq_cst / seq_cst` | `InterlockedCompareExchange` 循环 | 唯一全局触发线性化点 `T_poison_req`；无锁、非阻塞，不碰 `cache_mutex` |
+| **5. 报告发布终审门禁** | `arcx_coord_publish_gate()` | **持单次独立检查或 0-突变 `CAS`：** `(ACTIVE \| c) -> (ACTIVE \| c)`, `seq_cst / seq_cst` | `InterlockedCompareExchange` 读检 | 成功交付 `*out_report` 前必证在 `S` 中仍处于 `ACTIVE` |
+| **6. 无锁唤醒代际** | `arcx_plat_atomic_u32_inc_seq(&notify_seq)` | `atomic_fetch_add_explicit(..., 1u, memory_order_seq_cst)` + `load_seq` | `InterlockedIncrement` / `InterlockedCompareExchange(..., 0, 0)` | 在协调互斥锁外唤醒时保证与状态写入间的发布可见性 |
+
+**POSIX 与 Win32 语义一致性：** POSIX `_Atomic uint32_t`（`memory_order_seq_cst`）与 Win32 32-bit `volatile LONG` + `InterlockedCompareExchange` 均提供完全一致的跨平台线性化全序 `S`（无 64-bit 撕裂问题、无仅 `acquire` 脱离 `S` 问题）。
+
+### 4.4 唯一线性化点与五大并发交错逐步推演（P0-01 强制推演）
+
+**核心线性化定理（Zero Writes After Terminal `POISONED`）：**
+- **准入定理：** 共享缓存与 `in_flight` 完成态的写操作**严格且仅能**发生在一对配对的 `begin_commit() == OK` 与 `end_commit()` 之间；`begin_commit()` 仅在 `coord_ctrl` 的状态位等于 `ACTIVE` 时成功递增 `active_commits`。
+- **终态 `POISONED` 不变量：** 一旦在 `coord_ctrl` 全局全序 `S` 中跨过 `T_poison_req`（`state` 离开 `ACTIVE` 进入 `POISONING` 或 `POISONED`），任何后续 `begin_commit()` CAS 100% 失败；只有在所有此前已在全序 `S` 中取得提交许可的线程（`active_commits > 0`）**全部完成内存写入并执行完 `end_commit()` 将 `active_commits` 递减归 `0`** 的那一瞬（线性化点 `T_poisoned_terminal`），`coord_ctrl` 才首次到达 **`(POISONED, 0)`**！因此 **`T_poisoned_terminal` 之后绝对没有任何正在执行或将要开始的缓存写入！**
+- **报告发布同一边界：** Query 必须同时在 **`end_commit()` 返回 `ACTIVE`** 且写入 `*out_report` 前最后一刻 **`publish_gate()` 在全序 `S` 中仍观测为 `ACTIVE`** 时，方可交付 `*out_report`；只要在这两步之前或之间进入 `POISONING` / `POISONED`，本次 Query 必须销毁本地私有报告草稿、置 `*out_report = NULL` 并返回 `ARCX_STATUS_ERROR (ARCX_ERR_INTERNAL)`！
+
+**五大交错逐步推演：**
+
+1. **交错 1 — Thread A 已进入 `cache_mutex` 临界区（尚未调 `begin_commit`），Thread B 触发 Poisoned：**
+   - **Step 1:** Thread A 经 `lock_or_poison` 拿到 `cache_mutex`，还未执行 `begin_commit()`。
+   - **Step 2:** Thread B 在另一路径遇到底层致命错（如休眠 OS syscall 错 / `TRYLOCK_ERROR` / 测试注入 `NATIVE`），调 `latch_poison()` CAS 将 `coord_ctrl` 由 `(ACTIVE, 0)` 改为 `(POISONED, 0)`（全序 `T_poison_req`）。
+   - **Step 3:** Thread A 执行 `begin_commit()` CAS 期望 `(ACTIVE, *)` -> 读到 `POISONED` **CAS 失败** -> Thread A 绝不写缓存、绝不改 `in_flight`；因 Thread A 经 `trylock` 确定持有 `cache_mutex`，安全 `unlock(cache_mutex)`、释放私有句柄与 `report` 草稿，返 `ARCX_STATUS_ERROR`（`*out_report == NULL`）。
+2. **交错 2 — Thread A 已取得提交许可（`active_commits == 1`）但尚未写缓存，Thread B 触发 Poisoned：**
+   - **Step 1:** Thread A 持有 `cache_mutex` 且通过 `begin_commit()` CAS 将 `coord_ctrl` 变为 `(ACTIVE, 1)`，暂停于实际写入缓存行前。
+   - **Step 2:** Thread B 调 `latch_poison()` CAS 见 `active_commits == 1 > 0` -> 将 `coord_ctrl` 从 `(ACTIVE, 1)` 变为 **`(POISONING, 1)`**（注意：此刻**尚未**是终态 `POISONED`，新请求、新读、新等待及新 `begin_commit()` 已 100% 阻断！Thread B 立即非阻塞返回失败，绝不卡在 `cache_mutex` 上）。
+   - **Step 3:** Thread A 恢复执行 -> 写前/或直接推进至 `end_commit()` 前：由于 `POISONING` 下无任何读/新请求再访问缓存，Thread A 可选择在写前先复检 `load_seq == POISONING` 跳过写入，或直接完成其被准许的微秒级一致写并调用 `end_commit()` -> `end_commit()` CAS 将 `(POISONING, 1)` 精确原子晋升为 **`(POISONED, 0)`** (`T_poisoned_terminal`) 并返回 `state_after == POISONED`!
+   - **Step 4:** Thread A 看到 `state_after != ACTIVE`，安全 `unlock(cache_mutex)`，**销毁其私有 `built_report`（绝不发布 `*out_report`！）**，置 `*out_report = NULL` 返 `ARCX_STATUS_ERROR`。
+3. **交错 3 — Thread A 正在写缓存（`active_commits == 1`），Thread B 触发 Poisoned：**
+   - **Step 1:** Thread A 正在临界区执行纯内存缓存写入（持有 `begin_commit()` 许可 `(ACTIVE, 1)`）。
+   - **Step 2:** Thread B 触发 `latch_poison()` -> CAS `(ACTIVE, 1) -> (POISONING, 1)`。写入尚未结束期间，全局状态维持 `POISONING`（**非 `POISONED`**），任何其他线程皆被禁止读缓存与获取提交。
+   - **Step 3:** Thread A 完成内存结构体一致写入（无撕裂），调用 `end_commit()` CAS 将 `(POISONING, 1) -> (POISONED, 0)`（**此时全局才正式进入终态 `POISONED`，此后零写入**），见 `state_after == POISONED` 后安全解锁、丢弃私有 `report` 草稿并返 `ARCX_STATUS_ERROR`（`*out_report == NULL`）。
+4. **交错 4 — Thread A 已完成缓存提交并退出 `end_commit()`（仍见 `ACTIVE`），尚未对外发布 `*out_report`，Thread B 触发 Poisoned：**
+   - **Step 1:** Thread A 结束写操作，`end_commit()` CAS `(ACTIVE, 1) -> (ACTIVE, 0)`，`unlock(cache_mutex)`，本地已构造好 `built_report`。
+   - **Step 2:** Thread B 触发 `latch_poison()` CAS `(ACTIVE, 0) -> (POISONED, 0)`。
+   - **Step 3:** Thread A 在执行 `*out_report = built_report;` **前紧接执行 `publish_gate()`（`load_seq(&coord_ctrl)`）** -> 在全序 `S` 中读到 `POISONED` -> **拒绝发布！** Thread A 释放 `built_report`，保持 **`*out_report = NULL`** 并返回 `ARCX_STATUS_ERROR`。
+5. **交错 5 — Thread B 先触发 Poisoned，Thread A 随后尝试获取提交许可：**
+   - **Step 1:** Thread B 原子置 `coord_ctrl = (POISONED, 0)`（`T_poison_req == T_poisoned_terminal`）。
+   - **Step 2:** Thread A 在入口 `lock_or_poison` 已大概率被 `load_seq == POISONED` 秒拒；即便此前早已拿锁或正试图 `begin_commit()`，其 `CAS(ACTIVE -> ACTIVE+1)` **必定失败**，零写入并干净解锁退出，`*out_report == NULL`。
+
+### 4.5 `arcx_coord_mutex_lock_or_poison()` 与 `opt_ctx == NULL` 退出/Shutdown 契约（P1-03 #4–#6）
+
+明确区分**单轮退避切片时间**与**整体锁获取总上限**：
+- `ARCX_LOCK_BACKOFF_YIELD_ITERS = 4u`：前 4 次争用做 `arcx_plat_thread_yield()`；
+- `ARCX_LOCK_BACKOFF_SLICE_MS = 1u`：**单轮休眠长度仅为 `1 ms`**，绝非整个函数总等待上限；
+- **总等待上限与四分支行为：**
+  1. **`ARCX_PLAT_TRYLOCK_ACQUIRED (0)`：** 调用方 100% 独占持有锁 -> 立即 `load_seq(&coord_ctrl)`：若已处于 `{POISONING, POISONED, QUARANTINED}` 或当前操作不允许的 `DRAINING`，因确定持锁故安全调用 `arcx_plat_mutex_unlock()` 并返相应失败码（`COORD_LOCK_POISONED` / `COORD_LOCK_SHUTDOWN`）；否则返回 `COORD_LOCK_HELD`；
+  2. **`ARCX_PLAT_TRYLOCK_ERROR (-1)`：** 底层 `trylock` 失败（非 `EBUSY`）-> 立刻 `arcx_plat_capture_os_error()` 采集错误码并调 `latch_poison()` 原子跃迁至 `POISONING`/`POISONED`，返回 `COORD_LOCK_POISONED`；
+  3. **`ARCX_PLAT_TRYLOCK_BUSY (1)`：** 立即复查 `load_seq(&coord_ctrl)`（见 `POISONING`/`POISONED` 立刻退出）-> 执行 `yield` / `arcx_plat_wait_slice_ms(1u)`（若休眠返回 `-1` 则立刻 `latch_poison` 退出）-> 检查总等待上限：
+     - 当 **`opt_ctx != NULL`**：同时受 `arcx_context_check_checkpoint()`（取消 / `limits.max_elapsed_ms`）与硬保险上限 `ARCX_COORD_LOCK_MAX_WAIT_MS = 5000u` 约束；超时即返 `ARCX_ERR_RESOURCE_LIMIT` / `ARCX_STATUS_CANCELLED`；
+     - 当 **`opt_ctx == NULL`**（例如 **Shutdown / Teardown** 路径）：累计单调经过时间若达 **`ARCX_COORD_LOCK_MAX_WAIT_MS = 5000u`**（约 `10^6` 倍于微秒临界区，判定存在异常卡死），立刻停止等待并返回 **`COORD_LOCK_BUSY_TIMEOUT`**；
+  4. **`Shutdown / Teardown`（`opt_ctx == NULL`）完整退出契约：**
+     - 进入 `DRAINING` 时以无锁 CAS `(ACTIVE, c) -> (DRAINING, c)`；
+     - 等待 `in_flight == 0 && zip_gate_waiters == 0 && active_commits == 0` 期间全部使用 **`arcx_coord_mutex_lock_or_poison(..., NULL)` + 有限切片休眠 `arcx_plat_wait_slice_ms(5u)`**，总排空上限 `ARCX_COORD_SHUTDOWN_WAIT_MAX_MS = 5000u`：
+       - 若全部归 `0` 且 `mutex_destroy == 0` -> 状态置 `DESTROYED`，返回 **`ARCX_STATUS_OK`**；
+       - 若观测到 `POISONING`/`POISONED` 或 `TRYLOCK_ERROR` -> 停止排空，跳转 **`POISONED` Quarantine（跳过 `pthread_*_destroy` / `initialized` 清理，禁释放仍被潜在引用结构体）**，返回 **`ARCX_STATUS_ERROR (ARCX_ERR_INTERNAL)`**；
+       - 若在健康状态下达到 `5000u ms` 排空/加锁 `BUSY` 上限（仍有未退出并发工作或卡死锁）-> 跃迁至 **`ARCX_COORD_QUARANTINED` 隔离态**（**严禁**强行对仍有活跃者/未持有者执行 `pthread_mutex_destroy` 以防 `EBUSY`/UB），返回 **`ARCX_STATUS_ERROR (ARCX_ERR_BUSY)`** 供上层识别。
 
 ---
 
-## 5. 五路径 `cond_wait` / `cond_timedwait_ms` 所有权与 `POISONED` 状态机对照摘要
+## 5. P0-02：废弃 Coordinator CondVar，全面对比与选用新等待模型
 
-*(完整五路径对照见前序收敛规则并同步应用 Poison-aware 锁原语：)*
-1. **调用前参数校验失败 / POSIX 时钟读或溢出失败** -> **`ARCX_PLAT_WAIT_ERROR_PRECHECK (-1)`**（未进入 OS wait，锁 **HELD**，不毒化协调器，正常清理并 `unlock`）。
-2. **正常唤醒 (`SIGNALED = 0`) / 超时 (`TIMEOUT = 1`)** -> 锁 **100% RE-ACQUIRED**；醒后第一条检查 `atomic_load_acquire(&coord_state) == POISONED`，若已毒化则**禁再次 `wait`、禁写缓存、仅按确定持锁路径 `unlock` 本锁并中止**（且不得跨越请求另一把锁）。
-3. **原生 OS wait 返回非超时系统错** -> **`ARCX_PLAT_WAIT_ERROR_NATIVE (-2)`** -> 锁 **`INDETERMINATE`** -> **严禁 `unlock()` 或改写共享表** -> 采集真实 OS 错误并原子置 `coord_state = ARCX_COORD_POISONED` -> 进入不可恢复终端 Quarantine（禁用常规 `destroy`）。
-4. **有限切片 Cancel 与 Opaque `arcx_context_get_limits()` & `clear_seq -> seq_cst`：** 保持 `ARCX_SYNC_CANCEL_SLICE_MS = 5u`（非 Windows 实时 SLA，记录 `min/p50/p95/max` 分布）、栈 `arcx_resource_limits` + `arcx_context_get_limits()`、`CTX-C1`、`platform_posix.c:63` `clear_seq` 对齐 `memory_order_seq_cst` 等已收敛约束不变。
+### 5.1 为什么原有 CondVar 切片模型被证伪？
+无论是 POSIX `pthread_cond_timedwait(&c, &m, &abs)` 还是 Win32 `SleepConditionVariableSRW(&c, &m, 5, 0)`，OS 契约均规定：**条件超时到期后，内核/库函数在返回调用者之前必须重新获取原关联互斥锁 `m`**（该过程无 `trylock` 版本，亦不受 `5 ms` 超时上限控制）。一旦某个并发线程持锁卡死或因故障未解锁，所有正在 CondVar 超时等待的兄弟线程将在返回瞬间被死死锁在内核 Mutex Re-Acquire 路径内部，永远无法执行到随后的 `POISONED` 检查。
+
+### 5.2 三类候选等待模型 8 维对比评估
+
+| 评估维度 | **方案 A：独立于 Coordinator Mutex 的 OS Event / Self-Pipe Notification**（`eventcount` 模式） | **方案 B（选定方案）：无 Coordinator Mutex 依赖的原子代际计数 + 单调切片休眠 + Poison-Aware `trylock`** | **方案 C：`futex` / `WaitOnAddress` 或 独立私有自足 Notify Mutex+Cond** |
+|---|---|---|---|
+| **1. POSIX 实现** | 每等待域需一对非阻塞 `pipe()` FDs + `poll(&pfd, 1, slice_ms)` | **纯 POSIX.1-2017：`arcx_plat_atomic_u32 notify_seq` (`_Atomic`) + `clock_nanosleep(CLOCK_MONOTONIC, 0, &req, &rem)` + `trylock`** | `futex` 属 Linux 专有非标准 POSIX（macOS/FreeBSD 不兼容）；独立 Notify Mutex 仍有 `pthread_*_destroy` / OS wait 错误风险 |
+| **2. Win32 实现** | 每等待域需 `CreateEventW(manualReset)` HANDLE + `WaitForSingleObject(evt, slice_ms)` | **纯 Vista+ 标准 Win32：`volatile LONG` (`Interlocked*`) + `Sleep(slice_ms)` + `TryAcquireSRWLockExclusive`** | `WaitOnAddress` 需 Win8+ 与额外链接 `Synchronization.lib`（目前未进基础链接白名单） |
+| **3. Poisoned 后是否需要获取原失效 Mutex？** | 不在 OS Wait 内获取；仅唤醒后用 `lock_or_poison` 检查 | **绝不！休眠阶段零锁，唤醒后先无锁读 `coord_ctrl == POISONED`，直接不碰失效 Mutex 秒退！** | `futex`/`WaitOnAddress` 不碰；但独立 Notify Mutex 自身仍存在 Re-Acquire 问题 |
+| **4. 超时是否真正保证函数按时返回？** | **是**（`poll` / `WaitForSingleObject` 唤醒无附带互斥锁获取） | **100% 是！`clock_nanosleep` / `Sleep` 无任何伴随锁重取，超时即真退出该函数返回调用层** | 私有 Mutex 仍有锁重取；`futex` 可超时返回 |
+| **5. 如何避免丢失唤醒？** | 需结合原子 `notify_seq` 实现严谨 `ResetEvent`/pipe-drain 与信号重排协议，容易出 `ResetEvent` 竞态 | **结构性免疫！** `notify_seq` 单调递增；等待前在锁内读 `seen_seq`，任何发布先改内存+`unlock` 再 `atomic_inc(notify_seq)`；每次唤醒必复查 `(coord_ctrl, notify_seq, mutex-trylock pred)` | `futex(FUTEX_WAIT, expected_seq)` 需精准处理 `EAGAIN` |
+| **6. 是否可能永久挂起？** | 仅当外部误传 `INFINITE` 或 pipe write 堵塞（未设 `O_NONBLOCK`）时存在风险 | **不可永久挂起：** 单片休眠硬上限 `<= 5 ms` + `trylock` 非阻塞 + `lock_or_poison` 总上限 `5000 ms` + `ctx` deadline | `futex` 无限超时会挂死；私有 CondVar 若遇错同原问题 |
+| **7. CPU、延迟与生命周期** | 唤醒亚毫秒；但耗费 FD/HANDLE 配额，存在 `init` `EMFILE`/句柄泄漏、`EBADF` 销毁风险 | **0 内核 FD / 0 HANDLE！** 零初始化失败率与零 OS 等待对象销毁风险；线程挂起让出 CPU（0% 忙等）；唤醒最大切片延迟 `1..5 ms`（Win32 受 ~15.6 ms tick，如实实测 `min/p50/p95/max`） | `WaitOnAddress` 需额外系统 DLL 绑定，跨平台统一成本高 |
+| **8. OS 通知/休眠自身失败如何 Fail-Closed** | `pipe()`/`CreateEventW`/`poll`/`WaitForSingleObject` 失败必须关闭并跳 `POISONED` | POSIX `clock_nanosleep` 若返非 `0` 且非 `EINTR`（Win32 `Sleep` 无失败返 `void`）立即保存 `errno`、`latch_poison()`、跳过不安全锁清理并返回 `ARCX_ERR_INTERNAL` | syscall 失败立即 `latch_poison()` fail-closed |
+
+**选用方案 B 的决定性理由：** 方案 B（Mutex-Independent Atomic Notification Generation + Bounded Monotonic Cancel-Slice Sleep + `lock_or_poison`）拥有 **零额外 OS 句柄/FD（零 `EMFILE` 与 teardown 句柄风险）、零内核锁重取、零丢失唤醒与严格 C11/Win32 `seq_cst` 可证明性**；对于 P1-03-02 冷启动/竞争路径（Single-Flight、BudgetPool、ZIP Gate、Shutdown），`1–5 ms` 有界切片延迟与 `T-SYNC-10` 实测分布模型完全契合且消除了所有 CondVar 重取锁隐患。
+
+### 5.3 方案 B 协调器等待流程（替换所有旧 `probe_cond` / `zip_gate_cond`）
+
+Coordinator 内部仅维护一把 `cache_mutex`、一把 `zip_gate_mutex`、一个原子控制字 `coord_ctrl` 及三个无锁原子通知代际计数器 **`sf_budget_seq`**（服务 Single-Flight & BudgetPool）、**`zip_gate_seq`**（服务 ZIP Gate）、**`drain_seq`**（服务 Shutdown）：
+
+1. **Enter Sleep:** 持各自锁判定 `pred` 未满足（且未超时/未取消）-> 记录当前 `seen_seq = load_seq(&chan_seq)` -> **`unlock(mutex)`（明确释放锁！）**。
+2. **Wait Slice Loop（零持锁期！）：**
+   - 检查 `s = load_seq(&coord_ctrl)`：若为 `POISONING`/`POISONED`（或非 `DRAINING` 路径遇到 `DRAINING`）-> **绝不触碰原 Mutex，直接退出返 `ARCX_ERR_INTERNAL`**；
+   - 若 `opt_ctx != NULL` 调 `arcx_context_check_checkpoint()`（取消 -> `ARCX_STATUS_CANCELLED`；超时 -> `ARCX_ERR_RESOURCE_LIMIT`），或检查 `DRAINING` 总限 `5000 ms`；
+   - 检查 `load_seq(&chan_seq) != seen_seq` -> 状态已更新，立即跳出进入 Step 3；
+   - 否则计算 `slice_ms`（推荐 `1..5 ms`，不超过剩余 deadline）调用 **`arcx_plat_wait_slice_ms(slice_ms)`**：若返回值 `< 0` -> 采集 OS 错、`latch_poison()`、返回 `ARCX_ERR_INTERNAL`；返回 `0` 后进入下一轮先无锁查 `POISONED`/`cancel`/`seq`！
+3. **Wakeup Re-entry:** 用 **`arcx_coord_mutex_lock_or_poison(coord, mutex, opt_ctx)`**（内含 `trylock` + 状态重检）重拿锁；若返 `POISONED` 则零碰失效锁秒退，返 `HELD` 后重新检查 `pred`。
+4. **Publisher Wakeup:** 完成状态变更（完成 `in_flight`、归还预算、释放 ZIP Gate 或结束 `active_commits`）并 `unlock(mutex)` 后，调用 **`arcx_plat_atomic_u32_inc_seq(&chan_seq)`**（即使无需通知原语也绝不卡死，最多多等 1 个 `<= 5 ms` 切片自动退出）。
+
+---
+
+## 6. Coordinator 锁、原子对象与关系总表（废弃 `probe_cond` / `zip_gate_cond`）
+
+| 同步原语 / 原子对象 | 保护数据结构 / 职责 | 获取与等待方式 | 严禁操作 | 嵌套规则 |
+|---|---|---|---|---|
+| **`cache_mutex`** | `arcx_runtime_fingerprint`、`probe_epoch`、固有能力缓存表、`in_flight` `(cache_key, epoch)` 槽位、`active_probe_budget_bytes` | **仅限 `arcx_coord_mutex_lock_or_poison()`（`trylock` + `<= 1 ms` 退避 + `5000 ms` 总限）** | **严禁阻塞 `mutex_lock`、严禁持锁 L4、严禁持锁睡眠、严禁请求 `zip_gate_mutex`** | **无**（叶锁） |
+| **`zip_gate_mutex`** | `zip_gate_busy`、`zip_gate_waiters` | **仅限 `arcx_coord_mutex_lock_or_poison()`** | **严禁阻塞 `mutex_lock`、严禁持锁 ZIP L4、严禁请求 `cache_mutex`** | **无**（与 `cache_mutex` 零嵌套） |
+| **`coord_ctrl`（原子 u32）** | `[state \| active_commits]` 全局协调状态与提交准入计数 | 全操作统一 `memory_order_seq_cst` / Win32 `InterlockedCompareExchange` | 无锁（绝不持锁才读，绝不阻断毒化 CAS） | 全路径安全 |
+| **`sf_budget_seq` / `zip_gate_seq` / `drain_seq`** | Single-Flight/Budget、ZIP Gate、Shutdown 无锁唤醒代际 | `inc_seq` / `load_seq` + 锁外 `arcx_plat_wait_slice_ms(<= 5 ms)` | 严禁假设边沿唤醒必达（必配锁外切片重查） | 全路径安全（无锁） |
+| **`arcx_context.cancel_flag`** | 跨线程原子取消位 | `set_release` / `load_acquire` / `clear_seq(seq_cst)` | 无任何 OS 锁 | 全路径安全（无锁） |
