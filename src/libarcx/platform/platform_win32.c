@@ -67,11 +67,11 @@ static int arcx_win_maybe_inject_fault(arcx_plat_sync_fault_op op, int *out_err)
     }
     return 0;
 }
-#endif /* ARCX_INTERNAL_TESTS */
 
 static DWORD arcx_win_norm_err(int err) {
     return (err != 0) ? (DWORD)err : ERROR_INVALID_PARAMETER;
 }
+#endif /* ARCX_INTERNAL_TESTS */
 
 static void arcx_win_sync_diag_clear(void) {
     memset(&g_arcx_win_last_sync_diag, 0, sizeof(g_arcx_win_last_sync_diag));
