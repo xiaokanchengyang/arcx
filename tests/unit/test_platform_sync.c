@@ -1,0 +1,745 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "platform/platform.h"
+
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(_WIN32)
+#  include <process.h>
+#  define ARCX_TEST_WIN32 1
+#else
+#  include <pthread.h>
+#  include <signal.h>
+#  include <unistd.h>
+#  define ARCX_TEST_WIN32 0
+#endif
+
+static arcx_plat_atomic_u32 g_failures;
+
+#define CHECK(cond)                                                              \
+    do {                                                                         \
+        if (!(cond)) {                                                           \
+            fprintf(stderr, "FAIL [%s:%d]: %s\n", __FILE__, __LINE__, #cond);    \
+            (void)arcx_plat_atomic_u32_inc_seq(&g_failures);                     \
+        }                                                                        \
+    } while (0)
+
+/* ---- Deterministic fault-injection state ---- */
+typedef struct fault_plan {
+    int enabled[ARCX_PLAT_FAULT_OP_COUNT];
+    int err[ARCX_PLAT_FAULT_OP_COUNT];
+} fault_plan;
+
+static fault_plan g_plan;
+
+static void fault_reset(void) {
+    memset(&g_plan, 0, sizeof(g_plan));
+    arcx_plat_set_sync_fault_hook_for_test(NULL);
+    arcx_plat_reset_sync_test_counters_for_test();
+}
+
+static int fault_cb(arcx_plat_sync_fault_op op, uint32_t ordinal, int *out_err) {
+    (void)ordinal;
+    if (op >= 0 && op < ARCX_PLAT_FAULT_OP_COUNT && g_plan.enabled[op]) {
+        *out_err = g_plan.err[op];
+        return 1;
+    }
+    return 0;
+}
+
+static void fault_enable(arcx_plat_sync_fault_op op, int err) {
+    g_plan.enabled[op] = 1;
+    g_plan.err[op] = err;
+    arcx_plat_set_sync_fault_hook_for_test(fault_cb);
+}
+
+static void assert_diag_zero(void) {
+    const arcx_plat_sync_diag *d = arcx_plat_sync_get_last_diag();
+    CHECK(d != NULL);
+    CHECK(d->primary_err == 0);
+    CHECK(d->secondary_attr_destroy_err == 0);
+    CHECK(d->attr_cleanup_unconfirmed == 0u);
+}
+
+/* ---- 1. Atomic u32 & flag tests ---- */
+static void test_atomics_and_flags(void) {
+    arcx_plat_atomic_flag flag;
+    const arcx_plat_atomic_flag *cflag = &flag;
+    arcx_plat_atomic_flag_init(&flag, 0);
+    CHECK(arcx_plat_atomic_flag_load_acquire(cflag) == 0);
+    arcx_plat_atomic_flag_set_release(&flag);
+    CHECK(arcx_plat_atomic_flag_load_acquire(cflag) == 1);
+    arcx_plat_atomic_flag_clear_seq(&flag);
+    CHECK(arcx_plat_atomic_flag_load_acquire(cflag) == 0);
+
+    arcx_plat_atomic_u32 a;
+    arcx_plat_atomic_u32_init(&a, 0u);
+    CHECK(arcx_plat_atomic_u32_load_seq(&a) == 0u);
+
+    /* Bit-31 patterns representing states 4..7 */
+    const uint32_t patterns[4] = {
+        UINT32_C(0x80000000),
+        UINT32_C(0xA0000000),
+        UINT32_C(0xC0000000),
+        UINT32_C(0xE0000000)
+    };
+    uint32_t cur = 0u;
+    for (size_t i = 0; i < 4u; i++) {
+        uint32_t exp = cur;
+        CHECK(arcx_plat_atomic_u32_cas_seq(&a, &exp, patterns[i]) == 1);
+        CHECK(arcx_plat_atomic_u32_load_seq(&a) == patterns[i]);
+        cur = patterns[i];
+    }
+
+    /* Failed strong CAS writes actual previous value into *expected */
+    uint32_t wrong_exp = UINT32_C(0x12345678);
+    CHECK(arcx_plat_atomic_u32_cas_seq(&a, &wrong_exp, 1u) == 0);
+    CHECK(wrong_exp == patterns[3]);
+    CHECK(arcx_plat_atomic_u32_load_seq(&a) == patterns[3]);
+
+    /* inc_seq returns NEW value and wraps UINT32_MAX -> 0 -> 1 cleanly */
+    arcx_plat_atomic_u32_init(&a, UINT32_MAX - 1u);
+    CHECK(arcx_plat_atomic_u32_inc_seq(&a) == UINT32_MAX);
+    CHECK(arcx_plat_atomic_u32_inc_seq(&a) == 0u);
+    CHECK(arcx_plat_atomic_u32_inc_seq(&a) == 1u);
+    CHECK(arcx_plat_atomic_u32_load_seq(&a) == 1u);
+}
+
+/* ---- 2. Mutex & Cond lifecycle, prechecks, errno/LastError isolation ---- */
+static void test_mutex_cond_basics(void) {
+    fault_reset();
+
+    /* NULL prechecks */
+#if !ARCX_TEST_WIN32
+    errno = EPERM;
+    CHECK(arcx_plat_mutex_init(NULL) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == EINVAL);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == EINVAL);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == 0);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 0u);
+
+    errno = EPERM;
+    CHECK(arcx_plat_cond_init(NULL) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == EINVAL);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == EINVAL);
+
+    errno = EPERM;
+    CHECK(arcx_plat_mutex_destroy(NULL) == -1 && errno == EINVAL);
+    CHECK(arcx_plat_mutex_lock(NULL) == -1 && errno == EINVAL);
+    CHECK(arcx_plat_mutex_trylock(NULL) == ARCX_PLAT_TRYLOCK_ERROR && errno == EINVAL);
+    CHECK(arcx_plat_mutex_unlock(NULL) == -1 && errno == EINVAL);
+    CHECK(arcx_plat_cond_destroy(NULL) == -1 && errno == EINVAL);
+    CHECK(arcx_plat_cond_signal(NULL) == -1 && errno == EINVAL);
+    CHECK(arcx_plat_cond_broadcast(NULL) == -1 && errno == EINVAL);
+    CHECK(arcx_plat_cond_wait(NULL, NULL) == ARCX_PLAT_WAIT_ERROR_PRECHECK && errno == EINVAL);
+    CHECK(arcx_plat_cond_timedwait_ms(NULL, NULL, 1u) == ARCX_PLAT_WAIT_ERROR_PRECHECK && errno == EINVAL);
+#else
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_mutex_init(NULL) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == (int32_t)ERROR_INVALID_PARAMETER);
+    CHECK(arcx_plat_mutex_trylock(NULL) == ARCX_PLAT_TRYLOCK_ERROR);
+    CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
+#endif
+
+    /* Uninitialized object operations */
+    arcx_plat_mutex m;
+    arcx_plat_cond c;
+    memset(&m, 0, sizeof(m));
+    memset(&c, 0, sizeof(c));
+    CHECK(arcx_plat_mutex_destroy(&m) == -1);
+    CHECK(arcx_plat_mutex_lock(&m) == -1);
+    CHECK(arcx_plat_mutex_trylock(&m) == ARCX_PLAT_TRYLOCK_ERROR);
+    CHECK(arcx_plat_mutex_unlock(&m) == -1);
+    CHECK(arcx_plat_cond_destroy(&c) == -1);
+    CHECK(arcx_plat_cond_signal(&c) == -1);
+    CHECK(arcx_plat_cond_broadcast(&c) == -1);
+    CHECK(arcx_plat_cond_wait(&c, &m) == ARCX_PLAT_WAIT_ERROR_PRECHECK);
+    CHECK(arcx_plat_cond_timedwait_ms(&c, &m, 1u) == ARCX_PLAT_WAIT_ERROR_PRECHECK);
+
+    /* Normal init clears diag; duplicate init returns -2 keeping initialized==1 */
+#if !ARCX_TEST_WIN32
+    errno = EAGAIN;
+#endif
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_OK);
+    CHECK(m.initialized == 1u);
+    assert_diag_zero();
+#if !ARCX_TEST_WIN32
+    CHECK(errno == 0);
+    errno = EAGAIN;
+#endif
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_ERR_LIVE_ROLLBACK_FAILED);
+    CHECK(m.initialized == 1u);
+#if !ARCX_TEST_WIN32
+    CHECK(errno == EINVAL);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == EINVAL);
+#else
+    CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == (int32_t)ERROR_INVALID_PARAMETER);
+#endif
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == 0);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 0u);
+
+    /* Same-thread NORMAL trylock re-entry returns BUSY (zero deadlock), errno=0 */
+#if !ARCX_TEST_WIN32
+    errno = EPERM;
+#endif
+    CHECK(arcx_plat_mutex_trylock(&m) == ARCX_PLAT_TRYLOCK_ACQUIRED);
+#if !ARCX_TEST_WIN32
+    CHECK(errno == 0);
+    errno = EPERM;
+#endif
+    CHECK(arcx_plat_mutex_trylock(&m) == ARCX_PLAT_TRYLOCK_BUSY);
+#if !ARCX_TEST_WIN32
+    CHECK(errno == 0);
+#endif
+    CHECK(arcx_plat_mutex_unlock(&m) == 0);
+#if !ARCX_TEST_WIN32
+    CHECK(errno == 0);
+#endif
+
+    /* Mock destroy EBUSY keeps initialized == 1 */
+    fault_reset();
+#if !ARCX_TEST_WIN32
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_DESTROY, EBUSY);
+    errno = EPERM;
+    CHECK(arcx_plat_mutex_destroy(&m) == -1);
+    CHECK(errno == EBUSY);
+    CHECK(m.initialized == 1u);
+#else
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_DESTROY, (int)ERROR_BUSY);
+    CHECK(arcx_plat_mutex_destroy(&m) == -1);
+    CHECK(GetLastError() == ERROR_BUSY);
+    CHECK(m.initialized == 1u);
+#endif
+    fault_reset();
+
+    /* Normal destroy & re-init */
+    CHECK(arcx_plat_mutex_destroy(&m) == 0);
+    CHECK(m.initialized == 0u);
+    CHECK(arcx_plat_mutex_destroy(&m) == -1);
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_OK);
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_OK);
+    assert_diag_zero();
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_ERR_LIVE_ROLLBACK_FAILED);
+    CHECK(c.initialized == 1u);
+    CHECK(arcx_plat_cond_signal(&c) == 0);
+    CHECK(arcx_plat_cond_broadcast(&c) == 0);
+
+    /* timedwait_ms invalid bounds (>60000 & UINT32_MAX) return PRECHECK */
+    CHECK(arcx_plat_mutex_lock(&m) == 0);
+    CHECK(arcx_plat_cond_timedwait_ms(&c, &m, 60001u) == ARCX_PLAT_WAIT_ERROR_PRECHECK);
+    CHECK(arcx_plat_cond_timedwait_ms(&c, &m, UINT32_MAX) == ARCX_PLAT_WAIT_ERROR_PRECHECK);
+#if !ARCX_TEST_WIN32
+    CHECK(errno == EINVAL);
+#endif
+    CHECK(arcx_plat_cond_timedwait_ms(&c, &m, 0u) == ARCX_PLAT_WAIT_TIMEOUT);
+    CHECK(arcx_plat_cond_timedwait_ms(&c, &m, 10u) == ARCX_PLAT_WAIT_TIMEOUT);
+    CHECK(arcx_plat_mutex_unlock(&m) == 0);
+
+    CHECK(arcx_plat_cond_destroy(&c) == 0);
+    CHECK(arcx_plat_mutex_destroy(&m) == 0);
+}
+
+/* ---- 3. T-SYNC-14: POSIX Branches A-E, trylock/unlock/wait faults ---- */
+#if !ARCX_TEST_WIN32
+static void test_posix_branches_a_to_e(void) {
+    arcx_plat_sync_test_counters cnt;
+    arcx_plat_mutex m;
+    arcx_plat_cond c;
+    memset(&m, 0, sizeof(m));
+    memset(&c, 0, sizeof(c));
+
+    /* Mutex Branch D: attr_init fails -> attr_destroy count == 0 */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_ATTR_INIT, ENOMEM);
+    errno = EPERM;
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == ENOMEM);
+    CHECK(m.initialized == 0u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == ENOMEM);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == 0);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 0u);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_ATTR_DESTROY] == 0u);
+
+    /* Mutex Branch E: settype fails, attr_destroy succeeds (called once) */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_ATTR_SETTYPE, EINVAL);
+    errno = EPERM;
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == EINVAL);
+    CHECK(m.initialized == 0u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == EINVAL);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == 0);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 0u);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_ATTR_DESTROY] == 1u);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_DESTROY] == 0u);
+
+    /* Mutex Branch C: mutex_init fails AND attr_destroy fails (double failure) */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_INIT, ENOMEM);
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_ATTR_DESTROY, EIO);
+    errno = EPERM;
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == ENOMEM);
+    CHECK(m.initialized == 0u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == ENOMEM);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == EIO);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 1u);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_ATTR_DESTROY] == 1u);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_DESTROY] == 0u);
+
+    /* Mutex Branch A: mutex_init OK, attr_destroy fails, rollback destroy OK */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_ATTR_DESTROY, EIO);
+    errno = EPERM;
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == EIO);
+    CHECK(m.initialized == 0u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == EIO);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == EIO);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 1u);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_ATTR_DESTROY] == 1u);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_DESTROY] == 1u);
+
+    /* Mutex Branch B: mutex_init OK, attr_destroy fails, rollback destroy fails (EBUSY) */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_ATTR_DESTROY, EIO);
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_DESTROY, EBUSY);
+    errno = EPERM;
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_ERR_LIVE_ROLLBACK_FAILED);
+    CHECK(errno == EBUSY);
+    CHECK(m.initialized == 1u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == EBUSY);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == EIO);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 1u);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_ATTR_DESTROY] == 1u);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_DESTROY] == 1u);
+
+    /* Clear fault hook and cleanly destroy the live mutex from Branch B */
+    fault_reset();
+    CHECK(arcx_plat_mutex_destroy(&m) == 0);
+    CHECK(m.initialized == 0u);
+
+    /* Subsequent healthy init must clear diag to all-zero */
+    CHECK(arcx_plat_mutex_init(&m) == ARCX_PLAT_INIT_OK);
+    assert_diag_zero();
+
+    /* Injected trylock error & unlock error (no unlock retry!) */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_TRYLOCK, EAGAIN);
+    errno = EPERM;
+    CHECK(arcx_plat_mutex_trylock(&m) == ARCX_PLAT_TRYLOCK_ERROR);
+    CHECK(errno == EAGAIN);
+    fault_reset();
+
+    fault_enable(ARCX_PLAT_FAULT_MUTEX_UNLOCK, EPERM);
+    errno = EAGAIN;
+    CHECK(arcx_plat_mutex_unlock(&m) == -1);
+    CHECK(errno == EPERM);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_MUTEX_UNLOCK] == 1u);
+    fault_reset();
+
+    /* Cond Branch D */
+    fault_enable(ARCX_PLAT_FAULT_COND_ATTR_INIT, ENOMEM);
+    errno = EPERM;
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == ENOMEM);
+    CHECK(c.initialized == 0u);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_COND_ATTR_DESTROY] == 0u);
+
+    /* Cond Branch E (setclock failure — must NOT fall back to CLOCK_REALTIME) */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_COND_ATTR_SETCLOCK, EINVAL);
+    errno = EPERM;
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == EINVAL);
+    CHECK(c.initialized == 0u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == EINVAL);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == 0);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 0u);
+    arcx_plat_get_sync_test_counters_for_test(&cnt);
+    CHECK(cnt.calls[ARCX_PLAT_FAULT_COND_ATTR_DESTROY] == 1u);
+
+    /* Cond Branch C */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_COND_INIT, ENOMEM);
+    fault_enable(ARCX_PLAT_FAULT_COND_ATTR_DESTROY, EIO);
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == ENOMEM);
+    CHECK(c.initialized == 0u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == ENOMEM);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == EIO);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 1u);
+
+    /* Cond Branch A */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_COND_ATTR_DESTROY, EIO);
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_ERR_CLEAN);
+    CHECK(errno == EIO);
+    CHECK(c.initialized == 0u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == EIO);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 1u);
+
+    /* Cond Branch B */
+    fault_reset();
+    fault_enable(ARCX_PLAT_FAULT_COND_ATTR_DESTROY, EIO);
+    fault_enable(ARCX_PLAT_FAULT_COND_DESTROY, EBUSY);
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_ERR_LIVE_ROLLBACK_FAILED);
+    CHECK(errno == EBUSY);
+    CHECK(c.initialized == 1u);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == EBUSY);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == EIO);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 1u);
+
+    fault_reset();
+    CHECK(arcx_plat_cond_destroy(&c) == 0);
+    CHECK(arcx_plat_cond_init(&c) == ARCX_PLAT_INIT_OK);
+    assert_diag_zero();
+
+    /* Cond wait/timedwait NATIVE error vs PRECHECK */
+    CHECK(arcx_plat_mutex_lock(&m) == 0);
+    fault_enable(ARCX_PLAT_FAULT_COND_WAIT, EPERM);
+    errno = EAGAIN;
+    CHECK(arcx_plat_cond_wait(&c, &m) == ARCX_PLAT_WAIT_ERROR_NATIVE);
+    CHECK(errno == EPERM);
+    fault_reset();
+
+    fault_enable(ARCX_PLAT_FAULT_COND_TIMEDWAIT, EINVAL);
+    errno = EAGAIN;
+    CHECK(arcx_plat_cond_timedwait_ms(&c, &m, 5u) == ARCX_PLAT_WAIT_ERROR_NATIVE);
+    CHECK(errno == EINVAL);
+    fault_reset();
+    CHECK(arcx_plat_mutex_unlock(&m) == 0);
+
+    CHECK(arcx_plat_cond_destroy(&c) == 0);
+    CHECK(arcx_plat_mutex_destroy(&m) == 0);
+}
+
+static void sigusr1_noop_handler(int sig) {
+    (void)sig;
+}
+
+typedef struct eintr_args {
+    pthread_t target;
+} eintr_args;
+
+static void *eintr_sender(void *arg) {
+    eintr_args *ea = (eintr_args *)arg;
+    (void)arcx_plat_wait_slice_ms(15u);
+    (void)pthread_kill(ea->target, SIGUSR1);
+    return NULL;
+}
+#endif
+
+/* ---- 4. Monotonic clock & wait_slice_ms tests ---- */
+static int cmp_u64(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a;
+    uint64_t y = *(const uint64_t *)b;
+    return (x > y) - (x < y);
+}
+
+static void test_clock_and_wait_slice(void) {
+    fault_reset();
+    uint64_t t0 = arcx_plat_monotonic_now_ns();
+    CHECK(t0 > 0u);
+#if !ARCX_TEST_WIN32
+    CHECK(errno == 0);
+#endif
+    uint64_t t1 = arcx_plat_monotonic_now_ns();
+    CHECK(t1 >= t0);
+
+    /* Bounds & slice_ms == 0 */
+    CHECK(arcx_plat_wait_slice_ms(0u) == 0);
+#if !ARCX_TEST_WIN32
+    CHECK(errno == 0);
+    errno = EPERM;
+    CHECK(arcx_plat_wait_slice_ms(60001u) == -1 && errno == EINVAL);
+    errno = EPERM;
+    CHECK(arcx_plat_wait_slice_ms(UINT32_MAX) == -1 && errno == EINVAL);
+
+    /* Fault-injected EINTR -> 0 (errno=0), EIO -> -1 (errno=EIO), sched_yield error */
+    fault_enable(ARCX_PLAT_FAULT_WAIT_SLICE, EINTR);
+    errno = EPERM;
+    CHECK(arcx_plat_wait_slice_ms(5u) == 0);
+    CHECK(errno == 0);
+    fault_reset();
+
+    fault_enable(ARCX_PLAT_FAULT_WAIT_SLICE, EIO);
+    errno = EPERM;
+    CHECK(arcx_plat_wait_slice_ms(5u) == -1);
+    CHECK(errno == EIO);
+    fault_reset();
+
+    fault_enable(ARCX_PLAT_FAULT_SCHED_YIELD, EPERM);
+    errno = EAGAIN;
+    CHECK(arcx_plat_wait_slice_ms(0u) == -1);
+    CHECK(errno == EPERM);
+    fault_reset();
+
+    /* Real POSIX signal EINTR early wake test (no hard SLA!) */
+    struct sigaction sa;
+    struct sigaction old_sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = sigusr1_noop_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0; /* no SA_RESTART */
+    if (sigaction(SIGUSR1, &sa, &old_sa) == 0) {
+        eintr_args ea;
+        ea.target = pthread_self();
+        pthread_t th;
+        CHECK(pthread_create(&th, NULL, eintr_sender, &ea) == 0);
+        errno = EPERM;
+        int rc = arcx_plat_wait_slice_ms(500u);
+        CHECK(rc == 0);
+        CHECK(errno == 0);
+        CHECK(pthread_join(th, NULL) == 0);
+        (void)sigaction(SIGUSR1, &old_sa, NULL);
+    }
+#endif
+
+    /* Measure real wait_slice_ms(1) & (5) distribution (observational only, no SLA assert!) */
+    uint64_t samples[20];
+    for (size_t i = 0; i < 20u; i++) {
+        uint64_t s = arcx_plat_monotonic_now_ns();
+        CHECK(arcx_plat_wait_slice_ms((i < 10u) ? 1u : 5u) == 0);
+        uint64_t e = arcx_plat_monotonic_now_ns();
+        CHECK(e >= s);
+        samples[i] = e - s;
+    }
+    qsort(samples, 10u, sizeof(uint64_t), cmp_u64);
+    qsort(samples + 10u, 10u, sizeof(uint64_t), cmp_u64);
+    printf("WAIT_SLICE_1MS_NS: min=%llu p50=%llu p95=%llu max=%llu\n",
+           (unsigned long long)samples[0],
+           (unsigned long long)samples[5],
+           (unsigned long long)samples[9],
+           (unsigned long long)samples[9]);
+    printf("WAIT_SLICE_5MS_NS: min=%llu p50=%llu p95=%llu max=%llu\n",
+           (unsigned long long)samples[10],
+           (unsigned long long)samples[15],
+           (unsigned long long)samples[19],
+           (unsigned long long)samples[19]);
+}
+
+/* ---- 5. Concurrent stress: 8 threads x 50,000 + unique thread UIDs ---- */
+#define STRESS_THREADS 8
+#define STRESS_ITERS   50000u
+
+typedef struct stress_state {
+    arcx_plat_mutex mutex;
+    uint64_t counter;
+    uint64_t uids[STRESS_THREADS];
+    int use_trylock;
+} stress_state;
+
+typedef struct stress_arg {
+    stress_state *st;
+    int idx;
+} stress_arg;
+
+#if ARCX_TEST_WIN32
+static unsigned __stdcall stress_worker(void *arg) {
+#else
+static void *stress_worker(void *arg) {
+#endif
+    stress_arg *a = (stress_arg *)arg;
+    stress_state *st = a->st;
+    uint64_t uid1 = arcx_plat_current_thread_uid();
+    uint64_t uid2 = arcx_plat_current_thread_uid();
+    CHECK(uid1 != 0u);
+    CHECK(uid1 == uid2);
+    st->uids[a->idx] = uid1;
+
+    for (uint32_t i = 0u; i < STRESS_ITERS; i++) {
+        if (st->use_trylock) {
+            for (;;) {
+                arcx_plat_trylock_result r = arcx_plat_mutex_trylock(&st->mutex);
+                if (r == ARCX_PLAT_TRYLOCK_ACQUIRED) {
+                    break;
+                }
+                CHECK(r == ARCX_PLAT_TRYLOCK_BUSY);
+                arcx_plat_thread_yield();
+            }
+        } else {
+            CHECK(arcx_plat_mutex_lock(&st->mutex) == 0);
+        }
+        st->counter++;
+        CHECK(arcx_plat_mutex_unlock(&st->mutex) == 0);
+    }
+#if ARCX_TEST_WIN32
+    return 0u;
+#else
+    return NULL;
+#endif
+}
+
+static void test_concurrent_stress_and_uids(int use_trylock) {
+    stress_state st;
+    memset(&st, 0, sizeof(st));
+    st.use_trylock = use_trylock;
+    CHECK(arcx_plat_mutex_init(&st.mutex) == ARCX_PLAT_INIT_OK);
+
+    stress_arg args[STRESS_THREADS];
+#if ARCX_TEST_WIN32
+    HANDLE th[STRESS_THREADS];
+    for (int i = 0; i < STRESS_THREADS; i++) {
+        args[i].st = &st;
+        args[i].idx = i;
+        uintptr_t h = _beginthreadex(NULL, 0u, stress_worker, &args[i], 0u, NULL);
+        CHECK(h != 0u);
+        th[i] = (HANDLE)h;
+    }
+    for (int i = 0; i < STRESS_THREADS; i++) {
+        if (th[i] != NULL) {
+            CHECK(WaitForSingleObject(th[i], INFINITE) == WAIT_OBJECT_0);
+            CloseHandle(th[i]);
+        }
+    }
+#else
+    pthread_t th[STRESS_THREADS];
+    for (int i = 0; i < STRESS_THREADS; i++) {
+        args[i].st = &st;
+        args[i].idx = i;
+        CHECK(pthread_create(&th[i], NULL, stress_worker, &args[i]) == 0);
+    }
+    for (int i = 0; i < STRESS_THREADS; i++) {
+        CHECK(pthread_join(th[i], NULL) == 0);
+    }
+#endif
+
+    CHECK(st.counter == (uint64_t)STRESS_THREADS * (uint64_t)STRESS_ITERS);
+    /* Verify all 8 thread UIDs are distinct and non-zero (and differ from main thread) */
+    uint64_t main_uid = arcx_plat_current_thread_uid();
+    CHECK(main_uid != 0u);
+    for (int i = 0; i < STRESS_THREADS; i++) {
+        CHECK(st.uids[i] != 0u);
+        CHECK(st.uids[i] != main_uid);
+        for (int j = i + 1; j < STRESS_THREADS; j++) {
+            CHECK(st.uids[i] != st.uids[j]);
+        }
+    }
+    CHECK(arcx_plat_mutex_destroy(&st.mutex) == 0);
+}
+
+/* ---- 6. CondVar signal / broadcast / early wake ---- */
+typedef struct cond_state {
+    arcx_plat_mutex mutex;
+    arcx_plat_cond cond;
+    int ready;
+    int exited;
+} cond_state;
+
+#if ARCX_TEST_WIN32
+static unsigned __stdcall cond_waiter(void *arg) {
+#else
+static void *cond_waiter(void *arg) {
+#endif
+    cond_state *cs = (cond_state *)arg;
+    CHECK(arcx_plat_mutex_lock(&cs->mutex) == 0);
+    while (!cs->ready) {
+        arcx_plat_wait_result wr = arcx_plat_cond_timedwait_ms(&cs->cond, &cs->mutex, 2000u);
+        CHECK(wr == ARCX_PLAT_WAIT_SIGNALED);
+    }
+    cs->exited++;
+    CHECK(arcx_plat_mutex_unlock(&cs->mutex) == 0);
+#if ARCX_TEST_WIN32
+    return 0u;
+#else
+    return NULL;
+#endif
+}
+
+static void test_cond_signal_and_broadcast(void) {
+    cond_state cs;
+    memset(&cs, 0, sizeof(cs));
+    CHECK(arcx_plat_mutex_init(&cs.mutex) == ARCX_PLAT_INIT_OK);
+    CHECK(arcx_plat_cond_init(&cs.cond) == ARCX_PLAT_INIT_OK);
+
+    /* Single signal */
+#if ARCX_TEST_WIN32
+    HANDLE w1 = (HANDLE)_beginthreadex(NULL, 0u, cond_waiter, &cs, 0u, NULL);
+    CHECK(w1 != NULL);
+#else
+    pthread_t w1;
+    CHECK(pthread_create(&w1, NULL, cond_waiter, &cs) == 0);
+#endif
+    CHECK(arcx_plat_wait_slice_ms(10u) == 0);
+    CHECK(arcx_plat_mutex_lock(&cs.mutex) == 0);
+    cs.ready = 1;
+    CHECK(arcx_plat_cond_signal(&cs.cond) == 0);
+    CHECK(arcx_plat_mutex_unlock(&cs.mutex) == 0);
+#if ARCX_TEST_WIN32
+    CHECK(WaitForSingleObject(w1, INFINITE) == WAIT_OBJECT_0);
+    CloseHandle(w1);
+#else
+    CHECK(pthread_join(w1, NULL) == 0);
+#endif
+    CHECK(cs.exited == 1);
+
+    /* Broadcast to 8 waiters */
+    cs.ready = 0;
+    cs.exited = 0;
+#if ARCX_TEST_WIN32
+    HANDLE ws[8];
+    for (int i = 0; i < 8; i++) {
+        ws[i] = (HANDLE)_beginthreadex(NULL, 0u, cond_waiter, &cs, 0u, NULL);
+        CHECK(ws[i] != NULL);
+    }
+#else
+    pthread_t ws[8];
+    for (int i = 0; i < 8; i++) {
+        CHECK(pthread_create(&ws[i], NULL, cond_waiter, &cs) == 0);
+    }
+#endif
+    CHECK(arcx_plat_wait_slice_ms(15u) == 0);
+    CHECK(arcx_plat_mutex_lock(&cs.mutex) == 0);
+    cs.ready = 1;
+    CHECK(arcx_plat_cond_broadcast(&cs.cond) == 0);
+    CHECK(arcx_plat_mutex_unlock(&cs.mutex) == 0);
+#if ARCX_TEST_WIN32
+    for (int i = 0; i < 8; i++) {
+        CHECK(WaitForSingleObject(ws[i], INFINITE) == WAIT_OBJECT_0);
+        CloseHandle(ws[i]);
+    }
+#else
+    for (int i = 0; i < 8; i++) {
+        CHECK(pthread_join(ws[i], NULL) == 0);
+    }
+#endif
+    CHECK(cs.exited == 8);
+
+    CHECK(arcx_plat_cond_destroy(&cs.cond) == 0);
+    CHECK(arcx_plat_mutex_destroy(&cs.mutex) == 0);
+}
+
+int main(void) {
+    arcx_plat_atomic_u32_init(&g_failures, 0u);
+    test_atomics_and_flags();
+    test_mutex_cond_basics();
+#if !ARCX_TEST_WIN32
+    test_posix_branches_a_to_e();
+#endif
+    test_clock_and_wait_slice();
+    test_concurrent_stress_and_uids(0);
+    test_concurrent_stress_and_uids(1);
+    test_cond_signal_and_broadcast();
+
+    uint32_t fails = arcx_plat_atomic_u32_load_seq(&g_failures);
+    if (fails != 0u) {
+        fprintf(stderr, "PLATFORM_SYNC_TEST_FAILED failures=%u\n", fails);
+        return 1;
+    }
+    printf("PLATFORM_SYNC_TEST_PASS\n");
+    return 0;
+}

@@ -22,6 +22,7 @@ function(arcx_apply_warnings target_name)
             -Wpedantic
             -Wconversion
             -Wshadow
+            -Wcast-qual
             -Werror=implicit-function-declaration
         )
         if(ARCX_WARNINGS_AS_ERRORS)
