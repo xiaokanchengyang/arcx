@@ -6,7 +6,7 @@
 
 ---
 
-> *(后续修订指针：本报告为第七轮基线历史归档；其中 `reserved[0..3]` 与旧命名 `13-J..13-O` 已于 [`P1_03_02_ROUND7_1_ADVERSARIAL_REVIEW.md`](P1_03_02_ROUND7_1_ADVERSARIAL_REVIEW.md) 修正，`QUARANTINED` 方案 A 与 `Reset R1–R7` 事务模型已于 [`P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md`](P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md) 定案。)*
+> *(后续修订指针：本报告为第七轮基线历史归档；其中 `reserved[0..3]` 与旧命名 `13-J..13-O` 已于 [`P1_03_02_ROUND7_1_ADVERSARIAL_REVIEW.md`](P1_03_02_ROUND7_1_ADVERSARIAL_REVIEW.md) 修正，`QUARANTINED` 方案 A 与 `Reset R1–R7` 事务模型已于 [`P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md`](P1_03_02_ROUND7_2_QUARANTINE_RESET_REVIEW.md) 与 `P1_03_02_ROUND7_2_1_REVIEW.md` 定案。)*
 
 ## 1. 最新基线 Commit SHA
 

@@ -233,6 +233,7 @@ typedef enum arcx_coord_state {
   - **`QUARANTINED (5)` 正式语义 — 第 7.2 轮定案方案 A（立即 CAS 生效 + 已持锁临界区安全完成，严禁与方案 B 混用）：**
     - *为何选方案 A 而非方案 B（延迟等待隔离标志）：* 3-bit 状态域 `0..7` 已全部分配；方案 B 若等全部 Permit 归零则无法满足 `5000 ms` 总时限且在 `Q14` 线程卡死/崩溃时永久挂死（最终仍须退回方案 A），双字 `q_req + coord_ctrl` 还引入额外 `POISONING` 竞态。
     - *方案 A 严格契约：* `try_quarantine()` 原子 `CAS((DRAINING, c) -> (QUARANTINED, c))` 立即生效；**此后严禁一切新的 `begin_commit()`（含 `ACTIVE` 与 `CLEANUP`）、严禁一切新的原生锁获取（`lock_or_poison()` 必返 `ERR_QUARANTINED`，若 `trylock` 并发刚获锁则零写入立即 `unlock`）与一切新工作**；已取得 Permit 但尚未持锁者直接退出归还 `end_commit()`；**已经持有原生 Mutex 并进入临界区的线程允许完成该有界临界区并严格按 `unlock -> 必要的 inc_seq（仅当本临界区确实改动了受护状态且 became_zero 在锁内采样）-> end_commit()` 收尾**（不得凭空中止半更新临界区，也不得在 `end_commit()` 后再访问任何 Coordinator 字段）；`QUARANTINED` 终态持续至进程退出，**严禁 `destroy`、`reset`、`free(c)` 或被任何状态覆写**；`latch_poison()` 在 `QUARANTINED` 下返 `ERR_ALREADY_STATE`（无操作）。
+    - *`QUARANTINED` 下已登记 ZIP Waiter 的终态计数保留（7.2.1 明确）：* 若 Waiter 已在锁内登记 `zip_gate_waiters` 并释放 Mutex 与 Permit 在锁外休眠，醒后尝试 `begin_commit(0, &p)` 失败（`ERR_QUARANTINED`）时**必须直接返回 `ARCX_ERR_INTERNAL`（新 Permit 获取 `0` 次、新锁获取 `0` 次、严禁伪造 `end_commit()`、严禁无锁修改受保护字段、严禁 destroy/reset/free）**；此时 **`zip_gate_waiters`（及同理未能持锁清理的 `in_flight` / `budget`）允许在 `QUARANTINED` 终态保留非零值**，该对象不再满足正常 Shutdown 排空条件**绝不构成解除隔离的理由**，宿主内存持续保留至进程退出。
   - `FINALIZING (7)` 仅由唯一获胜的 `Shutdown` 调用方通过 `CAS((DRAINING, 0) -> (FINALIZING, 0))` 进入：**拒绝一切新 `begin_commit()`（包括 `allow_draining = 1`），拒绝 `latch_poison()` 与并发 `try_quarantine()` 覆写**，使原生 `destroy()` 与所有内部入口严格互斥；
   - `DESTROYED (6)` 仅在 `FINALIZING` 下**全部**原生 OS `destroy()` 返回 `0` 后经 `CAS((FINALIZING, 0) -> (DESTROYED, 0))` 置位；**`DESTROYED (6)` 仅证明内部任务排空完成，不阻止未同步的外部裸指针调用者读取 `c->coord_ctrl`**——因此 `free(c)` 与 `DESTROYED -> UNINIT` 显式重置**必须**在外部生命周期串行化（Option A：全部 API 调用者已退出/join）下执行！
   - **为什么 `QUARANTINED`/`POISONED` 后旧 `report` 依然安全可读？** 每个已交付 `arcx_capability_report` 深拷贝入私有不可变内存池，与 Coordinator 零指针共享。
@@ -414,10 +415,17 @@ arcx_coord_lock_rc arcx_coord_mutex_lock_or_poison(
     uint32_t max_wait_ms);
 
 /* Option A external-join-only transactional Reset (NO 4th RESETTING state bit needed — exclusive single-threaded post-join!).
- * Precheck: c != NULL (INVALID_ARG), exact coord_ctrl == (DESTROYED, 0) (per-state reject: UNINIT/ACTIVE/DRAINING/FINALIZING
- *   -> ERR_NOT_ACTIVE; POISONING/POISONED -> ERR_POISONED; QUARANTINED -> ERR_QUARANTINED), and both initialized == 0.
- * Clears reset_diag on entry; sets each lock's life = LIVE ONLY AFTER its init() returns 0; stores coord_ctrl = (UNINIT, 0)
- * ONLY AFTER BOTH mutexes succeed (R1)!
+ * Strict execution order (NEVER clear reset_diag or mutate any field before ALL 4 preconditions pass!):
+ *   1. Check c != NULL -> else return ARCX_COORD_CTRL_ERR_INVALID_ARG (-9) (zero writes).
+ *   2. Check exact coord_ctrl == (DESTROYED, 0) -> else return per-state code with ZERO writes/ZERO diag clear:
+ *        UNINIT / ACTIVE / DRAINING / FINALIZING -> ERR_NOT_ACTIVE (-4)
+ *        POISONING / POISONED                    -> ERR_POISONED (-2)
+ *        QUARANTINED                             -> ERR_QUARANTINED (-3)
+ *   3. Check cache_mutex.initialized == 0 -> else return ERR_NOT_ACTIVE (-4) (invariant mismatch; ZERO writes/ZERO diag clear!).
+ *   4. Check zip_gate_mutex.initialized == 0 -> else return ERR_NOT_ACTIVE (-4) (invariant mismatch; ZERO writes/ZERO diag clear!).
+ *   5. ONLY AFTER steps 1-4 ALL pass, clear this round's reset_diag (do NOT clear prior Shutdown rc_*_destroy until R1 commits).
+ *   6. Begin transactional init of cache_mutex, then zip_gate_mutex (set each lock's life = LIVE ONLY AFTER its init() returns 0).
+ *   7. ONLY AFTER BOTH mutexes succeed (R1), zero seqs/counters/qreason/rc_*_destroy/reset_diag and store coord_ctrl = (UNINIT, 0).
  *   - R1 (cache=0, zip=0): both {1, LIVE}, zero seqs/counters/qreason/rc_*_destroy/reset_diag -> coord_ctrl=(UNINIT,0), OK.
  *   - R2 (cache=-1 clean): no zip init, no extra destroy, snapshot TLS diag -> both {0, DESTROYED}, keep (DESTROYED,0), ERR_RESET_INIT_FAILED (-10).
  *   - R3 (cache=-2 live rollback fail): no zip init/retry/re-init/free -> cache {1, DESTROY_FAILED}, zip {0, DESTROYED}, qreason=RESET_REINIT_FAILED, (QUARANTINED,0), ERR_RESET_QUARANTINED (-11).
