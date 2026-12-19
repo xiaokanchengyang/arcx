@@ -1,35 +1,36 @@
-# ARCX `P1-03-02` 前置审查汇总与开工条件评估报告（第三轮最终收口版）
+# ARCX `P1-03-02` 前置审查汇总与开工条件评估报告（第四轮审查修订版）
 
-- **工作分支：** `phase1-p1-03-02-prerequisites`（首版 `85a4a29` Run [`50288453403`](https://github.com/xiaokanchengyang/arcx/actions/runs/50288453403) `8/8 PASS` -> 二轮 `0379717` Run [`50417606260`](https://github.com/xiaokanchengyang/arcx/actions/runs/50417606260) `8/8 PASS`；本轮针对第三轮独立审查指出的三项最终收口问题完成修订）
-- **公共 ABI 门禁实态：** `ARCX_API_FROZEN == 0`、导出符号 **30/30**、零 `include/arcx/capability.h`、零 `src/libarcx/backend/`、零 `src/libarcx/capability/`、零 Mutex/CondVar C 代码实现
+- **工作分支：** `phase1-p1-03-02-prerequisites`（首版 `85a4a29` Run [`50288453403`](https://github.com/xiaokanchengyang/arcx/actions/runs/50288453403) `8/8 PASS` -> 二轮 `0379717` Run [`50417606260`](https://github.com/xiaokanchengyang/arcx/actions/runs/50417606260) `8/8 PASS` -> 三轮 `15e1231` Run [`50429028924`](https://github.com/xiaokanchengyang/arcx/actions/runs/50429028924) `8/8 PASS`；**本轮针对第四轮独立审查指出的 TOCTOU 竞态、Coordinator Wait 全路径及 POSIX `attr_destroy` 双重失败完成修订，当前仍严格等待独立审查批准，未宣布已获准实现**）
+- **公共 ABI 门禁实态：** `ARCX_API_FROZEN == 0`、导出符号 **30/30**、零 `include/arcx/capability.h`、零 `src/libarcx/backend/`、零 `src/libarcx/capability/`、零 Mutex/CondVar C 代码实现、已验收 `P1-05` JSON Writer 零改动
 
 ---
 
-## 1. 第三轮最终收口修订要点及依据（§1–§3 闭环对照）
+## 1. 第四轮审查修订要点及闭环依据（P0 & §4 逐项回应）
 
-| 收口条目 | 二次修订遗留风险 | 第三轮最终收口方案与依据 |
+| 审查问题 | 第三轮遗留缺陷 / 竞态风险 | 第四轮最终修订方案与验证依据 |
 |---|---|---|
-| **1. Wait 错误的 `Coordinator Poisoned` 恢复策略** | 仅声明原生 wait 错误下锁所有权为 `INDETERMINATE` 并要求中止，缺少明确返回值区分、不可逆状态机及 `in_flight`/预算/新请求/销毁边界 | [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](P1_03_02_PLATFORM_SYNC_DESIGN.md) §2 & §4：将 wait 错误拆为 **`ARCX_PLAT_WAIT_ERROR_PRECHECK (-1)`**（入口/范围/`clock_gettime` 失败，未进 OS wait，**锁保持 HELD**）与 **`ARCX_PLAT_WAIT_ERROR_NATIVE (-2)`**（原生 OS wait 系统错，**锁 `INDETERMINATE`**）；确立无锁原子 **`ARCX_COORD_POISONED`** 状态机：触发后**严禁对不确定锁调 `unlock()` 或篡改共享表**，禁止新请求与任何再次 `wait`，正在执行的 L4 探针见 `POISONED` 跳过加锁并直接丢弃结果（防止脏缓存或假 `in_flight` 提交），健康醒来线程不复用/提交，仅允许已交付旧 `report` 正常只读释放；**禁止对 `POISONED` Coordinator 执行常规销毁**（Quarantine 直至进程退出），并新增 `T-SYNC-13`。 |
-| **2. POSIX 属性销毁失败回滚语义** | `pthread_*_init == 0` 后若 `pthread_*attr_destroy` 失败，缺少原生对象存活标定、确认回滚成功与调用者销毁判定机制 | [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](P1_03_02_PLATFORM_SYNC_DESIGN.md) §3.1：`pthread_*_init == 0` 即置 `initialized = 1`；若随后 `pthread_*attr_destroy` 失败则调 `pthread_*_destroy` 回滚：**仅确认回滚 `== 0` 方清 `initialized = 0` 并返 `-1`**（调用者无需销毁）；**若回滚 `destroy != 0` 则严格保留 `initialized = 1` 并返 `-2`（`ARCX_PLAT_INIT_ERR_LIVE_ROLLBACK_FAILED`）** + `arcx_plat_*_is_initialized()` 双向确证，附全 8 路径状态转换图与转换表，并新增 `T-SYNC-14`。 |
-| **3. Windows 原生同步对象销毁策略** | 二次修订仍在 Win32 `destroy()` 说明保留 `memset(&m->native, 0, ...)` / `memset(&c->native, 0, ...)` | [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](P1_03_02_PLATFORM_SYNC_DESIGN.md) §3.3：**彻底移除 Windows 通用销毁中对 `memset()` 原始清零的依赖**，禁止假设 `SRWLOCK` / `CONDITION_VARIABLE` 内部内存布局；明确 Windows 无对应 destroy syscall；**仅确认全部使用者与等待者完全退出后才清包装标记 `initialized = 0`**；任何重初始化必须显式调用 **`InitializeSRWLock` / `InitializeConditionVariable`**（同步更新 `T-SYNC-03`/`08`/`12`）。 |
+| **1. `POISONED` 与 `mutex_lock` TOCTOU 竞态（P0）** | 先 `atomic_load(coord_state) == ACTIVE` 再调普通阻塞式 `arcx_plat_mutex_lock()`，线程暂停期间若他线程置 `POISONED` 且持故障锁不 `unlock()`，恢复线程将永久死等 | [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](P1_03_02_PLATFORM_SYNC_DESIGN.md) §4.1–§4.3：**Coordinator 全路径废除普通阻塞式 `mutex_lock`**，统一使用 **`arcx_coord_mutex_lock_or_poison()`**：`load_acquire` -> 非阻塞 **`arcx_plat_mutex_trylock()`**（POSIX `pthread_mutex_trylock` / Win32 `TryAcquireSRWLockExclusive`）-> **获锁后强制二次检查 `coord_state`**（若已 `POISONED` 因自身刚获锁确定持有故安全 `unlock()` 退错）-> `BUSY` 时先重查 `POISONED` 再有界 `yield`/`<= 1 ms` 退避。给出完整线性化证明（交错 1–4）及 `T_poison` 前后临界区/全局缓存提交硬门禁。 |
+| **2. Coordinator 全 Wait 路径审计与 `Shutdown` 调整（P0）** | 对 `Shutdown / Teardown` 与内部等待曾保留 `arcx_plat_cond_wait()` 空间；若他线程发生 `POISONED` 且无法安全 `signal`/`broadcast`，无超时等待可致永久挂起 | [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](P1_03_02_PLATFORM_SYNC_DESIGN.md) §4.4：逐一审计 `cache_mutex`、`probe_cond`、`zip_gate_mutex`、`zip_gate_cond`、Single-Flight、BudgetPool、ZIP Gate 与 **`Shutdown / Teardown`**：**100% 禁止任何 Coordinator 执行期与排空期路径调用无超时 `arcx_plat_cond_wait()`**；`Shutdown (ACTIVE -> DRAINING)` 改用 `lock_or_poison` + `cond_timedwait_ms(..., 5u)` 循环，确保所有退出路径无需 `signal` 即可在有限时间内发现 `POISONED`。 |
+| **3. 扩充 `T-SYNC-13` 确定性并发故障注入矩阵** | 原 `T-SYNC-13` 缺少 TOCTOU 暂停恢复交错、临界区竞态与无超时审计覆盖 | [`P1_03_02_PREREQUISITE_TEST_PLAN.md`](P1_03_02_PREREQUISITE_TEST_PLAN.md) `T-SYNC-13`（仍 `PLANNED`）：使用确定性原子条件钩子（**禁用 `pthread_barrier_t`**）覆盖 **场景 A（入口锁竞态）**、**场景 B（L4 提交前后竞态 `B1`/`B2`）**、**场景 C（`trylock == ACQUIRED` 与 `POISONED` 并发 vs `NATIVE -2` `INDETERMINATE`）** 与 **场景 D（全 4 等待路径 + `DRAINING` 有限退出审计）**。 |
+| **4. POSIX `attr_destroy` 双重失败处理补充审计** | 原文在 `settype`/`setclock`/`*_init` 主失败后的清理分支仅使用 `(void)pthread_*attr_destroy(&attr)`，未分析 `attr_destroy` 自身失败时的属性状态与资源风险 | [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](P1_03_02_PLATFORM_SYNC_DESIGN.md) §3.1 & `T-SYNC-14` 分支 C：完整保留 `*_init == 0` 成功后 `attr_destroy != 0` 的第三轮回滚机制（`-1` 清 `0` vs `-2` 保 `1`）；针对主失败后 `attr_destroy` 亦失败的**双重失败**，依据 POSIX.1-2017 将 `attr` 标为状态不确定/不可复用、禁二次销毁防 UB、保持 `obj->initialized == 0`、保留 `saved_primary_rc` 返 `-1` 并通过次级错误诊断通道如实上报属性潜在滞留（绝不静默伪称“100% 完全清理”）。 |
 
-*(注：前序第二轮已完成的 `pthread_*` `errno` 传递、Unlock 硬前置条件、`[0..60000]` Timed Wait 固定边界、Win32 私有头直存 `SRWLOCK`/`CONDITION_VARIABLE`、`arcx_context_get_limits()` 不透明访问、`clear_seq -> seq_cst` 对齐及非实时延迟分布声明均完整保留。)*
+*(注：前序第二轮与第三轮确认的 12+2 `pthread_*` `errno` 写回、Unlock 硬前置条件、`[0..60000]` Timed Wait、Win32 原生存储及无 `memset` 销毁、`arcx_context_get_limits()` 不透明访问、`clear_seq -> seq_cst` 对齐与非实时延迟声明全部保留一致。)*
 
 ---
 
 ## 2. `P1-03-02` API 与设计一致性复核汇总
 
-经核对 [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](P1_03_02_PLATFORM_SYNC_DESIGN.md)、[`P1_03_02_PREREQUISITE_TEST_PLAN.md`](P1_03_02_PREREQUISITE_TEST_PLAN.md)、[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) 与 [`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)：
-- 8 函数原型、`48B / 56B / 80B` 结构体布局、9 语义枚举、`D-BM-20`–`D-BM-21`、双层缓存语义及 **`T-BM-01`–`T-BM-15`（全 `PLANNED`）**与 **`T-CTX-01`–`T-CTX-12` / `T-SYNC-01`–`T-SYNC-14`（全 `PLANNED`）**全部一致；
-- [P1_03_02_API_APPROVAL.md](P1_03_02_API_APPROVAL.md) 已同步协调器遇底层原生等待错误跃迁 `ARCX_COORD_POISONED` 不可逆状态机的防脏提交与拒绝服务契约，且零改动公共函数签名与结构体 ABI。
+经逐文件核对 [`P1_03_02_PLATFORM_SYNC_DESIGN.md`](P1_03_02_PLATFORM_SYNC_DESIGN.md)、[`P1_03_02_PREREQUISITE_TEST_PLAN.md`](P1_03_02_PREREQUISITE_TEST_PLAN.md)、[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md)、[`BACKEND_MANAGER_ARCHITECTURE.md`](docs/02-engine/BACKEND_MANAGER_ARCHITECTURE.md)、[`DECISION_LOG.md`](tests/phase1/p1_03_design/DECISION_LOG.md) 与 [`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md)：
+- 8 函数原型、`48B / 56B / 80B` ABI 布局、9 语义枚举、`D-BM-20`–`D-BM-21`、双层缓存提交及 **`T-BM-01`–`T-BM-15`（全 `PLANNED`）**与 **`T-CTX-01`–`12` / `T-SYNC-01`–`14`（全 `PLANNED`）**全部闭环一致；
+- [P1_03_02_API_APPROVAL.md](P1_03_02_API_APPROVAL.md) §1.2 与 §5.2 已同步 `arcx_coord_mutex_lock_or_poison()`（`trylock` + 状态重检 + 有界退避）、L4 后缓存提交前/中 `coord_state` 线性化屏障，以及 `Coordinator` 禁用 `arcx_plat_cond_wait()` 规范。
 
 ---
 
-## 3. 尚未解决的问题清单
+## 3. 尚未解决的问题清单（严禁私自声明通过或开启编码）
 
 1. **`P1-03-02` 公共 API 审批（`PENDING_APPROVAL`）：** 未获正式独立批准前严禁创建 `include/arcx/capability.h`、`src/libarcx/backend/`、`src/libarcx/capability/` 或修改 30 导出白名单 / `ARCX_API_FROZEN`。
-2. **内部同步原语尚未实施与实测：** 本次仅完成第三轮设计最终收口；`arcx_plat_mutex_*` / `arcx_plat_cond_*` / `arcx_backend_coordinator` 毒化测试 C 代码及全部 `T-CTX-01`–`T-CTX-12`、`T-SYNC-01`–`T-SYNC-14`、`T-BM-01`–`T-BM-15` 仍为 **`PLANNED`**。
-3. **既有 `Context` 待落实小项（`CTX-C2`）：** `platform_posix.c:63` `arcx_plat_atomic_flag_clear_seq` 改为 `memory_order_seq_cst`、时钟读取前重置 TLS `errno`/`SetLastError`、`-1 ns` & Cancel+Deadline 并存用例待随同步层获批编码一并落地。
+2. **内部同步原语设计与实现审查仍待确认：** 本轮第四轮修订针对 TOCTOU 竞态与 Wait 全路径审计完成文档修订；在独立审查明确批准前，`PLATFORM SYNC C IMPLEMENTATION = NOT STARTED`，且 `T-CTX-01`–`12`、`T-SYNC-01`–`14`、`T-BM-01`–`15` 全部保持 **`PLANNED`**（绝不标 `PASS`）。
+3. **既有 `Context` 待落实小项（`CTX-C2`）：** [`platform_posix.c:63`](src/libarcx/platform/platform_posix.c#L63) `arcx_plat_atomic_flag_clear_seq` 对齐 `memory_order_seq_cst`、时钟读取前重置 TLS `errno`/`SetLastError`、`-1 ns` & Cancel+Deadline 并存用例待随同步层获批编码一并落地。
 4. **`P1-02A` 遗留复评项（`TO_REVIEW`）：** `arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 维持 `UNFROZEN / TO_REVIEW`。
 5. **既有 `OPEN-01`–`OPEN-04` & `OPEN-P103-02`–`05`：**
    - `OPEN-01` (`PARTIAL`：缺 `en_US.UTF-8` locale)；
@@ -44,6 +45,6 @@
 ## 4. 两项独立开工判断
 
 - **判断 A — 是否允许进入 Platform Sync Primitive 实现阶段？**
-  **`待独立审查确认后即可准许（CONDITIONED READY FOR REVIEW — 等待第三轮最终收口审查）`**。本轮未自行宣布获准实现；需由独立审查确认 Coordinator `POISONED` 策略、POSIX 属性销毁回滚状态机与 Windows 无 `memset` 原生销毁规则后，方可仅开放内部 `src/libarcx/platform/` 同步原语及 `T-CTX-*`/`T-SYNC-*` C 实测实现（维持 `30/30` 导出符号与 `ARCX_API_FROZEN == 0`）。
+  **`待独立审查确认后方可准许（CONDITIONED READY FOR INDEPENDENT REVIEW — 本轮不自行宣布获准）`**。本次已完成 `arcx_coord_mutex_lock_or_poison()` Poison-aware 锁原语、全 Wait 路径禁用 `cond_wait` 审计及 POSIX `attr_destroy` 双重失败隔离；在独立技术审查正式确认本轮修订前，不得启动任何 `.c`/`.h` 编码。
 - **判断 B — 是否允许进入 Backend Manager 正式实现阶段？**
-  **`否 — 严禁提前开工（NO — NOT AUTHORIZED）`**。[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 仍为 **`PENDING_APPROVAL`**，且内部 Platform Sync 原语及其 POSIX+Windows+TSan 前置验证尚未完成；必须待 `API APPROVAL` 获批与同步原语前置验证通过双双达成后方可开工。
+  **`否 — 严禁提前开工（NO — NOT AUTHORIZED）`**。[`P1_03_02_API_APPROVAL.md`](P1_03_02_API_APPROVAL.md) 仍为 **`PENDING_APPROVAL`**，且内部 Platform Sync 原语及其 POSIX+Windows+TSan 前置验证尚未完成。
