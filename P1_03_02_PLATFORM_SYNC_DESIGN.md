@@ -190,7 +190,7 @@ int  arcx_plat_wait_slice_ms(uint32_t slice_ms);
    - **分支 B（`*_init == 0` 后 `attr_destroy` 返 `rc_ad != 0`，回滚 `pthread_*_destroy` 返 `rc_del != 0` 如 `EBUSY`）：** **保留 `obj->initialized = 1`**，`errno = rc_del`，`diag = { primary_err = rc_del, secondary_attr_destroy_err = rc_ad, attr_cleanup_unconfirmed = 1 }`，返 `ARCX_PLAT_INIT_ERR_LIVE_ROLLBACK_FAILED (-2)`。
    - **分支 C（主 `settype`/`setclock`/`*_init` 失败返 `saved_primary_rc`，清理 `attr_destroy` 亦返 `rc_ad != 0` 双重失败）：** **禁止 `(void)pthread_*attr_destroy(&attr)` 吞错**；隔离废弃栈上 `attr`，**绝不二次调用 `attr_destroy`**（严格 `1` 次），保持 `obj->initialized = 0`，`errno = saved_primary_rc`，`diag = { primary_err = saved_primary_rc, secondary_attr_destroy_err = rc_ad, attr_cleanup_unconfirmed = 1 }`，返 `-1`。
    - **分支 D（`attr_init` 本身失败返 `rc`）：** 调用 `attr_destroy` **`0` 次**，保持 `obj->initialized = 0`，`errno = rc`，`diag = { primary_err = rc, secondary_attr_destroy_err = 0, attr_cleanup_unconfirmed = 0 }`，返 `-1`。
-   - **分支 E（常规单错：主 `settype`/`setclock`/`*_init` 失败返 `rc` 且清理 `attr_destroy == 0`）：** 保持 `obj->initialized = 0`，`errno = rc`，`diag = { primary_err = rc, secondary_attr_destroy_err = 0, attr_cleanup_unconfirmed = 0 }`，返 `-1`（`NULL` 前置检查或既有 `initialized == 1` 返 `-2` 时同样写 `primary_err = EINVAL` [Win32 `ERROR_INVALID_PARAMETER`]、`secondary = 0`、`unconfirmed = 0`，保留 `m->native` 不动）。
+   - **分支 E（常规单错：主 `settype`/`setclock`/`*_init` 失败返 `rc` 且清理 `attr_destroy == 0`）：** 保持 `obj->initialized = 0`，`errno = rc`，`diag = { primary_err = rc, secondary_attr_destroy_err = 0, attr_cleanup_unconfirmed = 0 }`，返 `-1`（`NULL` 前置检查返 `-1`、既有 `initialized == 1` 返 `-2`；两者均写 `primary_err = EINVAL` [Win32 `ERROR_INVALID_PARAMETER`]、`secondary = 0`、`unconfirmed = 0`，保留 `m->native` 不动）。
 
 ### 3.2 Windows `SRWLOCK` / `CONDITION_VARIABLE` 生命周期与跨平台不对称性
 - **无 Win32 `Destroy*` syscall、无 `EBUSY` 探测：** `arcx_plat_mutex_destroy()` 在 Windows 上返回 `0` **仅代表前置参数校验（非 `NULL`、`initialized == 1`）通过并清除了包装标记 `initialized = 0`，绝不证明没有任何线程正持有或尝试获取该 `SRWLOCK`**！
@@ -417,10 +417,10 @@ arcx_coord_lock_rc arcx_coord_mutex_lock_or_poison(
 /* Option A external-join-only transactional Reset (NO 4th RESETTING state bit needed — exclusive single-threaded post-join!).
  * Strict execution order (NEVER clear reset_diag or mutate any field before ALL 4 preconditions pass!):
  *   1. Check c != NULL -> else return ARCX_COORD_CTRL_ERR_INVALID_ARG (-9) (zero writes).
- *   2. Check exact coord_ctrl == (DESTROYED, 0) -> else return per-state code with ZERO writes/ZERO diag clear:
- *        UNINIT / ACTIVE / DRAINING / FINALIZING -> ERR_NOT_ACTIVE (-4)
- *        POISONING / POISONED                    -> ERR_POISONED (-2)
- *        QUARANTINED                             -> ERR_QUARANTINED (-3)
+ *   2. Check exact load_seq(&c->coord_ctrl) == (DESTROYED, 0) -> else return per-state code with ZERO writes/ZERO diag clear:
+ *        UNINIT / ACTIVE / DRAINING / FINALIZING / (DESTROYED && commits!=0) -> ERR_NOT_ACTIVE (-4)
+ *        POISONING / POISONED                                               -> ERR_POISONED (-2)
+ *        QUARANTINED                                                        -> ERR_QUARANTINED (-3)
  *   3. Check cache_mutex.initialized == 0 -> else return ERR_NOT_ACTIVE (-4) (invariant mismatch; ZERO writes/ZERO diag clear!).
  *   4. Check zip_gate_mutex.initialized == 0 -> else return ERR_NOT_ACTIVE (-4) (invariant mismatch; ZERO writes/ZERO diag clear!).
  *   5. ONLY AFTER steps 1-4 ALL pass, clear this round's reset_diag (do NOT clear prior Shutdown rc_*_destroy until R1 commits).
@@ -432,7 +432,8 @@ arcx_coord_lock_rc arcx_coord_mutex_lock_or_poison(
  *   - R4 (cache=0, zip=-1 clean, rollback cache=0): snapshot zip TLS diag BEFORE rollback -> both {0, DESTROYED}, keep (DESTROYED,0), ERR_RESET_INIT_FAILED (-10).
  *   - R5 (cache=0, zip=-1 clean, rollback cache=-1): snapshot zip TLS diag BEFORE rollback, store rollback_destroy_error WITHOUT overwriting primary/secondary -> cache {1, DESTROY_FAILED}, zip {0, DESTROYED}, qreason=RESET_REINIT_FAILED, (QUARANTINED,0), ERR_RESET_QUARANTINED (-11).
  *   - R6 (cache=0, zip=-2 live rollback fail): snapshot zip TLS diag ({1, DESTROY_FAILED}); single rollback attempt on cache_mutex (Policy 1, unshared under Option A): if 0 -> cache {0, DESTROYED}, if -1 -> cache {1, DESTROY_FAILED} & record rollback_destroy_error WITHOUT overwriting zip errors -> qreason=RESET_REINIT_FAILED, (QUARANTINED,0), ERR_RESET_QUARANTINED (-11).
- * Win32 note: InitializeSRWLock is void/infallible and DestroySRWLock does not exist; R2-R6 occur on Win32 ONLY via wrapper precheck (-2) or internal mock fault hooks! */
+ *   - R3/R5/R6 transition: write quarantine_reason = RESET_REINIT_FAILED strictly before updating coord_ctrl (DESTROYED,0)->(QUARANTINED,0) via cas_seq (or seq_cst store/InterlockedExchange under Option A) — do NOT call try_quarantine()! Capture rollback_destroy_error.{domain, os_code} directly from errno [EIO fallback] / GetLastError() [ERROR_INVALID_PARAMETER fallback] after destroy() returns -1 (never read stale TLS init diag).
+ * Win32 note: InitializeSRWLock is void/infallible and DestroySRWLock does not exist; in Reset (where Steps 3-4 already verified initialized==0), R2-R6 are triggered via internal mock fault hooks! */
 arcx_coord_ctrl_rc arcx_coord_reset_after_external_join(struct arcx_backend_coordinator *c);
 ```
 
