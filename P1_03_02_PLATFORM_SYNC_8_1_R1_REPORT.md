@@ -1,6 +1,6 @@
 # ARCX — Platform Sync 8.1 R1 修正与验证报告
 
-> **状态声明：** 本报告记录 `Platform Sync 8.1 R1`（分支 `phase1-p1-03-02-prerequisites`，源码基线 `f01dcca5228cfec9e9794c965fd36acd15bd8e78`，GitHub Actions Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`）的实际缺陷修正、Linux 本地实测证据、Windows x64 Release CI 证据与剩余待验证项。**本轮不代表外部最终批准**；在外部独立审查方批准 `8.1` 前，**严禁启动 `8.2` Context Checkpoint 代码实施**、Coordinator `8.3`/`8.4` 或 Backend Manager 实现。
+> **状态声明：** 本报告记录 `Platform Sync 8.1 R1`（分支 `phase1-p1-03-02-prerequisites`，报告基线 `f01dcca5228cfec9e9794c965fd36acd15bd8e78` [Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`]，最新收尾提交 **`c0dcd97af8b80019d8f58f097c466ae5fdef5031`** [GitHub Actions **Run #52** `8/8 SUCCESS`；数字 Run ID 未在仓库中记录]）的实际缺陷修正、Linux 本地实测证据、Windows x64 Release CI 证据与剩余待验证项。**本轮不代表外部最终批准**；在外部独立审查方批准 `8.1` 前，**严禁启动 `8.2` Context Checkpoint 代码实施**、Coordinator `8.3`/`8.4` 或 Backend Manager 实现。
 
 ---
 
@@ -13,12 +13,12 @@
 | **`c69b6b9`** | `test(platform): make condvar wake tests deterministic` |
 | **`6142198`** | `test(platform): harden cross-platform sync fault coverage` |
 | **`f01dcca5228cfec9e9794c965fd36acd15bd8e78`** | `docs(p1-03-02): record Platform Sync 8.1 R1 verification report`（Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) **`8/8 SUCCESS`**） |
-| *本收尾提交* | `chore(p1-03-02): finalize Platform Sync 8.1 R1 closure (CTest timeout, manifest check, CI sync)` |
+| **`c0dcd97af8b80019d8f58f097c466ae5fdef5031`** | `chore(p1-03-02): finalize Platform Sync 8.1 R1 closure (CTest timeout, manifest check, CI sync)`（GitHub Actions **Run #52** **`8/8 SUCCESS`**；数字 Run ID 未在仓库中记录） |
 
 红线保持：
 - `ARCX_API_FROZEN = 0`
 - `API APPROVAL = PENDING_APPROVAL`
-- `EXPORT SYMBOLS = 30/30`（Linux ELF 实测 `30/30`；Windows x64 Release PE Run `50466684685` `30/30`）
+- `EXPORT SYMBOLS = 30/30`（Linux ELF 实测 `30/30`；Windows x64 Release PE Run `50466684685` / Run #52 `30/30`）
 - `COORDINATOR 8.3/8.4 = NOT STARTED`
 - `BACKEND MANAGER C = NOT STARTED`
 - `8.2 CONTEXT CHECKPOINT = NOT STARTED`（等待 `8.1` 外部独立审查批准后方准开工）
@@ -32,11 +32,11 @@
 |---|---|---|
 | `src/libarcx/platform/platform.h` | `arcx_plat_monotonic_now_ns()`、`ARCX_PLAT_FAULT_CLOCK_GETTIME`、`ARCX_PLAT_FAULT_CLOCK_QPF`、`ARCX_PLAT_FAULT_CLOCK_QPC`（仅 `#if defined(ARCX_INTERNAL_TESTS)`） | L217, L251–L253 |
 | `src/libarcx/platform/platform_posix.c` | `arcx_plat_monotonic_now_ns()` | L812–L856 |
-| `src/libarcx/platform/platform_win32.c` | `arcx_plat_monotonic_now_ns()` | L430–L481+ |
+| `src/libarcx/platform/platform_win32.c` | `arcx_plat_monotonic_now_ns()` | L430–L506 |
 | `tests/unit/test_platform_sync.c` | `test_windows_wrapper_faults()`、`test_clock_and_wait_slice()`、`test_concurrent_stress_and_uids()`、`wait_for_cond_waiters()`、`run_cond_case()`、`test_cond_signal_and_broadcast()` | L462, L587, L861, L1011, L1043, L1146 |
 | `CMakeLists.txt` | `P1_03_02_PlatformSync` 新增 `set_tests_properties(... PROPERTIES TIMEOUT 60)`（Windows / POSIX 双端死锁保护） | L328–L331 |
 | `scripts/verify_manifest_integrity.py` | 校验 `MANIFEST.md` 计数、`SHA256SUMS.txt` 条数、文件存在性、逐文件 SHA-256 及受控文件完整性 | 全文 |
-| `docs/PROJECT_STATUS.md` | 同步 Run `50466684685` 状态，严格区分 Release/Debug 与未验证平台 | L3, L11 |
+| `docs/PROJECT_STATUS.md` | 同步 Run `50466684685` 与最新收尾 `c0dcd97` / Run #52 状态，严格区分 Release/Debug 与未验证平台 | L3, L11 |
 | `MANIFEST.md` / `SHA256SUMS.txt` | 修正 `MANIFEST.md` 统计错误并重算全部真实 SHA-256 | — |
 
 ---
@@ -92,8 +92,8 @@
 | Linux Clang 23.1.7 | Release | **本地实测** | `13/13 PASS`（`P1_03_02_PlatformSync` `1.12 s`） | `1.15 s` | `0` |
 | Linux Clang 23.1.7 | Debug + `ASan+UBSan` (`detect_leaks=1:halt_on_error=1`) | **本地实测** | `13/13 PASS`（`P1_03_02_PlatformSync` `1.40 s`） | `1.67 s` | `0` |
 | Linux Clang 23.1.7 | Debug + 零 suppression `TSan` (`halt_on_error=1:second_deadlock_stack=1`) | **本地实测** | `2/2 PASS`（`P1_02A_CrossThreadCancel` `0.03 s`、`P1_03_02_PlatformSync` `5.74 s`） | `5.78 s` | `0` |
-| Windows MSVC x64 | **Release** | **GitHub Actions Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685)**（针对 `f01dcca`） | **`PASS`**（`8/8 SUCCESS` 矩阵之一；不代表 Windows Debug/ARM64 通过） | CI | `0` |
-| Windows Clang x64 | **Release** | **GitHub Actions Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685)**（针对 `f01dcca`） | **`PASS`**（`8/8 SUCCESS` 矩阵之一；不代表 Windows Debug/ARM64 通过） | CI | `0` |
+| Windows MSVC x64 | **Release** | **GitHub Actions Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685)**（`f01dcca`）& **Run #52**（`c0dcd97`） | **`PASS`**（`8/8 SUCCESS` 矩阵之一；不代表 Windows Debug/ARM64 通过） | CI | `0` |
+| Windows Clang x64 | **Release** | **GitHub Actions Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685)**（`f01dcca`）& **Run #52**（`c0dcd97`） | **`PASS`**（`8/8 SUCCESS` 矩阵之一；不代表 Windows Debug/ARM64 通过） | CI | `0` |
 | Windows MSVC / Clang x64 | **Debug** | 未配置独立 Debug CI（本轮按指令交由用户单独实测） | **`NOT_RUN`** | — | — |
 | Windows TSan | — | 不支持 | **`NOT_SUPPORTED / NOT_RUN`** | — | — |
 | Windows ARM64 | `/std:c11 /volatile:iso` | 未执行 | **`NOT_RUN`** | — | — |
@@ -120,6 +120,6 @@
 
 ## 6. 8.1 独立审查提交材料清单与门禁结论
 
-- **固定代码基线：** `f01dcca5228cfec9e9794c965fd36acd15bd8e78`（Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`）
+- **固定代码基线：** 报告基线 `f01dcca5228cfec9e9794c965fd36acd15bd8e78`（Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`）；最新收尾提交 **`c0dcd97af8b80019d8f58f097c466ae5fdef5031`**（GitHub Actions **Run #52** `8/8 SUCCESS`；数字 Run ID 未在仓库中记录）
 - **8.1 源码与测试文件：** `src/libarcx/platform/platform.h`、`src/libarcx/platform/platform_posix.c`、`src/libarcx/platform/platform_win32.c`、`cmake/ArcxCompilerWarnings.cmake`、`tests/unit/test_platform_sync.c`、`CMakeLists.txt`、`scripts/verify_manifest_integrity.py`
 - **不自行宣布 8.1 获外部最终批准**：本阶段收尾完成后**立即停止**，交由外部独立审查方复核后再决定是否开启 **`8.2 Context Checkpoint`（`T-CTX-01`–`T-CTX-12`）**。
