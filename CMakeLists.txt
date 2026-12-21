@@ -328,6 +328,7 @@ if(ARCX_BUILD_TESTS)
     # P1-03-02 Platform Sync 8.1 Internal Low-Level Primitive Suite (zero ABI impact)
     arcx_add_p1_02b_internal_test(test_platform_sync P1_03_02_PlatformSync "tests/unit/test_platform_sync.c")
     target_compile_definitions(test_platform_sync PRIVATE ARCX_INTERNAL_TESTS)
+    set_tests_properties(P1_03_02_PlatformSync PROPERTIES TIMEOUT 60)
 endif()
 
 if(ARCX_ENABLE_LIBARCHIVE AND BUILD_TESTING)

@@ -1,6 +1,6 @@
 # ARCX — Platform Sync 8.1 R1 修正与验证报告
 
-> **状态声明：** 本报告记录 `Platform Sync 8.1 R1`（分支 `phase1-p1-03-02-prerequisites`，基线 `a76f1a4802627159bf27e5231610bbd326ef4e97`）的实际缺陷修正、本地 Linux 实测证据与剩余待验证项。**本轮不代表外部最终批准**；在独立审查方复核源码、测试与 Windows x64 实测/CI 结果前，不得进入 `8.2`、Coordinator `8.3`/`8.4` 或 Backend Manager 实现。
+> **状态声明：** 本报告记录 `Platform Sync 8.1 R1`（分支 `phase1-p1-03-02-prerequisites`，源码基线 `f01dcca5228cfec9e9794c965fd36acd15bd8e78`，GitHub Actions Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`）的实际缺陷修正、Linux 本地实测证据、Windows x64 Release CI 证据与剩余待验证项。**本轮不代表外部最终批准**；在外部独立审查方批准 `8.1` 前，**严禁启动 `8.2` Context Checkpoint 代码实施**、Coordinator `8.3`/`8.4` 或 Backend Manager 实现。
 
 ---
 
@@ -12,14 +12,16 @@
 | **`5f2d632`** | `fix(platform): clear stale clock errors before monotonic reads` |
 | **`c69b6b9`** | `test(platform): make condvar wake tests deterministic` |
 | **`6142198`** | `test(platform): harden cross-platform sync fault coverage` |
-| *本报告提交* | `docs(p1-03-02): record Platform Sync 8.1 R1 verification report` |
+| **`f01dcca5228cfec9e9794c965fd36acd15bd8e78`** | `docs(p1-03-02): record Platform Sync 8.1 R1 verification report`（Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) **`8/8 SUCCESS`**） |
+| *本收尾提交* | `chore(p1-03-02): finalize Platform Sync 8.1 R1 closure (CTest timeout, manifest check, CI sync)` |
 
 红线保持：
 - `ARCX_API_FROZEN = 0`
 - `API APPROVAL = PENDING_APPROVAL`
-- `EXPORT SYMBOLS = 30/30`（ELF 已实测；PE 待本轮推送后由 CI/Windows 实测）
+- `EXPORT SYMBOLS = 30/30`（Linux ELF 实测 `30/30`；Windows x64 Release PE Run `50466684685` `30/30`）
 - `COORDINATOR 8.3/8.4 = NOT STARTED`
 - `BACKEND MANAGER C = NOT STARTED`
+- `8.2 CONTEXT CHECKPOINT = NOT STARTED`（等待 `8.1` 外部独立审查批准后方准开工）
 - `include/arcx/`、`src/libarcx/libarcx.map`、Round 7.3 Permit / `CLEANUP` 协议零改动。
 
 ---
@@ -32,8 +34,10 @@
 | `src/libarcx/platform/platform_posix.c` | `arcx_plat_monotonic_now_ns()` | L812–L856 |
 | `src/libarcx/platform/platform_win32.c` | `arcx_plat_monotonic_now_ns()` | L430–L481+ |
 | `tests/unit/test_platform_sync.c` | `test_windows_wrapper_faults()`、`test_clock_and_wait_slice()`、`test_concurrent_stress_and_uids()`、`wait_for_cond_waiters()`、`run_cond_case()`、`test_cond_signal_and_broadcast()` | L462, L587, L861, L1011, L1043, L1146 |
-| `docs/PROJECT_STATUS.md` | 区分本地 Linux 实测、Windows CI 状态与未验证平台 | L3, L11 |
-| `MANIFEST.md` / `SHA256SUMS.txt` | 受控清单与校验和同步 | — |
+| `CMakeLists.txt` | `P1_03_02_PlatformSync` 新增 `set_tests_properties(... PROPERTIES TIMEOUT 60)`（Windows / POSIX 双端死锁保护） | L328–L331 |
+| `scripts/verify_manifest_integrity.py` | 校验 `MANIFEST.md` 计数、`SHA256SUMS.txt` 条数、文件存在性、逐文件 SHA-256 及受控文件完整性 | 全文 |
+| `docs/PROJECT_STATUS.md` | 同步 Run `50466684685` 状态，严格区分 Release/Debug 与未验证平台 | L3, L11 |
+| `MANIFEST.md` / `SHA256SUMS.txt` | 修正 `MANIFEST.md` 统计错误并重算全部真实 SHA-256 | — |
 
 ---
 
@@ -88,30 +92,34 @@
 | Linux Clang 23.1.7 | Release | **本地实测** | `13/13 PASS`（`P1_03_02_PlatformSync` `1.12 s`） | `1.15 s` | `0` |
 | Linux Clang 23.1.7 | Debug + `ASan+UBSan` (`detect_leaks=1:halt_on_error=1`) | **本地实测** | `13/13 PASS`（`P1_03_02_PlatformSync` `1.40 s`） | `1.67 s` | `0` |
 | Linux Clang 23.1.7 | Debug + 零 suppression `TSan` (`halt_on_error=1:second_deadlock_stack=1`) | **本地实测** | `2/2 PASS`（`P1_02A_CrossThreadCancel` `0.03 s`、`P1_03_02_PlatformSync` `5.74 s`） | `5.78 s` | `0` |
-| Windows MSVC x64 | Debug / Release | **待本轮推送后云端 CI / 实机验证** | **`PENDING_CI`**（严禁引用旧提交 `a76f1a4` 结果） | — | — |
-| Windows Clang 23.1.7 x64 | Debug / Release | **待本轮推送后云端 CI / 实机验证** | **`PENDING_CI`** | — | — |
+| Windows MSVC x64 | **Release** | **GitHub Actions Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685)**（针对 `f01dcca`） | **`PASS`**（`8/8 SUCCESS` 矩阵之一；不代表 Windows Debug/ARM64 通过） | CI | `0` |
+| Windows Clang x64 | **Release** | **GitHub Actions Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685)**（针对 `f01dcca`） | **`PASS`**（`8/8 SUCCESS` 矩阵之一；不代表 Windows Debug/ARM64 通过） | CI | `0` |
+| Windows MSVC / Clang x64 | **Debug** | 未配置独立 Debug CI（本轮按指令交由用户单独实测） | **`NOT_RUN`** | — | — |
 | Windows TSan | — | 不支持 | **`NOT_SUPPORTED / NOT_RUN`** | — | — |
 | Windows ARM64 | `/std:c11 /volatile:iso` | 未执行 | **`NOT_RUN`** | — | — |
 | macOS APFS / `.dylib` | `OPEN-03` | 延期 | **`DEFERRED / NOT_RUN`** | — | — |
 
-### 导出符号与静态审计（Linux Release）
-- `libarcx.so` (GCC 16.2.1 Release)：精确 **`30/30`**，`arcx_plat_*` / `_for_test` / `g_arcx_*` / `system` / `popen` 零泄漏。
-- `libarcx.so` (Clang 23.1.7 Release)：精确 **`30/30`**，`arcx_plat_*` / `_for_test` / `g_arcx_*` / `system` / `popen` 零泄漏。
+### 导出符号与静态审计
+- `libarcx.so` (GCC 16.2.1 Release，本地实测)：精确 **`30/30`**，`arcx_plat_*` / `_for_test` / `g_arcx_*` / `system` / `popen` 零泄漏。
+- `libarcx.so` (Clang 23.1.7 Release，本地实测)：精确 **`30/30`**，`arcx_plat_*` / `_for_test` / `g_arcx_*` / `system` / `popen` 零泄漏。
+- `arcx.dll` (Windows MSVC / Clang x64 Release，Run `50466684685`)：精确 **`30/30`**（`Windows Debug` 未运行，保持 `NOT_RUN`）。
 - `include/`：`PUBLIC_INCLUDE_LEAK=NONE`（零 `pthread.h` / `windows.h` / `stdatomic.h` / `platform.h` / `ARCX_INTERNAL_TESTS` 泄漏）。
-- Windows PE `30/30`：待本轮推送后由 Windows x64 CI / 实机复核（`PENDING_CI`）。
+- `MANIFEST.md` / `SHA256SUMS.txt`：经 `python3 scripts/verify_manifest_integrity.py` 严格校验 5 项全通过。
 
 ---
 
 ## 5. 剩余未验证平台与并发风险评估
 
-- **剩余未验证平台：** Windows MSVC x64 / Clang 23.1.7 x64（针对本轮 R1 提交）、Windows ARM64（`NOT_RUN`）、macOS APFS / `.dylib`（`DEFERRED`）。
+- **剩余未验证平台：** Windows MSVC / Clang x64 **Debug**（`NOT_RUN`）、Windows TSan（`NOT_SUPPORTED / NOT_RUN`）、Windows ARM64（`NOT_RUN`）、macOS APFS / `.dylib`（`DEFERRED / NOT_RUN`）。
 - **新增并发风险评估：**
   - **无新增生产代码并发风险：** 仅修改 `arcx_plat_monotonic_now_ns()` 的 TLS `errno` / `LastError` 清理顺序，以及 `#if defined(ARCX_INTERNAL_TESTS)` 隔离的时钟故障注入点；未触碰任何锁、原子状态机或 Round 7.3 Permit / `CLEANUP` 协议。
-  - **测试代码注意：** `wait_for_cond_waiters()` 依赖单调时钟与 `arcx_plat_thread_yield()`，不存在无界死循环，且在 `TSan` 下零竞争通过（`5.74 s`）。注意在 `test_windows_wrapper_faults()` 中，Windows 端 `#3 Mutex Unlock` 注入故障跳过了 `ReleaseSRWLockExclusive`，测试随后清除了故障钩子并立即执行正常 `unlock` 以释放锁，符合配对约束。
+  - **CTest 死锁防护：** `P1_03_02_PlatformSync` 已配置 `TIMEOUT 60`（POSIX / Windows 均生效），超时即失败，不屏蔽错误。
+  - **测试代码注意：** `wait_for_cond_waiters()` 依赖单调时钟与 `arcx_plat_thread_yield()`，不存在无界死循环，且在 `TSan` 下零竞争通过（`5.74 s`）。在 `test_windows_wrapper_faults()` 中，Windows 端 `#3 Mutex Unlock` 注入故障跳过了 `ReleaseSRWLockExclusive`，测试随后清除了故障钩子并立即执行正常 `unlock` 以释放锁，符合配对约束。
 
 ---
 
-## 6. 门禁结论
+## 6. 8.1 独立审查提交材料清单与门禁结论
 
-- **本轮 R1 修正已完成并通过 Linux 全矩阵实测。**
-- **不自行宣布 8.1 获外部最终批准**：推送本轮提交后，须核对 GitHub Actions 四平台（含 Windows MSVC / Clang x64 `13/13` 与 PE `30/30`）实测结果，并交由独立审查方复核源码与测试，再决定是否准许进入 `8.2`。
+- **固定代码基线：** `f01dcca5228cfec9e9794c965fd36acd15bd8e78`（Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`）
+- **8.1 源码与测试文件：** `src/libarcx/platform/platform.h`、`src/libarcx/platform/platform_posix.c`、`src/libarcx/platform/platform_win32.c`、`cmake/ArcxCompilerWarnings.cmake`、`tests/unit/test_platform_sync.c`、`CMakeLists.txt`、`scripts/verify_manifest_integrity.py`
+- **不自行宣布 8.1 获外部最终批准**：本阶段收尾完成后**立即停止**，交由外部独立审查方复核后再决定是否开启 **`8.2 Context Checkpoint`（`T-CTX-01`–`T-CTX-12`）**。
