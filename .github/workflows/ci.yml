@@ -25,6 +25,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify Manifest & SHA256SUMS Integrity
+        if: ${{ matrix.cc == 'gcc' }}
+        run: |
+          python3 scripts/verify_manifest_integrity.py
+
       - name: Install Build Tools, pkg-config, and libarchive-dev
         run: |
           sudo apt-get update
@@ -547,6 +552,58 @@ jobs:
           .\build_smoke_static\smoke_cpp17_default.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "WIN_STANDALONE_CONSUMER_SMOKE=PASS"
+
+      - name: Configure, Build & CTest (Debug, PORTABLE Offline, Ninja + DLL + Static + Tests)
+        shell: pwsh
+        run: |
+          $ccPath = (Get-Command "${{ matrix.cc }}" -ErrorAction Stop).Source
+          $cxxPath = (Get-Command "${{ matrix.cxx }}" -ErrorAction Stop).Source
+          Write-Host "Using resolved C compiler (Debug):   $ccPath"
+          Write-Host "Using resolved C++ compiler (Debug): $cxxPath"
+          $env:CC = $ccPath
+          $env:CXX = $cxxPath
+          cmake -S . -B build_debug -G Ninja `
+            -DCMAKE_BUILD_TYPE=Debug `
+            -DCMAKE_C_COMPILER:FILEPATH="$ccPath" `
+            -DCMAKE_CXX_COMPILER:FILEPATH="$cxxPath" `
+            -DARCX_DEPENDENCY_MODE=PORTABLE `
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON `
+            -DARCX_BUILD_SHARED=ON `
+            -DARCX_BUILD_STATIC=ON `
+            -DARCX_BUILD_CLI=ON `
+            -DARCX_BUILD_TESTS=ON `
+            -DARCX_WARNINGS_AS_ERRORS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          foreach ($pair in @(@("CMAKE_C_COMPILER", $ccPath), @("CMAKE_CXX_COMPILER", $cxxPath))) {
+            $varName = $pair[0]
+            $expPath = $pair[1]
+            $cacheCompilerLine = Select-String -Path "build_debug/CMakeCache.txt" -Pattern "^${varName}(?::[^=]+)?=(.+)$" | Select-Object -First 1
+            if (-not $cacheCompilerLine) { throw "Missing $varName in build_debug/CMakeCache.txt" }
+            $rawActual = $cacheCompilerLine.Matches[0].Groups[1].Value.Trim()
+            $actualNorm = [System.IO.Path]::GetFullPath($rawActual.Replace('/', '\')).TrimEnd('\')
+            $expectedNorm = [System.IO.Path]::GetFullPath($expPath.Replace('/', '\')).TrimEnd('\')
+            Write-Host "CMakeCache (Debug) $varName => $actualNorm"
+            if ($actualNorm.ToLowerInvariant() -ne $expectedNorm.ToLowerInvariant()) {
+              throw "Toolchain mixup detected in Debug build for ${varName}: expected $expectedNorm, got $actualNorm"
+            }
+          }
+
+          cmake --build build_debug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path build_debug/arcx.dll)) { throw "Missing build_debug/arcx.dll" }
+          if (-not (Test-Path build_debug/arcx_static.lib)) { throw "Missing build_debug/arcx_static.lib" }
+          if (-not (Test-Path build_debug/test_export_visibility.dll)) { throw "Missing build_debug/test_export_visibility.dll" }
+          ctest --test-dir build_debug --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Exact 30-Symbol PE Export Whitelist (Debug arcx.dll & fixture)
+        shell: pwsh
+        run: |
+          & .\scripts\verify_pe_exports.ps1 -DllPath "build_debug/arcx.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\scripts\verify_pe_exports.ps1 -DllPath "build_debug/test_export_visibility.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   p1_03_01_linux:
     name: P1-03-01 Linux Deps (${{ matrix.cc }})
