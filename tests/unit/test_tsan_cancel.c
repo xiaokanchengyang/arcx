@@ -10,6 +10,7 @@
 #else
 #  include <pthread.h>
 #  include <sched.h>
+#  include <string.h>
 #endif
 
 /*
@@ -78,7 +79,9 @@ static void run_worker_poll(cancel_worker_arg *arg) {
         iter += 1u;
 
         if (st == ARCX_STATUS_CANCELLED) {
-            if (err == NULL || arcx_error_get_category(err) != ARCX_ERR_CANCELLED) {
+            if (err == NULL ||
+                arcx_error_get_category(err) != ARCX_ERR_CANCELLED ||
+                arcx_error_get_code(err) != -11) {
                 arg->unexpected_error = 1;
             }
             arcx_error_free(err);
@@ -144,6 +147,19 @@ int main(void) {
                 arcx_context_destroy(ctx);
                 return 1;
             }
+            if (arcx_context_is_cancelled(ctx) != 0) {
+                fprintf(stderr, "FAIL: round=%d context still cancelled after reset_cancel\n",
+                        round);
+                arcx_context_destroy(ctx);
+                return 1;
+            }
+            if (arcx_context_check_checkpoint(ctx, 0u, &err) != ARCX_STATUS_OK || err != NULL) {
+                fprintf(stderr, "FAIL: round=%d sequential checkpoint failed after reset_cancel\n",
+                        round);
+                arcx_error_free(err);
+                arcx_context_destroy(ctx);
+                return 1;
+            }
         }
 
         cancel_worker_arg arg;
@@ -155,7 +171,12 @@ int main(void) {
 #if defined(_WIN32)
         InitializeCriticalSection(&arg.sync_lock);
         InitializeConditionVariable(&arg.sync_cv);
-        HANDLE th = CreateThread(NULL, 0, worker_entry, &arg, 0, NULL);
+        HANDLE th = NULL;
+        DWORD wait_rc = WAIT_FAILED;
+        DWORD exit_code = 1u;
+        BOOL got_exit_code = FALSE;
+        BOOL closed = FALSE;
+        th = CreateThread(NULL, 0, worker_entry, &arg, 0, NULL);
         if (th == NULL) {
             fprintf(stderr, "FAIL: CreateThread failed\n");
             DeleteCriticalSection(&arg.sync_lock);
@@ -166,21 +187,46 @@ int main(void) {
         for (int i = 0; i < 1000; i++) {
             arcx_context_request_cancel(ctx);
         }
-        WaitForSingleObject(th, INFINITE);
-        CloseHandle(th);
+        wait_rc = WaitForSingleObject(th, INFINITE);
+        if (wait_rc != WAIT_OBJECT_0) {
+            fprintf(stderr, "FAIL: round=%d WaitForSingleObject failed (%lu)\n",
+                    round, (unsigned long)wait_rc);
+            (void)CloseHandle(th);
+            return 1;
+        }
+        got_exit_code = GetExitCodeThread(th, &exit_code);
+        closed = CloseHandle(th);
+        th = NULL;
         DeleteCriticalSection(&arg.sync_lock);
+        if (!got_exit_code || exit_code != 0u || !closed) {
+            fprintf(stderr,
+                    "FAIL: round=%d win32 thread cleanup failed (got_exit=%d exit=%lu closed=%d)\n",
+                    round, (int)got_exit_code, (unsigned long)exit_code, (int)closed);
+            arcx_context_destroy(ctx);
+            return 1;
+        }
 #else
-        if (pthread_mutex_init(&arg.sync_lock, NULL) != 0 ||
-            pthread_cond_init(&arg.sync_cv, NULL) != 0) {
-            fprintf(stderr, "FAIL: pthread sync init failed\n");
+        if (pthread_mutex_init(&arg.sync_lock, NULL) != 0) {
+            fprintf(stderr, "FAIL: pthread_mutex_init failed\n");
+            arcx_context_destroy(ctx);
+            return 1;
+        }
+        if (pthread_cond_init(&arg.sync_cv, NULL) != 0) {
+            fprintf(stderr, "FAIL: pthread_cond_init failed\n");
+            (void)pthread_mutex_destroy(&arg.sync_lock);
             arcx_context_destroy(ctx);
             return 1;
         }
         pthread_t th;
+        memset(&th, 0, sizeof(th));
+        void *thread_ret = NULL;
+        int join_rc = 0;
+        int cond_destroy_rc = 0;
+        int mutex_destroy_rc = 0;
         if (pthread_create(&th, NULL, worker_entry, &arg) != 0) {
             fprintf(stderr, "FAIL: pthread_create failed\n");
-            pthread_cond_destroy(&arg.sync_cv);
-            pthread_mutex_destroy(&arg.sync_lock);
+            (void)pthread_cond_destroy(&arg.sync_cv);
+            (void)pthread_mutex_destroy(&arg.sync_lock);
             arcx_context_destroy(ctx);
             return 1;
         }
@@ -188,9 +234,20 @@ int main(void) {
         for (int i = 0; i < 1000; i++) {
             arcx_context_request_cancel(ctx);
         }
-        pthread_join(th, NULL);
-        pthread_cond_destroy(&arg.sync_cv);
-        pthread_mutex_destroy(&arg.sync_lock);
+        join_rc = pthread_join(th, &thread_ret);
+        if (join_rc != 0) {
+            fprintf(stderr, "FAIL: round=%d pthread_join failed (%d)\n", round, join_rc);
+            return 1;
+        }
+        cond_destroy_rc = pthread_cond_destroy(&arg.sync_cv);
+        mutex_destroy_rc = pthread_mutex_destroy(&arg.sync_lock);
+        if (thread_ret != NULL || cond_destroy_rc != 0 || mutex_destroy_rc != 0) {
+            fprintf(stderr,
+                    "FAIL: round=%d pthread cleanup failed (ret_null=%d cond=%d mutex=%d)\n",
+                    round, (int)(thread_ret == NULL), cond_destroy_rc, mutex_destroy_rc);
+            arcx_context_destroy(ctx);
+            return 1;
+        }
 #endif
 
         if (arg.unexpected_error != 0 || arg.observed_cancel != 1 ||
