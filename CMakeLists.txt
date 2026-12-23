@@ -274,6 +274,7 @@ if(ARCX_BUILD_TESTS)
     if(NOT WIN32)
         target_link_libraries(test_tsan_cancel PRIVATE Threads::Threads)
     endif()
+    set_tests_properties(P1_02A_CrossThreadCancel PROPERTIES TIMEOUT 60)
 
     # Internal white-box clock fault fixture compiled standalone (zero DLL/SO export impact)
     add_executable(test_clock_fault
@@ -329,6 +330,11 @@ if(ARCX_BUILD_TESTS)
     arcx_add_p1_02b_internal_test(test_platform_sync P1_03_02_PlatformSync "tests/unit/test_platform_sync.c")
     target_compile_definitions(test_platform_sync PRIVATE ARCX_INTERNAL_TESTS)
     set_tests_properties(P1_03_02_PlatformSync PROPERTIES TIMEOUT 60)
+
+    # P1-03-02 8.2 Context Checkpoint Boundary Suite (T-CTX-01..11, zero ABI impact)
+    arcx_add_p1_02b_internal_test(test_context_checkpoint P1_03_02_ContextCheckpoint "tests/unit/test_context_checkpoint.c")
+    target_compile_definitions(test_context_checkpoint PRIVATE ARCX_INTERNAL_TESTS)
+    set_tests_properties(P1_03_02_ContextCheckpoint PROPERTIES TIMEOUT 30)
 endif()
 
 if(ARCX_ENABLE_LIBARCHIVE AND BUILD_TESTING)
