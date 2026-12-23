@@ -81,6 +81,22 @@ static void assert_diag_zero(void) {
     CHECK(d->attr_cleanup_unconfirmed == 0u);
 }
 
+static void reset_stale_err(void) {
+#if ARCX_TEST_WIN32
+    SetLastError(ERROR_ACCESS_DENIED);
+#else
+    errno = EPERM;
+#endif
+}
+
+static void check_invalid_param_err(void) {
+#if ARCX_TEST_WIN32
+    CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
+#else
+    CHECK(errno == EINVAL);
+#endif
+}
+
 /* ---- 1. Atomic u32 & flag tests ---- */
 static void test_atomics_and_flags(void) {
     arcx_plat_atomic_flag flag;
@@ -158,8 +174,35 @@ static void test_mutex_cond_basics(void) {
     CHECK(arcx_plat_mutex_init(NULL) == ARCX_PLAT_INIT_ERR_CLEAN);
     CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
     CHECK(arcx_plat_sync_get_last_diag()->primary_err == (int32_t)ERROR_INVALID_PARAMETER);
-    CHECK(arcx_plat_mutex_trylock(NULL) == ARCX_PLAT_TRYLOCK_ERROR);
+    CHECK(arcx_plat_sync_get_last_diag()->secondary_attr_destroy_err == 0);
+    CHECK(arcx_plat_sync_get_last_diag()->attr_cleanup_unconfirmed == 0u);
+
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_init(NULL) == ARCX_PLAT_INIT_ERR_CLEAN);
     CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
+    CHECK(arcx_plat_sync_get_last_diag()->primary_err == (int32_t)ERROR_INVALID_PARAMETER);
+
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_mutex_destroy(NULL) == -1 && GetLastError() == ERROR_INVALID_PARAMETER);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_mutex_lock(NULL) == -1 && GetLastError() == ERROR_INVALID_PARAMETER);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_mutex_trylock(NULL) == ARCX_PLAT_TRYLOCK_ERROR &&
+          GetLastError() == ERROR_INVALID_PARAMETER);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_mutex_unlock(NULL) == -1 && GetLastError() == ERROR_INVALID_PARAMETER);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_destroy(NULL) == -1 && GetLastError() == ERROR_INVALID_PARAMETER);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_signal(NULL) == -1 && GetLastError() == ERROR_INVALID_PARAMETER);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_broadcast(NULL) == -1 && GetLastError() == ERROR_INVALID_PARAMETER);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_wait(NULL, NULL) == ARCX_PLAT_WAIT_ERROR_PRECHECK &&
+          GetLastError() == ERROR_INVALID_PARAMETER);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_timedwait_ms(NULL, NULL, 1u) == ARCX_PLAT_WAIT_ERROR_PRECHECK &&
+          GetLastError() == ERROR_INVALID_PARAMETER);
 #endif
 
     /* Uninitialized object operations */
@@ -167,15 +210,33 @@ static void test_mutex_cond_basics(void) {
     arcx_plat_cond c;
     memset(&m, 0, sizeof(m));
     memset(&c, 0, sizeof(c));
+    reset_stale_err();
     CHECK(arcx_plat_mutex_destroy(&m) == -1);
+    check_invalid_param_err();
+    reset_stale_err();
     CHECK(arcx_plat_mutex_lock(&m) == -1);
+    check_invalid_param_err();
+    reset_stale_err();
     CHECK(arcx_plat_mutex_trylock(&m) == ARCX_PLAT_TRYLOCK_ERROR);
+    check_invalid_param_err();
+    reset_stale_err();
     CHECK(arcx_plat_mutex_unlock(&m) == -1);
+    check_invalid_param_err();
+    reset_stale_err();
     CHECK(arcx_plat_cond_destroy(&c) == -1);
+    check_invalid_param_err();
+    reset_stale_err();
     CHECK(arcx_plat_cond_signal(&c) == -1);
+    check_invalid_param_err();
+    reset_stale_err();
     CHECK(arcx_plat_cond_broadcast(&c) == -1);
+    check_invalid_param_err();
+    reset_stale_err();
     CHECK(arcx_plat_cond_wait(&c, &m) == ARCX_PLAT_WAIT_ERROR_PRECHECK);
+    check_invalid_param_err();
+    reset_stale_err();
     CHECK(arcx_plat_cond_timedwait_ms(&c, &m, 1u) == ARCX_PLAT_WAIT_ERROR_PRECHECK);
+    check_invalid_param_err();
 
     /* Normal init clears diag; duplicate init returns -2 keeping initialized==1 */
 #if !ARCX_TEST_WIN32
@@ -537,8 +598,14 @@ static void test_windows_wrapper_faults(void) {
     CHECK(c.initialized == 1u);
     fault_reset();
 
-    /* 6. Cond TimedWait wrapper faults: ERROR_TIMEOUT vs native error */
+    /* 6. Cond Wait / TimedWait wrapper faults: ERROR_TIMEOUT vs native error */
     CHECK(arcx_plat_mutex_lock(&m) == 0);
+    fault_enable(ARCX_PLAT_FAULT_COND_WAIT, (int)ERROR_GEN_FAILURE);
+    SetLastError(ERROR_ACCESS_DENIED);
+    CHECK(arcx_plat_cond_wait(&c, &m) == ARCX_PLAT_WAIT_ERROR_NATIVE);
+    CHECK(GetLastError() == ERROR_GEN_FAILURE);
+    fault_reset();
+
     fault_enable(ARCX_PLAT_FAULT_COND_TIMEDWAIT, (int)ERROR_TIMEOUT);
     SetLastError(ERROR_ACCESS_DENIED);
     CHECK(arcx_plat_cond_timedwait_ms(&c, &m, 5u) == ARCX_PLAT_WAIT_TIMEOUT);
@@ -819,9 +886,15 @@ static void *stress_worker(void *arg) {
                 }
                 if ((spins & 4095u) == 4095u) {
                     uint64_t now_ns = arcx_plat_monotonic_now_ns();
+                    if (now_ns == 0u) {
+                        FAIL_MSG("stress trylock monotonic clock failed");
+                        request_stress_abort(st);
+                        ok = 0;
+                        goto done;
+                    }
                     if (spin_start_ns == 0u) {
                         spin_start_ns = now_ns;
-                    } else if (now_ns == 0u || now_ns < spin_start_ns ||
+                    } else if (now_ns < spin_start_ns ||
                                (now_ns - spin_start_ns) >= STRESS_MAX_WAIT_NS) {
                         FAIL_MSG("stress trylock timed out");
                         request_stress_abort(st);
@@ -941,6 +1014,7 @@ static void test_concurrent_stress_and_uids(int use_trylock) {
 /* ---- 6. Deterministic CondVar signal / broadcast tests (no fixed Sleep sync) ---- */
 #define COND_BROADCAST_WAITERS 8
 #define COND_REG_TIMEOUT_NS    (UINT64_C(5000) * UINT64_C(1000000))
+#define COND_WAITER_TIMEOUT_MS 10000u
 
 typedef struct cond_state {
     arcx_plat_mutex mutex;
@@ -950,6 +1024,7 @@ typedef struct cond_state {
     int abort_wait;
     int exited;
     int woke_ready;
+    int use_untimed_wait;
     int worker_ok[COND_BROADCAST_WAITERS];
 } cond_state;
 
@@ -977,12 +1052,14 @@ static void *cond_waiter(void *arg) {
 #endif
     }
 
-    /* Register BEFORE calling timedwait_ms while still holding cs->mutex so that
+    /* Register BEFORE calling wait/timedwait_ms while still holding cs->mutex so that
      * the main thread observing waiters == N under cs->mutex proves every waiter
      * has entered the wait path (or is atomically releasing cs->mutex inside wait). */
     cs->waiters++;
     while (!cs->ready && !cs->abort_wait) {
-        arcx_plat_wait_result wr = arcx_plat_cond_timedwait_ms(&cs->cond, &cs->mutex, 5000u);
+        arcx_plat_wait_result wr = cs->use_untimed_wait
+            ? arcx_plat_cond_wait(&cs->cond, &cs->mutex)
+            : arcx_plat_cond_timedwait_ms(&cs->cond, &cs->mutex, COND_WAITER_TIMEOUT_MS);
         if (wr != ARCX_PLAT_WAIT_SIGNALED) {
             CHECK(wr == ARCX_PLAT_WAIT_SIGNALED);
             ok = 0;
@@ -997,6 +1074,8 @@ static void *cond_waiter(void *arg) {
     cs->exited++;
     cs->worker_ok[ca->idx] = ok;
 
+    /* Do not mutate cs->worker_ok outside cs->mutex (keeps TSan race-free);
+     * unlock failures are reported via FAIL_MSG and Win32 thread exit code. */
     if (arcx_plat_mutex_unlock(&cs->mutex) != 0) {
         FAIL_MSG("cond_waiter unlock failed");
         ok = 0;
@@ -1040,9 +1119,10 @@ static void abort_and_wake_cond_waiters(cond_state *cs) {
     }
 }
 
-static void run_cond_case(int num_waiters, int use_broadcast) {
+static void run_cond_case(int num_waiters, int use_broadcast, int use_untimed_wait) {
     cond_state cs;
     memset(&cs, 0, sizeof(cs));
+    cs.use_untimed_wait = use_untimed_wait;
     if (arcx_plat_mutex_init(&cs.mutex) != ARCX_PLAT_INIT_OK) {
         FAIL_MSG("cond case mutex_init failed");
         return;
@@ -1144,8 +1224,9 @@ static void run_cond_case(int num_waiters, int use_broadcast) {
 }
 
 static void test_cond_signal_and_broadcast(void) {
-    run_cond_case(1, 0);
-    run_cond_case(COND_BROADCAST_WAITERS, 1);
+    run_cond_case(1, 0, 0);
+    run_cond_case(1, 0, 1);
+    run_cond_case(COND_BROADCAST_WAITERS, 1, 0);
 }
 
 int main(void) {

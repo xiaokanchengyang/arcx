@@ -4,6 +4,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <sched.h>
 #include <time.h>
@@ -647,6 +648,7 @@ arcx_plat_wait_result arcx_plat_cond_timedwait_ms(
     int rc = pthread_cond_timedwait_relative_np(&cond->native, &m->native, &rel);
 #else
     struct timespec deadline;
+    errno = 0;
     if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
         int saved = errno;
         errno = arcx_norm_posix_err(saved);
@@ -662,9 +664,15 @@ arcx_plat_wait_result arcx_plat_cond_timedwait_ms(
     uint64_t carry_sec = total_nsec / UINT64_C(1000000000);
     uint64_t rem_nsec = total_nsec % UINT64_C(1000000000);
     uint64_t cur_sec = (uint64_t)deadline.tv_sec;
-    /* Guard against signed time_t overflow without assuming width. */
-    if (add_sec > (uint64_t)INT64_MAX - carry_sec ||
-        cur_sec > (uint64_t)INT64_MAX - (add_sec + carry_sec)) {
+    /* Guard against time_t (32-bit or 64-bit, signed or unsigned) and uint64_t overflow. */
+    size_t time_bits = sizeof(time_t) * (size_t)CHAR_BIT;
+    size_t time_val_bits = (time_bits > 0u && (time_t)-1 < (time_t)0) ? (time_bits - 1u) : time_bits;
+    uint64_t max_time_sec = UINT64_MAX;
+    if (time_val_bits < 64u) {
+        max_time_sec = UINT64_MAX >> (64u - time_val_bits);
+    }
+    if (add_sec > max_time_sec - carry_sec ||
+        cur_sec > max_time_sec - (add_sec + carry_sec)) {
         errno = EOVERFLOW;
         return ARCX_PLAT_WAIT_ERROR_PRECHECK;
     }
@@ -809,6 +817,14 @@ void arcx_plat_set_monotonic_hook_for_test(arcx_plat_monotonic_fn fn) {
     }
 }
 
+/*
+ * Returns monotonic nanoseconds (>= 1u) on success, or 0u on failure.
+ * Native OS API failures (clock_gettime()) keep the POSIX error domain
+ * (ARCX_OS_ERR_DOMAIN_POSIX_ERRNO, normalizing 0 to EIO). Non-API validation
+ * and overflow failures set errno = EIO / EOVERFLOW. Note: Win32 deliberately
+ * clears LastError to ERROR_SUCCESS (ARCX_OS_ERR_DOMAIN_NONE / 0) for non-API
+ * validation/overflow failures instead of synthesizing fake Win32 error codes.
+ */
 uint64_t arcx_plat_monotonic_now_ns(void) {
     arcx_plat_monotonic_fn hook = NULL;
     if (pthread_mutex_lock(&g_arcx_clock_hook_mutex) == 0) {

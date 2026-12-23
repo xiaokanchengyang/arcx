@@ -68,8 +68,9 @@ static int arcx_win_maybe_inject_fault(arcx_plat_sync_fault_op op, int *out_err)
     return 0;
 }
 
+/* Valid injected Win32 error codes are positive values fitting in int32_t. */
 static DWORD arcx_win_norm_err(int err) {
-    return (err != 0) ? (DWORD)err : ERROR_INVALID_PARAMETER;
+    return (err > 0) ? (DWORD)err : ERROR_INVALID_PARAMETER;
 }
 #endif /* ARCX_INTERNAL_TESTS */
 
@@ -331,6 +332,7 @@ arcx_plat_wait_result arcx_plat_cond_wait(arcx_plat_cond *cond, arcx_plat_mutex 
         return ARCX_PLAT_WAIT_ERROR_NATIVE;
     }
 #endif
+    SetLastError(ERROR_SUCCESS);
     if (SleepConditionVariableSRW(&cond->native, &m->native, INFINITE, 0UL) != 0) {
         SetLastError(0);
         return ARCX_PLAT_WAIT_SIGNALED;
@@ -360,6 +362,7 @@ arcx_plat_wait_result arcx_plat_cond_timedwait_ms(
         return ARCX_PLAT_WAIT_ERROR_NATIVE;
     }
 #endif
+    SetLastError(ERROR_SUCCESS);
     if (SleepConditionVariableSRW(&cond->native, &m->native, (DWORD)timeout_ms, 0UL) != 0) {
         SetLastError(0);
         return ARCX_PLAT_WAIT_SIGNALED;
@@ -427,6 +430,14 @@ void arcx_plat_set_monotonic_hook_for_test(arcx_plat_monotonic_fn fn) {
     ReleaseSRWLockExclusive(&g_arcx_win_clock_hook_lock);
 }
 
+/*
+ * Returns monotonic nanoseconds (>= 1u) on success, or 0u on failure.
+ * Native OS API failures (QueryPerformanceFrequency()/QueryPerformanceCounter()
+ * returning FALSE) keep the Win32 error domain and preserve the real
+ * GetLastError() verbatim (zero if the OS did not set one). Non-API
+ * validation/overflow failures deliberately call SetLastError(ERROR_SUCCESS)
+ * (ARCX_OS_ERR_DOMAIN_NONE / 0), never synthesizing fake Win32 error codes.
+ */
 uint64_t arcx_plat_monotonic_now_ns(void) {
     arcx_plat_monotonic_fn hook = NULL;
     AcquireSRWLockShared(&g_arcx_win_clock_hook_lock);
@@ -467,8 +478,8 @@ uint64_t arcx_plat_monotonic_now_ns(void) {
         SetLastError(arcx_win_norm_err(inj_err));
         return 0u;
     }
-    SetLastError(ERROR_SUCCESS);
 #endif
+    SetLastError(ERROR_SUCCESS);
     if (!QueryPerformanceCounter(&counter)) {
         /* Preserve the Win32 error code produced by QueryPerformanceCounter(). */
         return 0u;
