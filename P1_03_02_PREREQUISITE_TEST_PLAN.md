@@ -1,6 +1,6 @@
 # ARCX `P1-03-02` 前置测试计划：Context 时间边界与跨平台同步原语（第七轮终审修订版）
 
-- **状态：** `PROPOSED_FOR_PREREQUISITE_REVIEW`（**本表全部新增前置测试用例 `T-CTX-01`–`T-CTX-12` 与 `T-SYNC-01`–`T-SYNC-14` [含 `T-SYNC-13 A–I`、`13J` 9 子项、`13-SD-STEP0`、`13-SD-J`–`O`、`13-SD-Q1`–`Q6`、`13-SD-R1`–`R9` 及 `13-SD-W1`–`W3`] 尚未作为 `8.3` 运行的项统一保持 `PLANNED`；`8.1` 实际运行的低阶原语结果另于审查/验证报告单独记录，严禁将未执行项标 `PASS`**）
+- **状态：** `PROPOSED_FOR_PREREQUISITE_REVIEW`（**本表全部新增前置测试用例 `T-CTX-01`–`T-CTX-12` 与 `T-SYNC-01`–`T-SYNC-14` [含 `T-SYNC-13 A–I`、`13J` 9 子项、`13-SD-STEP0`、`13-SD-J`–`O`、`13-SD-Q1`–`Q6`、`13-SD-R1`–`R9` 及 `13-SD-W1`–`W3`] 统一保持 `PLANNED`；`8.1` 实际运行的低阶原语结果另于 [`P1_03_02_PLATFORM_SYNC_8_1_R1_REPORT.md`](P1_03_02_PLATFORM_SYNC_8_1_R1_REPORT.md) 单独记录，严禁将未执行项标 `PASS`**；硬红线：`ARCX_API_FROZEN = 0`、`API APPROVAL = PENDING_APPROVAL`、`EXPORT SYMBOLS = 30/30`、`COORDINATOR 8.3/8.4 = NOT STARTED`、`BACKEND MANAGER C = NOT STARTED`）
 - **目标分支：** `phase1-p1-03-02-prerequisites`（第七轮基于 `1c9bf13e8a6e4d59394115da744633b06caf5af8`，汇总 `Agent A/B/C/D` 全部 **`REJECTED`** 意见修订；严禁将旧 CI `8/8 PASS` 当作本轮新同步协议验证证据）
 - **编号隔离声明：** 采用独立前缀 **`T-CTX-*`** 与 **`T-SYNC-*`**，绝不覆盖、复用或重排 [`TEST_MATRIX.md`](tests/phase1/p1_03_design/TEST_MATRIX.md) 中 `T-BM-01`–`T-BM-15`（含 `T-BM-14A/B/C`，全保持 **`PLANNED`**）；为消除 `13J-1..9` 与 `13-J` 的拼写歧义，Shutdown 新增场景统一命名为 **`13-SD-STEP0`**、**`13-SD-J`–`13-SD-O`**、**`13-SD-Q1`–`13-SD-Q6`**、**`13-SD-R1`–`13-SD-R9`** 与 **`13-SD-W1`–`13-SD-W3`**（不覆盖既有 `A–I` 与 Permit `13J-1..9`）。
 - **内部测试钩子与 LSan 隔离契约（严禁暴露入公共头 / 导出表 30/30）：** 仅在内部测试构建（`#if defined(ARCX_INTERNAL_TESTS)`）经 [`src/libarcx/platform/platform.h`](src/libarcx/platform/platform.h) 与内部 Coordinator 头提供确定性钩子（严禁 `pthread_barrier_t`）：
@@ -30,6 +30,8 @@
 | **`T-CTX-10`** | **`PLANNED`** | Cancel 与 Deadline **同时满足**优先级 | 同时置 `cancel_flag = 1` 且设 `now_ns >= deadline`（及 `now_ns == 0`） | 严格返回 **`ARCX_STATUS_CANCELLED` (`ARCX_ERR_CANCELLED`, `-11`)**，不被 `RESOURCE_LIMIT` 或 `INTERNAL` 覆盖 |
 | **`T-CTX-11`** | **`PLANNED`** | `reset_cancel` 合法生命周期与 `clear_seq` 内存序 | 在外部线程 join 后调用 `arcx_context_reset_cancel(ctx, &err)`，同时验证 POSIX `clear_seq` 使用 `memory_order_seq_cst` / `__ATOMIC_SEQ_CST` | 返回 `ARCX_STATUS_OK`，`is_cancelled == 0`，可反复触发取消与检查点 |
 | **`T-CTX-12`** | **`PLANNED`** | 跨线程取消与 Owner 销毁/TSan 同步 | `4+` 轮受内部同步原语协调并发压力（worker 轮询 + 1,000 次 `request_cancel`，严格先 `join` 再 `reset`/`destroy`） | Linux Clang 零 suppression TSan `exit=0`；Windows MSVC/Clang 多轮压测退出 `0`（显式标注 `TSAN=NOT_SUPPORTED / NOT_RUN`） |
+
+> **Wave 2 执行注记：** `T-CTX-01`–`T-CTX-12` 仍全部保持 **`PLANNED`**；`8.2` Wave 2 测试执行（`p1-03-02/8-2-checkpoint-tests` / `p1-03-02/8-2-cancel-lifecycle`）尚待集成合并与实际运行验证，合并实测前严禁将任何未运行用例标为 `PASS`。`8.1` 低阶同步原语实际运行结果（含 GitHub Actions Run #53 `50793036119`）单独记录于 [`P1_03_02_PLATFORM_SYNC_8_1_R1_REPORT.md`](P1_03_02_PLATFORM_SYNC_8_1_R1_REPORT.md)。
 
 ---
 
