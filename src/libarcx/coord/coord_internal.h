@@ -1,0 +1,765 @@
+#ifndef ARCX_COORD_INTERNAL_H
+#define ARCX_COORD_INTERNAL_H
+
+/*
+ * ARCX P1-03-02 Coordinator Internal Interface (DRAFT FREEZE — NO IMPL YET).
+ *
+ * Strictly PRIVATE internal header (NEVER include from include/arcx/ or expose
+ * in src/libarcx/libarcx.map). Defines the locked Round 7.3 state machine,
+ * Option A commit-permit contract, 3-domain lock-free notification sequence
+ * counters, Shutdown/Reset diagnostics, private function prototypes, and
+ * ARCX_INTERNAL_TESTS deterministic verification hooks.
+ *
+ * Portability rule: uses ONLY ISO C11 standard types and `arcx_plat_*`
+ * primitives from platform/platform.h. Zero OS-specific conditional branches
+ * appear in Coordinator structs or signatures; the only conditional fields are
+ * Debug (`!NDEBUG`) thread UID validation and `ARCX_INTERNAL_TESTS` counters.
+ *
+ * Concurrency invariants enforced across coord_state.c, coord_shutdown.c,
+ * and coord_waiter.c:
+ *   1. ZERO condition variables inside Coordinator (lock-free notify_seq +
+ *      bounded unlocked arcx_plat_wait_slice_ms polling only).
+ *   2. ZERO blocking mutex lock calls inside Coordinator; acquire mutexes ONLY
+ *      while holding an active permit via arcx_coord_mutex_lock_or_poison().
+ *   3. ZERO lock nesting between cache_mutex and zip_gate_mutex in any order.
+ *   4. ZERO direct atomic member access; use arcx_plat_atomic_u32_* helpers.
+ *   5. Single-scope completion order: unlock -> inc_seq -> end_commit, with
+ *      zero Coordinator memory access after the end_commit CAS.
+ *   6. All notify_seq comparisons use `!=` only (never `<` or `>`).
+ */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "arcx/context.h"
+#include "arcx/types.h"
+#include "platform/platform.h"
+
+/* --------------------------------------------------------------------------
+ * 1. State Machine (0..7) & Packed `coord_ctrl` Bit Layout
+ * -------------------------------------------------------------------------- */
+
+#define ARCX_COORD_STATE_SHIFT        29u
+#define ARCX_COORD_STATE_MASK         UINT32_C(0xE0000000)
+#define ARCX_COORD_COMMIT_MASK        UINT32_C(0x1FFFFFFF)
+#define ARCX_COORD_ACTIVE_COMMITS_MAX ARCX_COORD_COMMIT_MASK /* 536,870,911 */
+
+/*
+ * Wait / lock timing constants (requested slice only; NOT a real-time SLA).
+ * Callers MUST measure actual monotonic elapsed time via
+ * arcx_plat_monotonic_now_ns() rather than counting sleep slices.
+ */
+#define ARCX_COORD_LOCK_MAX_WAIT_MS  UINT32_C(5000)
+#define ARCX_COORD_WAIT_SLICE_MAX_MS UINT32_C(5)
+
+/*
+ * Cooperative probe memory reservation caps (NOT an OS hard RSS sandbox).
+ * Shared across ZIP and non-ZIP probes under cache_mutex.
+ */
+#define ARCX_COORD_PROBE_SINGLE_CAP_BYTES (UINT64_C(16) * UINT64_C(1024) * UINT64_C(1024))
+#define ARCX_COORD_PROBE_GLOBAL_CAP_BYTES (UINT64_C(32) * UINT64_C(1024) * UINT64_C(1024))
+
+/*
+ * All 3 state bits (31..29) are allocated; no unused sentinel exists.
+ * States 4..7 have bit 31 set: all shifts/masks MUST stay on uint32_t.
+ */
+typedef enum arcx_coord_state {
+    ARCX_COORD_UNINIT      = 0u, /* Never initialized, or post-Reset R1 */
+    ARCX_COORD_ACTIVE      = 1u, /* Healthy: accepts new work & publish_gate OK */
+    ARCX_COORD_DRAINING    = 2u, /* Shutdown active: CLEANUP permits only */
+    ARCX_COORD_POISONING   = 3u, /* Poison latched while commits > 0 */
+    ARCX_COORD_POISONED    = 4u, /* Terminal (0x80000000): no destroy/reset/free */
+    ARCX_COORD_QUARANTINED = 5u, /* Terminal (0xA0000000): no destroy/reset/free */
+    ARCX_COORD_DESTROYED   = 6u, /* Internally drained (0xC0000000); join req. */
+    ARCX_COORD_FINALIZING  = 7u  /* Exclusive native-destroy window (0xE0000000) */
+} arcx_coord_state;
+
+#define ARCX_COORD_PACK(st, cnt) \
+    ((((uint32_t)(st) & UINT32_C(0x7)) << ARCX_COORD_STATE_SHIFT) | \
+     ((uint32_t)(cnt) & ARCX_COORD_COMMIT_MASK))
+#define ARCX_COORD_GET_STATE(v)   (((uint32_t)(v)) >> ARCX_COORD_STATE_SHIFT)
+#define ARCX_COORD_GET_COMMITS(v) (((uint32_t)(v)) & ARCX_COORD_COMMIT_MASK)
+
+/* Compile-time layout & bit-31 safety assertions. */
+_Static_assert(ARCX_COORD_STATE_SHIFT == 29u,
+               "coord_ctrl state shift must be 29");
+_Static_assert((ARCX_COORD_STATE_MASK & ARCX_COORD_COMMIT_MASK) == 0u,
+               "coord_ctrl state and commit masks must be disjoint");
+_Static_assert((ARCX_COORD_STATE_MASK | ARCX_COORD_COMMIT_MASK) == UINT32_C(0xFFFFFFFF),
+               "coord_ctrl masks must partition all 32 bits");
+_Static_assert((ARCX_COORD_STATE_MASK >> ARCX_COORD_STATE_SHIFT) == UINT32_C(0x7),
+               "coord_ctrl state field must span 3 bits (0..7)");
+_Static_assert(ARCX_COORD_ACTIVE_COMMITS_MAX == UINT32_C(0x1FFFFFFF),
+               "ARCX_COORD_ACTIVE_COMMITS_MAX must equal 2^29 - 1");
+_Static_assert(ARCX_COORD_PACK(ARCX_COORD_POISONED, 0u) == UINT32_C(0x80000000),
+               "POISONED encoding must be 0x80000000");
+_Static_assert(ARCX_COORD_PACK(ARCX_COORD_QUARANTINED, 0u) == UINT32_C(0xA0000000),
+               "QUARANTINED encoding must be 0xA0000000");
+_Static_assert(ARCX_COORD_PACK(ARCX_COORD_DESTROYED, 0u) == UINT32_C(0xC0000000),
+               "DESTROYED encoding must be 0xC0000000");
+_Static_assert(ARCX_COORD_PACK(ARCX_COORD_FINALIZING, 0u) == UINT32_C(0xE0000000),
+               "FINALIZING encoding must be 0xE0000000");
+_Static_assert(ARCX_COORD_GET_STATE(ARCX_COORD_PACK(ARCX_COORD_ACTIVE, ARCX_COORD_ACTIVE_COMMITS_MAX)) == ARCX_COORD_ACTIVE,
+               "ACTIVE state must round-trip at max commits");
+_Static_assert(ARCX_COORD_GET_COMMITS(ARCX_COORD_PACK(ARCX_COORD_FINALIZING, ARCX_COORD_ACTIVE_COMMITS_MAX)) == ARCX_COORD_ACTIVE_COMMITS_MAX,
+               "max commits must round-trip with bit-31 state");
+_Static_assert(ARCX_COORD_PROBE_SINGLE_CAP_BYTES <= ARCX_COORD_PROBE_GLOBAL_CAP_BYTES,
+               "single-probe budget cap must not exceed global cap");
+_Static_assert(ARCX_COORD_LOCK_MAX_WAIT_MS <= ARCX_PLAT_WAIT_MAX_MS,
+               "coordinator lock wait cap must not exceed platform wait cap");
+_Static_assert(ARCX_COORD_WAIT_SLICE_MAX_MS <= ARCX_COORD_LOCK_MAX_WAIT_MS,
+               "wait slice cap must not exceed lock wait cap");
+
+/* --------------------------------------------------------------------------
+ * 2. Coordinator Private Status / Error Enums
+ * -------------------------------------------------------------------------- */
+
+/*
+ * Private Coordinator control-word CAS outcomes (corresponds to
+ * `arcx_coord_ctrl_rc` in P1_03_02_PLATFORM_SYNC_DESIGN.md §4.2).
+ */
+typedef enum arcx_coord_ctrl_status {
+    ARCX_COORD_CTRL_OK                    =   0,
+    ARCX_COORD_CTRL_ERR_DRAINING          =  -1, /* DRAINING rejected allow_draining == 0 */
+    ARCX_COORD_CTRL_ERR_POISONED          =  -2, /* POISONING or POISONED */
+    ARCX_COORD_CTRL_ERR_QUARANTINED       =  -3, /* QUARANTINED */
+    ARCX_COORD_CTRL_ERR_NOT_ACTIVE        =  -4, /* UNINIT, DESTROYED, FINALIZING, or precondition mismatch */
+    ARCX_COORD_CTRL_ERR_COMMIT_OVERFLOW   =  -5, /* commits == ARCX_COORD_ACTIVE_COMMITS_MAX */
+    ARCX_COORD_CTRL_ERR_INVALID_PERMIT    =  -6, /* NULL, inactive, active!=0 on begin, wrong owner/kind/UID */
+    ARCX_COORD_CTRL_ERR_UNDERFLOW         =  -7, /* commits == 0 or illegal state in end_commit -> latch_poison */
+    ARCX_COORD_CTRL_ERR_ALREADY_STATE     =  -8, /* Idempotent no-op for poison/quarantine in TERMINAL/FINALIZING */
+    ARCX_COORD_CTRL_ERR_INVALID_ARG       =  -9, /* c == NULL */
+    ARCX_COORD_CTRL_ERR_RESET_INIT_FAILED = -10, /* Reset R2/R4: clean fail/rollback; stayed DESTROYED (retryable) */
+    ARCX_COORD_CTRL_ERR_RESET_QUARANTINED = -11  /* Reset R3/R5/R6: live/rollback fail; entered QUARANTINED */
+} arcx_coord_ctrl_status;
+
+/*
+ * Private Coordinator poison-aware lock acquisition outcomes (corresponds to
+ * `arcx_coord_lock_rc` in P1_03_02_PLATFORM_SYNC_DESIGN.md §4.2).
+ */
+typedef enum arcx_coord_lock_status {
+    ARCX_COORD_LOCK_OK               =   0, /* Exclusively acquired; caller owns unlock */
+    ARCX_COORD_LOCK_ERR_INVALID_ARG  =  -1, /* NULL, invalid permit, or max_wait_ms > ARCX_PLAT_WAIT_MAX_MS */
+    ARCX_COORD_LOCK_ERR_POISONED     =  -2, /* POISONING or POISONED (0 unlock needed) */
+    ARCX_COORD_LOCK_ERR_QUARANTINED  =  -3, /* QUARANTINED (0 unlock needed) */
+    ARCX_COORD_LOCK_ERR_NOT_ACTIVE   =  -4, /* UNINIT/DESTROYED/FINALIZING or DRAINING with non-CLEANUP permit */
+    ARCX_COORD_LOCK_ERR_BUSY_TIMEOUT =  -5, /* Healthy BUSY hit max_wait_ms (0 = single trylock attempt) */
+    ARCX_COORD_LOCK_ERR_CANCELLED    =  -6, /* opt_ctx cancelled during backoff */
+    ARCX_COORD_LOCK_ERR_DEADLINE     =  -7, /* opt_ctx max_elapsed_ms exceeded during backoff */
+    ARCX_COORD_LOCK_ERR_TRYLOCK_FAIL =  -8, /* Precheck or POSIX non-EBUSY trylock error (triggers latch_poison) */
+    ARCX_COORD_LOCK_ERR_SLEEP_FAIL   =  -9, /* wait_slice_ms failed (worker: latch_poison; shutdown: try_quarantine) */
+    ARCX_COORD_LOCK_ERR_CLOCK_FAIL   = -10  /* monotonic_now_ns() == 0 or now < start */
+} arcx_coord_lock_status;
+
+/*
+ * Private Coordinator high-level operation result.
+ * ARCX_COORD_STATUS_BUSY privately represents design-doc `ARCX_ERR_BUSY`
+ * WITHOUT modifying frozen include/arcx/types.h (API approval pending).
+ */
+typedef enum arcx_coord_status {
+    ARCX_COORD_STATUS_OK             =  0,
+    ARCX_COORD_STATUS_INVALID_ARG    = -1, /* Maps to ARCX_ERR_INVALID_ARGUMENT */
+    ARCX_COORD_STATUS_BUSY           = -2, /* Private mapping for design-doc ARCX_ERR_BUSY */
+    ARCX_COORD_STATUS_CANCELLED      = -3, /* Maps to ARCX_ERR_CANCELLED */
+    ARCX_COORD_STATUS_RESOURCE_LIMIT = -4, /* Maps to ARCX_ERR_RESOURCE_LIMIT */
+    ARCX_COORD_STATUS_INTERNAL       = -5  /* Maps to ARCX_ERR_INTERNAL */
+} arcx_coord_status;
+
+/* --------------------------------------------------------------------------
+ * 3. Option A Thread-Private Stack-Scoped Commit Permit
+ * -------------------------------------------------------------------------- */
+
+struct arcx_backend_coordinator;
+
+typedef enum arcx_coord_permit_kind {
+    ARCX_COORD_PERMIT_NONE    = 0u,
+    ARCX_COORD_PERMIT_ACTIVE  = 1u, /* allow_draining == 0: may write all active domains */
+    ARCX_COORD_PERMIT_CLEANUP = 2u  /* allow_draining == 1: own slot/budget/gate cleanup only */
+} arcx_coord_permit_kind;
+
+/*
+ * Thread-private, stack-scoped permit (Option A).
+ *
+ * C11 honesty note: C11 has no move-only types or borrow checker. Release
+ * builds cannot physically stop assignment-copying or cross-thread pointer
+ * sharing (which is C11 UB). Ownership MUST be preserved by:
+ *   - Mandatory initialization via ARCX_COORD_COMMIT_PERMIT_INIT
+ *   - Single `cleanup:` label per permit scope; never copy or escape `&permit`
+ *   - Static audit checks (T-SYNC-12)
+ *   - Debug (`!NDEBUG`) `debug_thread_uid == arcx_plat_current_thread_uid()`
+ *
+ * Validation contract (arcx_coord_permit_validate / end_commit):
+ *   1. `c != NULL` (else ARCX_COORD_CTRL_ERR_INVALID_ARG; zero clobber).
+ *   2. `permit != NULL && permit->active == 1u && permit->owner == c`
+ *      and `permit->kind` in {ACTIVE, CLEANUP} (else ERR_INVALID_PERMIT).
+ *   3. In Debug (`!NDEBUG`), `permit->debug_thread_uid` MUST equal
+ *      `arcx_plat_current_thread_uid()` (else ERR_INVALID_PERMIT).
+ *   4. On mismatch (especially `owner != c`), callers MUST NOT clear
+ *      `permit->active`. Clearing occurs strictly AFTER validation succeeds
+ *      and strictly BEFORE entering the end_commit strong CAS loop.
+ */
+typedef struct arcx_coord_commit_permit {
+    struct arcx_backend_coordinator *owner;
+    uint8_t active;      /* 1 only while held after begin_commit OK */
+    uint8_t kind;        /* arcx_coord_permit_kind */
+    uint8_t reserved[6]; /* Pure zeroed padding; never type-pun */
+#if !defined(NDEBUG)
+    uint64_t debug_thread_uid; /* Process-unique non-zero UID from platform.h */
+#endif
+} arcx_coord_commit_permit;
+
+#if !defined(NDEBUG)
+#  define ARCX_COORD_COMMIT_PERMIT_INIT { NULL, 0u, 0u, { 0u }, 0u }
+#else
+#  define ARCX_COORD_COMMIT_PERMIT_INIT { NULL, 0u, 0u, { 0u } }
+#endif
+
+_Static_assert(_Alignof(arcx_coord_commit_permit) >= _Alignof(void *),
+               "commit_permit must be at least pointer-aligned");
+_Static_assert(offsetof(arcx_coord_commit_permit, kind) ==
+                   offsetof(arcx_coord_commit_permit, active) + 1u,
+               "commit_permit.kind must immediately follow active");
+_Static_assert(offsetof(arcx_coord_commit_permit, reserved) ==
+                   offsetof(arcx_coord_commit_permit, kind) + 1u,
+               "commit_permit.reserved must immediately follow kind");
+_Static_assert(sizeof(arcx_coord_commit_permit) >=
+                   offsetof(arcx_coord_commit_permit, reserved) + 6u,
+               "commit_permit must include 6 reserved padding bytes");
+#if !defined(NDEBUG)
+_Static_assert(_Alignof(arcx_coord_commit_permit) >= _Alignof(uint64_t),
+               "Debug commit_permit must be 8-byte aligned for debug_thread_uid");
+_Static_assert((offsetof(arcx_coord_commit_permit, debug_thread_uid) % _Alignof(uint64_t)) == 0u,
+               "commit_permit.debug_thread_uid must be naturally 8-byte aligned");
+_Static_assert(offsetof(arcx_coord_commit_permit, debug_thread_uid) >=
+                   offsetof(arcx_coord_commit_permit, reserved) + 6u,
+               "debug_thread_uid must not overlap reserved bytes");
+#endif
+
+/* --------------------------------------------------------------------------
+ * 4. Lifecycle, Quarantine & Diagnostic Types
+ * -------------------------------------------------------------------------- */
+
+typedef enum arcx_mutex_life {
+    ARCX_MUTEX_LIFE_LIVE           = 0u,
+    ARCX_MUTEX_LIFE_DESTROYED      = 1u,
+    ARCX_MUTEX_LIFE_DESTROY_FAILED = 2u
+} arcx_mutex_life;
+
+/*
+ * Write-once quarantine reason stored in `quarantine_reason` via
+ * CAS(NONE -> reason). Valid ONLY after observing
+ * ARCX_COORD_GET_STATE(load_seq(&c->coord_ctrl)) == ARCX_COORD_QUARANTINED.
+ */
+typedef enum arcx_coord_quarantine_reason {
+    ARCX_COORD_QREASON_NONE                   = 0u,
+    ARCX_COORD_QREASON_SHUTDOWN_TIMEOUT       = 1u,
+    ARCX_COORD_QREASON_CLOCK_ERROR            = 2u,
+    ARCX_COORD_QREASON_SHUTDOWN_SLEEP_ERROR   = 3u,
+    ARCX_COORD_QREASON_PARTIAL_DESTROY_FAILED = 4u,
+    ARCX_COORD_QREASON_RESET_REINIT_FAILED    = 5u
+} arcx_coord_quarantine_reason;
+
+typedef enum arcx_coord_mutex_role {
+    ARCX_COORD_MUTEX_NONE  = 0u,
+    ARCX_COORD_MUTEX_CACHE = 1u,
+    ARCX_COORD_MUTEX_ZIP   = 2u
+} arcx_coord_mutex_role;
+
+typedef struct arcx_coord_destroy_diag {
+    int32_t rc;                  /* Wrapper return: 0 (OK) or -1 (failed) */
+    arcx_os_error_domain domain; /* Saved OS error domain */
+    int64_t os_code;             /* Saved positive errno / GetLastError() */
+} arcx_coord_destroy_diag;
+
+typedef struct arcx_coord_reset_err_slot {
+    arcx_coord_mutex_role mutex_role;
+    int32_t rc;                  /* Wrapper rc: 0 / -1 / -2 */
+    arcx_os_error_domain domain; /* Saved OS error domain */
+    int64_t os_code;             /* Saved errno / Win32 DWORD */
+    uint8_t attr_cleanup_unconfirmed; /* 1 if POSIX attr_destroy failed during init */
+    uint8_t reserved[7];
+} arcx_coord_reset_err_slot;
+
+/*
+ * Persistent Reset diagnostics (separate from Shutdown rc_*_destroy).
+ * Three isolated slots ensure init failure, attr_destroy secondary failure,
+ * and rollback destroy failure never overwrite one another.
+ */
+typedef struct arcx_coord_reset_diag {
+    arcx_coord_reset_err_slot primary_init_error;
+    arcx_coord_reset_err_slot secondary_init_error;
+    arcx_coord_reset_err_slot rollback_destroy_error;
+} arcx_coord_reset_diag;
+
+/* --------------------------------------------------------------------------
+ * 5. Single-Flight Slot Descriptor (COND-02: `(cache_key_hash, start_epoch)`)
+ * -------------------------------------------------------------------------- */
+
+typedef struct arcx_coord_in_flight_slot {
+    uint64_t cache_key_hash; /* Paired with full key digest in 8.4 BM layer */
+    uint64_t start_epoch;    /* Stale probes remove only their own epoch */
+    uint8_t in_use;          /* 0 = free, 1 = occupied */
+    uint8_t reserved[7];
+} arcx_coord_in_flight_slot;
+
+_Static_assert(sizeof(arcx_coord_in_flight_slot) == 24u,
+               "arcx_coord_in_flight_slot layout must be 24 bytes");
+
+/* --------------------------------------------------------------------------
+ * 6. Internal Test Hook Types & Counter Storage (ARCX_INTERNAL_TESTS ONLY)
+ * -------------------------------------------------------------------------- */
+
+#if defined(ARCX_INTERNAL_TESTS)
+
+/* All 16 deterministic pause points (P1_03_02_PREREQUISITE_TEST_PLAN.md:7). */
+typedef enum arcx_coord_pause_point {
+    ARCX_COORD_PAUSE_BEFORE_BEGIN_FINALIZE           = 0u,
+    ARCX_COORD_PAUSE_BEFORE_LATCH_POISON             = 1u,
+    ARCX_COORD_PAUSE_BEFORE_TRY_QUARANTINE           = 2u,
+    ARCX_COORD_PAUSE_AFTER_LOCK_BEFORE_WRITE         = 3u,
+    ARCX_COORD_PAUSE_AFTER_SHARED_WRITE_BEFORE_UNLOCK = 4u,
+    ARCX_COORD_PAUSE_AFTER_UNLOCK_BEFORE_INC_SEQ     = 5u,
+    ARCX_COORD_PAUSE_AFTER_INC_SEQ_BEFORE_END_COMMIT = 6u,
+    ARCX_COORD_PAUSE_BEFORE_END_COMMIT               = 7u,
+    ARCX_COORD_PAUSE_AFTER_STEP2_BEFORE_STEP3        = 8u,
+    ARCX_COORD_PAUSE_BEFORE_TRYLOCK                  = 9u,
+    ARCX_COORD_PAUSE_AFTER_PUBLISH_GATE              = 10u,
+    ARCX_COORD_PAUSE_BEFORE_FINISH_FINALIZE          = 11u,
+    ARCX_COORD_PAUSE_WAITER_SLEEPING_NO_PERMIT       = 12u,
+    ARCX_COORD_PAUSE_BEFORE_WAITER_REACQUIRE_COMMIT  = 13u,
+    ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP   = 14u,
+    ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT    = 15u,
+    ARCX_COORD_PAUSE_POINT_COUNT                     = 16u
+} arcx_coord_pause_point;
+
+_Static_assert(ARCX_COORD_PAUSE_POINT_COUNT == 16u,
+               "coord test plan defines exactly 16 pause points");
+
+typedef enum arcx_coord_destroy_order {
+    ARCX_COORD_DESTROY_ORDER_CACHE_FIRST = 0u, /* Production fixed order */
+    ARCX_COORD_DESTROY_ORDER_ZIP_FIRST   = 1u  /* Test-only 13-SD-N Order 2 symmetry */
+} arcx_coord_destroy_order;
+
+typedef enum arcx_coord_fault_phase {
+    ARCX_COORD_FAULT_PHASE_SHUTDOWN_DESTROY       = 0u,
+    ARCX_COORD_FAULT_PHASE_RESET_INIT             = 1u,
+    ARCX_COORD_FAULT_PHASE_RESET_ROLLBACK_DESTROY = 2u
+} arcx_coord_fault_phase;
+
+/*
+ * Plain snapshot of observable test counters (returned by getter).
+ * Includes all counters listed in P1_03_02_PREREQUISITE_TEST_PLAN.md:9
+ * plus waiter post-wake delta counters for 13-SD-Q5 / 13-SD-W3.
+ */
+typedef struct arcx_coord_test_counters {
+    uint32_t cache_init_count;
+    uint32_t zip_init_count;
+    uint32_t cache_destroy_count;
+    uint32_t zip_destroy_count;
+    uint32_t rollback_destroy_count;
+    uint32_t attr_init_count;
+    uint32_t attr_destroy_count;
+    uint32_t cache_lock_attempts;
+    uint32_t zip_lock_attempts;
+    uint32_t cache_unlock_count;
+    uint32_t zip_unlock_count;
+    uint32_t shared_write_count;
+    uint32_t sf_budget_seq_inc_count;
+    uint32_t zip_gate_seq_inc_count;
+    uint32_t drain_seq_inc_count;
+    uint32_t try_quarantine_count;
+    int32_t last_try_quarantine_rc;
+    int32_t last_latch_poison_rc;
+    uint32_t post_destroy_op_count; /* Excludes legal Reset re-init calls */
+    uint32_t reset_count;
+    uint32_t free_count;
+    /* Waiter post-wake delta counters */
+    uint32_t waiter_begin_commit_ok;
+    uint32_t waiter_end_commit_calls;
+    uint32_t waiter_lock_attempts;
+    uint32_t waiter_shared_writes;
+} arcx_coord_test_counters;
+
+/* Race-free atomic backing storage embedded inside arcx_backend_coordinator. */
+typedef struct arcx_coord_test_counters_atomic {
+    arcx_plat_atomic_u32 cache_init_count;
+    arcx_plat_atomic_u32 zip_init_count;
+    arcx_plat_atomic_u32 cache_destroy_count;
+    arcx_plat_atomic_u32 zip_destroy_count;
+    arcx_plat_atomic_u32 rollback_destroy_count;
+    arcx_plat_atomic_u32 attr_init_count;
+    arcx_plat_atomic_u32 attr_destroy_count;
+    arcx_plat_atomic_u32 cache_lock_attempts;
+    arcx_plat_atomic_u32 zip_lock_attempts;
+    arcx_plat_atomic_u32 cache_unlock_count;
+    arcx_plat_atomic_u32 zip_unlock_count;
+    arcx_plat_atomic_u32 shared_write_count;
+    arcx_plat_atomic_u32 sf_budget_seq_inc_count;
+    arcx_plat_atomic_u32 zip_gate_seq_inc_count;
+    arcx_plat_atomic_u32 drain_seq_inc_count;
+    arcx_plat_atomic_u32 try_quarantine_count;
+    arcx_plat_atomic_u32 last_try_quarantine_rc_bits;
+    arcx_plat_atomic_u32 last_latch_poison_rc_bits;
+    arcx_plat_atomic_u32 post_destroy_op_count;
+    arcx_plat_atomic_u32 reset_count;
+    arcx_plat_atomic_u32 free_count;
+    arcx_plat_atomic_u32 waiter_begin_commit_ok;
+    arcx_plat_atomic_u32 waiter_end_commit_calls;
+    arcx_plat_atomic_u32 waiter_lock_attempts;
+    arcx_plat_atomic_u32 waiter_shared_writes;
+} arcx_coord_test_counters_atomic;
+
+/* Deterministic test-seeding descriptor (for single-threaded setup only). */
+typedef struct arcx_coord_seed_state {
+    uint8_t set_ctrl;
+    uint8_t set_seqs;
+    uint8_t set_cache_domain;
+    uint8_t set_zip_domain;
+    uint8_t set_mutex_flags;
+    uint8_t set_quarantine_reason;
+    uint8_t set_destroy_diags;
+    uint8_t set_reset_diag;
+
+    arcx_coord_state state;
+    uint32_t active_commits; /* Up to ARCX_COORD_ACTIVE_COMMITS_MAX */
+
+    uint32_t sf_budget_seq;  /* e.g. UINT32_MAX - 1u for wraparound tests */
+    uint32_t zip_gate_seq;
+    uint32_t drain_seq;
+
+    uint64_t probe_epoch;
+    uint64_t active_probe_budget_bytes;
+    uint32_t in_flight_count;
+
+    uint32_t zip_gate_busy;
+    uint32_t zip_gate_waiters;
+
+    uint8_t cache_initialized;
+    uint8_t zip_initialized;
+    arcx_mutex_life cache_life;
+    arcx_mutex_life zip_gate_life;
+
+    arcx_coord_quarantine_reason quarantine_reason;
+    arcx_coord_destroy_diag rc_cache_destroy;
+    arcx_coord_destroy_diag rc_zip_destroy;
+    arcx_coord_reset_diag reset_diag;
+} arcx_coord_seed_state;
+
+#endif /* ARCX_INTERNAL_TESTS */
+
+/* --------------------------------------------------------------------------
+ * 7. Private Coordinator Structure (Shared POSIX / Win32 Layout)
+ * -------------------------------------------------------------------------- */
+
+typedef struct arcx_backend_coordinator {
+    /* Control word & 3 isolated lock-free notify domains (use atomic helpers only). */
+    arcx_plat_atomic_u32 coord_ctrl;        /* [state:3 | active_commits:29] */
+    arcx_plat_atomic_u32 sf_budget_seq;     /* Domain 1: epoch / in_flight / budget */
+    arcx_plat_atomic_u32 zip_gate_seq;      /* Domain 2: zip_gate_busy / handoff */
+    arcx_plat_atomic_u32 drain_seq;         /* Domain 3: Shutdown quiescence wake */
+    arcx_plat_atomic_u32 quarantine_reason; /* Write-once CAS(NONE -> reason) */
+
+    /* Mutex Domain A: cache_mutex (NEVER nest with zip_gate_mutex). */
+    arcx_plat_mutex cache_mutex;
+    arcx_mutex_life cache_life;
+    uint64_t probe_epoch;
+    uint64_t active_probe_budget_bytes; /* Cooperative <= 32 MiB */
+    uint32_t in_flight_count;           /* Tracked with in_flight_slots */
+    uint32_t in_flight_cap;
+    arcx_coord_in_flight_slot *in_flight_slots;
+
+    /* Mutex Domain B: zip_gate_mutex (NEVER nest with cache_mutex). */
+    arcx_plat_mutex zip_gate_mutex;
+    arcx_mutex_life zip_gate_life;
+    uint32_t zip_gate_busy;             /* 0 = free, 1 = busy */
+    uint32_t zip_gate_waiters;          /* Guarded against UINT32_MAX */
+
+    /* Diagnostics (Shutdown written before finish_finalize CAS; Reset under Option A). */
+    arcx_coord_destroy_diag rc_cache_destroy;
+    arcx_coord_destroy_diag rc_zip_destroy;
+    arcx_coord_reset_diag reset_diag;
+
+#if defined(ARCX_INTERNAL_TESTS)
+    arcx_coord_test_counters_atomic test_cnt;
+#endif
+} arcx_backend_coordinator;
+
+/* --------------------------------------------------------------------------
+ * 8. Layer 1 Prototypes — coord_state.c
+ *    (Sole owner of coord_ctrl transitions & poison-aware lock acquisition.)
+ * -------------------------------------------------------------------------- */
+
+/*
+ * Validates permit ownership contract (see §3).
+ * Returns ARCX_COORD_CTRL_OK, ARCX_COORD_CTRL_ERR_INVALID_ARG (c == NULL),
+ * or ARCX_COORD_CTRL_ERR_INVALID_PERMIT (never clears permit->active).
+ */
+arcx_coord_ctrl_status arcx_coord_permit_validate(
+    const struct arcx_backend_coordinator *c,
+    const arcx_coord_commit_permit *permit
+);
+
+/*
+ * CAS (UNINIT, 0) -> (ACTIVE, 0).
+ * Requires both cache_mutex and zip_gate_mutex to have {initialized == 1, life == LIVE}.
+ */
+arcx_coord_ctrl_status arcx_coord_init_activate(
+    struct arcx_backend_coordinator *c
+);
+
+/*
+ * Acquires a stack-scoped commit permit.
+ * Check order: c == NULL (INVALID_ARG, no clobber), out_permit == NULL
+ * (INVALID_PERMIT), out_permit->active != 0 (INVALID_PERMIT, no clobber),
+ * state check, cnt == ARCX_COORD_ACTIVE_COMMITS_MAX (ERR_COMMIT_OVERFLOW).
+ * Clean rejection zeroes *out_permit.
+ */
+arcx_coord_ctrl_status arcx_coord_begin_commit(
+    struct arcx_backend_coordinator *c,
+    int allow_draining,
+    arcx_coord_commit_permit *out_permit
+);
+
+/*
+ * Releases a stack-scoped commit permit.
+ * Validates permit BEFORE clearing; owner != c MUST NOT clear permit->active.
+ * The CAS is the last memory access to `c`: optional out_post_state receives
+ * the local `next_st` (unchanged on ERR_UNDERFLOW, which calls latch_poison).
+ */
+arcx_coord_ctrl_status arcx_coord_end_commit(
+    struct arcx_backend_coordinator *c,
+    arcx_coord_commit_permit *permit,
+    arcx_coord_state *out_post_state
+);
+
+/*
+ * CAS (ACTIVE|DRAINING, cnt) -> (cnt > 0 ? POISONING : POISONED, cnt).
+ * Returns ERR_ALREADY_STATE in POISONING/POISONED/QUARANTINED/FINALIZING;
+ * ERR_NOT_ACTIVE in UNINIT/DESTROYED.
+ */
+arcx_coord_ctrl_status arcx_coord_latch_poison(
+    struct arcx_backend_coordinator *c
+);
+
+/*
+ * Wait-free report publish linearization check (Scheme B).
+ * Uses ARCX_COORD_GET_STATE(load_seq(&c->coord_ctrl)) == ARCX_COORD_ACTIVE.
+ */
+arcx_coord_ctrl_status arcx_coord_publish_gate(
+    struct arcx_backend_coordinator *c
+);
+
+/* CAS (ACTIVE, cnt) -> (DRAINING, cnt). */
+arcx_coord_ctrl_status arcx_coord_begin_drain(
+    struct arcx_backend_coordinator *c
+);
+
+/*
+ * CAS (DRAINING, cnt) -> (QUARANTINED, cnt) — NEVER a blind store.
+ * Returns ERR_ALREADY_STATE in POISONING/POISONED/QUARANTINED/FINALIZING;
+ * callers receiving ERR_ALREADY_STATE MUST re-read coord_ctrl.
+ */
+arcx_coord_ctrl_status arcx_coord_try_quarantine(
+    struct arcx_backend_coordinator *c
+);
+
+/* CAS (DRAINING, 0) -> (FINALIZING, 0); sole winner owns native destroy(). */
+arcx_coord_ctrl_status arcx_coord_begin_finalize(
+    struct arcx_backend_coordinator *c
+);
+
+/*
+ * CAS (FINALIZING, 0) -> (all_native_destroyed_ok ? DESTROYED : QUARANTINED, 0).
+ * Destroy diagnostics and quarantine_reason MUST be written BEFORE this CAS.
+ * On unexpected CAS failure: fail closed (never blind-store or free).
+ */
+arcx_coord_ctrl_status arcx_coord_finish_finalize(
+    struct arcx_backend_coordinator *c,
+    int all_native_destroyed_ok
+);
+
+/*
+ * Poison-aware non-blocking mutex acquisition (requires an active held_permit).
+ * Checks coord_ctrl + optional opt_ctx on initial yield iterations and every
+ * sleep slice, and re-checks coord_ctrl immediately after trylock == ACQUIRED
+ * (unlocking immediately with 0 writes if no longer eligible for held_permit).
+ */
+arcx_coord_lock_status arcx_coord_mutex_lock_or_poison(
+    struct arcx_backend_coordinator *c,
+    arcx_plat_mutex *m,
+    const arcx_coord_commit_permit *held_permit,
+    const arcx_context *opt_ctx,
+    uint32_t max_wait_ms
+);
+
+/* --------------------------------------------------------------------------
+ * 9. Layer 2a Prototypes — coord_shutdown.c
+ *    (5-field quiescence Steps 0-4 & Option A Reset R1-R7.)
+ * -------------------------------------------------------------------------- */
+
+/*
+ * Executes Shutdown Steps 0..4 (fixed destroy order: cache_mutex then
+ * zip_gate_mutex, stop on first error, partial destroy -> QUARANTINED).
+ * Returns ARCX_COORD_STATUS_BUSY for concurrent DRAINING/FINALIZING,
+ * SHUTDOWN_TIMEOUT, or terminal POSIX EBUSY destroy failure.
+ */
+arcx_coord_status arcx_coord_shutdown(struct arcx_backend_coordinator *c);
+
+/*
+ * Option A external-join-only transactional Reset (R1-R7).
+ * Caller MUST guarantee all external threads have exited/joined.
+ * Steps 1-4 (c != NULL, coord_ctrl == (DESTROYED, 0), both initialized == 0)
+ * MUST all pass before clearing reset_diag or mutating any field.
+ */
+arcx_coord_ctrl_status arcx_coord_reset_after_external_join(
+    struct arcx_backend_coordinator *c
+);
+
+/* --------------------------------------------------------------------------
+ * 10. Layer 2b Prototypes — coord_waiter.c
+ *     (F-02 Scheme A ZIP gate waiter & Single-Flight / BudgetPool helpers.)
+ * -------------------------------------------------------------------------- */
+
+/*
+ * Acquires the ZIP gate (`zip_gate_busy: 0 -> 1`) using F-02 Scheme A with a
+ * thread-private `registered` flag and `cleanup_waiter:` CLEANUP-permit path
+ * (opt_ctx = NULL, ARCX_COORD_LOCK_MAX_WAIT_MS). Guards zip_gate_waiters
+ * against UINT32_MAX overflow. Returns with 0 locks and 0 permits held.
+ */
+arcx_coord_status arcx_coord_zip_gate_acquire(
+    struct arcx_backend_coordinator *c,
+    const arcx_context *opt_ctx,
+    uint64_t start_ns,
+    uint32_t lock_max_wait_ms
+);
+
+/*
+ * Releases the ZIP gate (`zip_gate_busy: 1 -> 0`) under a stack-scoped CLEANUP
+ * permit: samples `waiters == 0` under zip_gate_mutex, unlocks, increments
+ * zip_gate_seq (and drain_seq if waiters == 0), then calls end_commit.
+ */
+arcx_coord_status arcx_coord_zip_gate_release(
+    struct arcx_backend_coordinator *c
+);
+
+/*
+ * Performs one unlocked wait step on `sf_budget_seq` (no persistent waiter
+ * counter). Sleeps at most ARCX_COORD_WAIT_SLICE_MAX_MS, re-checks cancel /
+ * deadline (cancel takes precedence), and reports whether `sf_budget_seq`
+ * changed via `*out_seq_changed` (using `!=` under a transient permit).
+ */
+arcx_coord_status arcx_coord_sf_budget_wait_step(
+    struct arcx_backend_coordinator *c,
+    uint32_t seen_seq,
+    const arcx_context *opt_ctx,
+    uint64_t start_ns,
+    uint32_t slice_ms,
+    int *out_seq_changed
+);
+
+/*
+ * Releases the Single-Flight slot matching `(cache_key_hash, start_epoch)`
+ * (COND-02) under a stack-scoped CLEANUP permit. Increments sf_budget_seq
+ * (and drain_seq if in_flight_count became 0 under cache_mutex).
+ */
+arcx_coord_status arcx_coord_in_flight_release(
+    struct arcx_backend_coordinator *c,
+    uint64_t cache_key_hash,
+    uint64_t start_epoch
+);
+
+/*
+ * Returns `bytes` to `active_probe_budget_bytes` under a stack-scoped CLEANUP
+ * permit. Increments sf_budget_seq (and drain_seq if budget became 0 under
+ * cache_mutex).
+ */
+arcx_coord_status arcx_coord_budget_release(
+    struct arcx_backend_coordinator *c,
+    uint64_t bytes
+);
+
+/* --------------------------------------------------------------------------
+ * 11. Internal Deterministic Test Hooks & Observable Getters
+ *     (Strictly ARCX_INTERNAL_TESTS only; NEVER in production ABI.)
+ * -------------------------------------------------------------------------- */
+
+#if defined(ARCX_INTERNAL_TESTS)
+
+typedef void (*arcx_coord_pause_fn)(
+    arcx_coord_pause_point point,
+    const struct arcx_backend_coordinator *c,
+    void *user_data
+);
+
+/*
+ * Role/phase-aware fault wrapper around Coordinator init/destroy calls
+ * (tags CACHE/ZIP role, Shutdown vs Reset init vs rollback phase, and ordinal
+ * without bypassing platform.h wrapper rollback/diagnostic logic).
+ * Return non-zero to inject a synthetic outcome via *out_rc, *out_domain, *out_os_code.
+ */
+typedef int (*arcx_coord_mutex_fault_fn)(
+    arcx_coord_mutex_role role,
+    arcx_coord_fault_phase phase,
+    uint32_t call_ordinal,
+    int *out_rc,
+    arcx_os_error_domain *out_domain,
+    int64_t *out_os_code,
+    void *user_data
+);
+
+/*
+ * Thread-scoped monotonic clock override (13-SD-W1): installed per-thread in
+ * TLS so advancing a Waiter's deadline never perturbs Shutdown's 5000 ms clock.
+ */
+typedef uint64_t (*arcx_coord_thread_clock_fn)(void *user_data);
+
+void arcx_coord_set_pause_hook_for_test(arcx_coord_pause_fn fn, void *user_data);
+void arcx_coord_set_destroy_order_hook_for_test(arcx_coord_destroy_order order);
+void arcx_coord_set_mutex_fault_hook_for_test(arcx_coord_mutex_fault_fn fn, void *user_data);
+void arcx_coord_set_thread_clock_hook_for_test(arcx_coord_thread_clock_fn fn, void *user_data);
+void arcx_coord_seed_state_for_test(
+    struct arcx_backend_coordinator *c,
+    const arcx_coord_seed_state *seed
+);
+
+/* Observable state & diagnostic getters (never read raw atomic fields in tests). */
+arcx_coord_state arcx_coord_get_state_for_test(struct arcx_backend_coordinator *c);
+uint32_t arcx_coord_get_commits_for_test(struct arcx_backend_coordinator *c);
+void arcx_coord_get_seq_values_for_test(
+    struct arcx_backend_coordinator *c,
+    uint32_t *out_sf_budget,
+    uint32_t *out_zip_gate,
+    uint32_t *out_drain
+);
+arcx_coord_quarantine_reason arcx_coord_get_quarantine_reason_for_test(
+    struct arcx_backend_coordinator *c
+);
+void arcx_coord_get_mutex_status_for_test(
+    const struct arcx_backend_coordinator *c,
+    uint8_t *out_cache_init,
+    arcx_mutex_life *out_cache_life,
+    uint8_t *out_zip_init,
+    arcx_mutex_life *out_zip_life
+);
+uint32_t arcx_coord_get_zip_gate_waiters_for_test(
+    const struct arcx_backend_coordinator *c
+);
+void arcx_coord_get_destroy_diags_for_test(
+    const struct arcx_backend_coordinator *c,
+    arcx_coord_destroy_diag *out_cache,
+    arcx_coord_destroy_diag *out_zip
+);
+void arcx_coord_get_reset_diag_for_test(
+    const struct arcx_backend_coordinator *c,
+    arcx_coord_reset_diag *out_diag
+);
+void arcx_coord_reset_test_counters_for_test(struct arcx_backend_coordinator *c);
+void arcx_coord_reset_waiter_deltas_for_test(struct arcx_backend_coordinator *c);
+void arcx_coord_get_test_counters_for_test(
+    struct arcx_backend_coordinator *c,
+    arcx_coord_test_counters *out
+);
+
+#endif /* ARCX_INTERNAL_TESTS */
+
+#endif /* ARCX_COORD_INTERNAL_H */
