@@ -41,7 +41,7 @@
 | **`V1E-L-02`** | **FIXED** | Documented `seed_state_for_test` bounds check, tail zero-fill, and `set_mutex_flags` warning in `coord_internal.h` §11. |
 | **`V1E-L-03`** | **FIXED** | Fixed `_Static_assert` count in `P1_03_02_COORD_HEADER_REVIEW.md` (`14` in §1, `23` total — verified via `grep`). |
 | **`V1E-L-04`** | **DEFERRED (8.4 BM)** | `in_flight_acquire` / `register` intentionally deferred to `8.4` Backend Manager re-freeze (explicit note added in `coord_internal.h` §10). |
-| **`V1E-L-05`** | **PARTIAL / PENDING WIN** | Linux GCC `16.2.1` + Clang `23.1.7` direct `ARCX_COORD_COMMIT_PERMIT_INIT` instantiation with `-Wmissing-field-initializers -Werror` = **PASS (10/10)**; Windows x64 MSVC / `clang-cl` = **`PENDING_USER_WINDOWS_TEST`**; Windows ARM64 = **`NOT_RUN`**. |
+| **`V1E-L-05`** | **PASS (x64) / ARM64 NOT_RUN** | Linux GCC `16.2.1` + Clang `23.1.7` (**10/10 PASS**) and Windows x64 MSVC `19.52.37032` + `clang-cl 23.1.7` (**12/12 PASS** @ `5df40cb`, incl. `-Wmissing-field-initializers -Werror`); Windows ARM64 = **`NOT_RUN`**. |
 
 ## Verification Gate
 - **Linux GCC `16.2.1` & Clang `23.1.7`:** 10/10 PASS (Debug/Release × PROD/`ARCX_INTERNAL_TESTS` + `CHECK_PAUSE_CALL`, zero warnings with `-Wmissing-field-initializers -Wcast-qual -Werror`).
