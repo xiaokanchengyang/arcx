@@ -8,8 +8,8 @@
   - [`src/libarcx/platform/platform.h`](src/libarcx/platform/platform.h)（L1–L53）
   - [`src/libarcx/platform/platform_posix.c`](src/libarcx/platform/platform_posix.c)（历史审查快照 L1–L155；当前 `c0dcd97` 实码 L1–L947）
   - [`src/libarcx/platform/platform_win32.c`](src/libarcx/platform/platform_win32.c)（历史审查快照 L1–L123；当前 `c0dcd97` 实码 L1–L550）
-- **现有测试源码定位：** [`tests/unit/test_context_cancel.c`](tests/unit/test_context_cancel.c)、[`tests/unit/test_tsan_cancel.c`](tests/unit/test_tsan_cancel.c)、[`tests/unit/test_clock_fault.c`](tests/unit/test_clock_fault.c)（`8.1 R1` 新增跨平台时钟错误清理与故障注入覆盖见 [`tests/unit/test_platform_sync.c`](tests/unit/test_platform_sync.c#L587-L660)）
-- **同步说明（当前基线 `6b1aa5e`，保留历史 `c0dcd97` 快照）：** 本文保留原始前置审查结论与历史发现记录，并同步 `Platform Sync 8.1`（`7541546`）与 `8.1 R1`（`5f2d632` + `6142198`）对 `F-03`、`F-04` 的实际修复状态与最新源码行号。**`8.2` Wave 2 执行已启动（`p1-03-02/8-2-checkpoint-tests` / `p1-03-02/8-2-cancel-lifecycle`，结果待合并与执行验证）**；硬红线不变：`ARCX_API_FROZEN = 0`、`API APPROVAL = PENDING_APPROVAL`、`EXPORT SYMBOLS = 30/30`、`COORDINATOR 8.3/8.4 = NOT STARTED`、`BACKEND MANAGER C = NOT STARTED`。
+- **现有测试源码定位：** [`tests/unit/test_context_cancel.c`](tests/unit/test_context_cancel.c)、[`tests/unit/test_tsan_cancel.c`](tests/unit/test_tsan_cancel.c)（`9538f85` 加固覆盖 `T-CTX-12` 及跨轮 `reset_cancel`）、[`tests/unit/test_clock_fault.c`](tests/unit/test_clock_fault.c)、[`tests/unit/test_context_checkpoint.c`](tests/unit/test_context_checkpoint.c)（CTest `P1_03_02_ContextCheckpoint`，`c20978a` / `650a44e` 覆盖 `T-CTX-01`–`T-CTX-11`；`guarded_checkpoint_c1()` 仅作测试文件本地辅助函数，位于 L156–L214）及跨平台时钟错误清理与故障注入覆盖 [`tests/unit/test_platform_sync.c`](tests/unit/test_platform_sync.c#L587-L660)
+- **同步说明（当前基线 `650a44ef5ba3d0c31148071439477aaf1d4feb94` / `650a44e`，GitHub Actions Run #54 `51291339097` `8/8 SUCCESS` [任务上报 CI 摘要；原始日志未存于本地仓库]；保留历史 `c0dcd97` / `6b1aa5e` Run #53 `50793036119` 快照）：** 本文保留原始前置审查结论与历史发现记录，并同步 `Platform Sync 8.1`（`7541546`）、`8.1 R1`（`5f2d632` + `6142198`）及 `8.1` 审查加固（`63d357f`）对 `F-03`、`F-04` 与 `M-01`/`L-01`–`L-06` 的实际修复状态。**严格区分三件事：** (a) **`T-CTX-01`–`T-CTX-12` 测试套件已实现并通过 Run #54（`51291339097`，`14/14 PASS` [Linux Release、`ASan+UBSan`、`TSan` Debug；Windows MSVC/Clang x64 Debug & Release；ELF/PE `30/30`；Manifest CI `PASS`]；另注推送前在 `650a44e` 本地 `TSan -R` 运行 `3/3 PASS`；`Windows ARM64 = NOT_RUN`、`Windows TSan = NOT_SUPPORTED / NOT_RUN`、`macOS = DEFERRED / NOT_RUN`）**；(b) **`CTX-C1` 守卫 `guarded_checkpoint_c1()` 目前仅存在于测试辅助代码中（`tests/unit/test_context_checkpoint.c:156-214`），尚未集成进任何生产上层调用方（Backend Manager 尚未启动）**；(c) **`8.2` 与 `8.1` 均处于 `PENDING EXTERNAL ACCEPTANCE`**。硬红线不变：`ARCX_API_FROZEN = 0`、`API APPROVAL = PENDING_APPROVAL`、`EXPORT SYMBOLS = 30/30`、`COORDINATOR 8.3/8.4 = NOT STARTED`、`BACKEND MANAGER C = NOT STARTED`。
 - **公共文档现状：** `arcx_context_check_checkpoint()` 与 `arcx_context_monotonic_now_ns()` 在项目状态文档中保留 **`UNFROZEN / TO_REVIEW`** 标记（本轮未改变任何公共 API/ABI 与导出符号）。
 
 ---
@@ -70,10 +70,10 @@
      - **Win32（[`src/libarcx/platform/platform_win32.c`](src/libarcx/platform/platform_win32.c#L430-L506)）：** 读取钩子指针后立即 `SetLastError(ERROR_SUCCESS)`（L437）；钩子返回非 `0u` 时清零（L440–L442）；钩子返回 `0u` 时保留钩子显式设置的错误（未设置则为 `ERROR_SUCCESS`，L438–L444）；`ARCX_PLAT_FAULT_CLOCK_QPF` / `QPC` 故障注入置注入错误并返 `0u`（L450–L453、L466–L469），真实 `QPF`/`QPC` 前清零 `LastError`（L454、L470）；真实 `QPF`/`QPC` 失败**原样保留** `GetLastError()`（L456–L459、L472–L475）；非法 `freq`/`counter`、溢出及成功均清零 `LastError`（L460–L463、L476–L479、L484–L487、L499–L502、L504）。
      - **单元测试证据：** [`tests/unit/test_platform_sync.c`](tests/unit/test_platform_sync.c#L587-L660)（`test_clock_and_wait_slice()`）已覆盖无错误 `0u` 钩子清零、带显式错误 `0u` 钩子保留、非零钩子清零及 `CLOCK_GETTIME` / `CLOCK_QPF` / `CLOCK_QPC` 注入路径。
    - **剩余风险与未关闭事项（与已修复部分严格区分）：**
-     - **上层调用方 `CTX-C1` 契约仍待后续落实：** 上层模块（如未来 `Backend Manager`）在 `max_elapsed_ms > 0u` 时仍必须显式调用 `start_ns = arcx_context_monotonic_now_ns()` 并在 `start_ns == 0u` 时立即 fail-closed，严禁把 `start_ns == 0u` 传入 `arcx_context_check_checkpoint()`。
-     - **双端真实失败零错误码差异：** POSIX `clock_gettime()` 失败若 `errno == 0` 会兜底为 `EIO`（`platform_posix.c:839-841`）；Win32 真实 `QPF`/`QPC` 失败原样保留 `GetLastError()`（`platform_win32.c:456-459, 472-475`），若 OS 未置错则 `arcx_plat_capture_os_error()`（`platform_win32.c:508-516`）映射为 `ARCX_OS_ERR_DOMAIN_NONE` / `0`。
+     - **上层调用方 `CTX-C1` 契约仍待后续落实（生产代码未开始）：** `guarded_checkpoint_c1()` 目前**仅作为测试本地辅助函数**存在于 `tests/unit/test_context_checkpoint.c:156-214`，**尚未集成到任何生产上层调用方**。未来上层模块（如 `Backend Manager`）在 `max_elapsed_ms > 0u` 时仍必须显式调用 `start_ns = arcx_context_monotonic_now_ns()` 并在 `start_ns == 0u` 时立即 fail-closed，严禁把 `start_ns == 0u` 传入 `arcx_context_check_checkpoint()`。
+     - **双端真实失败零错误码差异：** POSIX `clock_gettime()` 失败若 `errno == 0` 会兜底为 `EIO`（`platform_posix.c`）；Win32 真实 `QPF`/`QPC` 失败原样保留 `GetLastError()`，若 OS 未置错则 `arcx_plat_capture_os_error()` 映射为 `ARCX_OS_ERR_DOMAIN_NONE` / `0`（已于 `63d357f` `M-01` 明确文档化契约并经 Run #54 `51291339097` 验证）。
      - **测试钩子返回 `0u` 未置错语义：** 此时 `errno` / `LastError` 确定为 `0` / `ERROR_SUCCESS`（`ARCX_OS_ERR_DOMAIN_NONE`、`0`），不再泄漏旧 TLS 错误；`arcx_context_check_checkpoint()`（`src/libarcx/core/context.c:483-499`）仍 fail-closed 返回 `ARCX_ERR_INTERNAL`（`-13`）。
-     - **`8.2` 测试缺口未关闭：** `T-CTX-01`–`T-CTX-12` 仍保持 **`PLANNED`**（`8.2` Wave 2 分支 `p1-03-02/8-2-checkpoint-tests` / `p1-03-02/8-2-cancel-lifecycle` 已启动，**结果待合并与执行验证**）。
+     - **`8.2` 测试与验收状态：** `T-CTX-01`–`T-CTX-12` 测试套件已合并至 `650a44e` 并通过 **GitHub Actions Run #54（`51291339097`，`8/8 SUCCESS`，任务上报摘要）**，但 **`8.2` 仍待外部独立验收（`PENDING EXTERNAL ACCEPTANCE`）**，且 **`CTX-C1` 生产调用方集成尚未开始**。
 
 ---
 
@@ -115,11 +115,11 @@
 - [`test_tsan_cancel.c`](tests/unit/test_tsan_cancel.c)：4 轮并发控制线程 `1,000` 次 `request_cancel()` + worker 轮询（zero `Sleep()`, mutex+condvar 同步，先 `join` 再 `reset_cancel`/`destroy`）；
 - [`test_clock_fault.c`](tests/unit/test_clock_fault.c)：使用测试钩子 `arcx_plat_set_monotonic_hook_for_test` 覆盖引导期 `0u` 失败恢复、`+100ms < 5000ms`、`now_ns == 0u`、`now_ns == start_ns - 1` 与恰好等于 `+5000ms` 触发 `RESOURCE_LIMIT`。
 
-**已识别尚未覆盖的测试缺口：**
-1. `elapsed_ns == max_elapsed_ms * 1000000 - 1`（`4999.999999 ms` 恰未超时）及 `max_elapsed_ms == UINT64_MAX` 溢出边界实测；
-2. Cancel 与 Expired Deadline **同时存在**时返回 `ARCX_STATUS_CANCELLED` 优于 `ARCX_ERR_RESOURCE_LIMIT` 的显式断言测试；
-3. `start_ns == 0 && max_elapsed_ms > 0` 跳过检查 vs 调用方 fail-closed 契约验证；
-4. Windows 实机使用平台钩子/真实 QPC 对 `test_clock_fault` 的对应高/异常边界专项复核。
+**已识别缺口的最新覆盖状态（基线 `650a44e` / Run #54 `51291339097`）：**
+1. `elapsed_ns == max_elapsed_ms * 1000000 - 1`（`4999.999999 ms` 恰未超时）及 `max_elapsed_ms == UINT64_MAX` 溢出边界实测 — **已由 `tests/unit/test_context_checkpoint.c` (`T-CTX-03` / `T-CTX-09`) 覆盖并通过 Run #54**；
+2. Cancel 与 Expired Deadline **同时存在**时返回 `ARCX_STATUS_CANCELLED` 优于 `ARCX_ERR_RESOURCE_LIMIT` 的显式断言测试 — **已由 `tests/unit/test_context_checkpoint.c` (`T-CTX-10`) 覆盖并通过 Run #54**；
+3. `start_ns == 0 && max_elapsed_ms > 0` 跳过检查 vs 调用方 fail-closed 契约验证 — **已由测试本地辅助函数 `guarded_checkpoint_c1()`（`tests/unit/test_context_checkpoint.c:156-214`, `T-CTX-06`）覆盖并通过 Run #54；但生产上层调用方集成尚未实现（Backend Manager 未启动）**；
+4. Windows 实机/CI 使用平台钩子/真实 QPC 对 `P1_03_02_ContextCheckpoint` 与 `test_clock_fault` 边界复核 — **已在 Windows MSVC/Clang x64 Debug & Release Run #54 (`51291339097`, 任务上报摘要) 通过 `14/14 PASS`（`Windows ARM64 = NOT_RUN`，`Windows TSan = NOT_SUPPORTED / NOT_RUN`，`macOS = DEFERRED / NOT_RUN`）**。
 
 ---
 
@@ -129,14 +129,14 @@
 > `Context` 时间、Checkpoint 与取消 API 底层无数据竞争或算术溢出硬伤，**满足作为 `P1-03-02`（以及同步原语轮询等待）可信依赖的技术基础**，无需更改公共函数签名或破坏现有 30 符号 ABI；但**在进入 Backend Manager 编码前，必须强制满足以下 3 项前提条件**，且两个相关接口仍维持 `UNFROZEN / TO_REVIEW`：
 
 1. **条件 `CTX-C1`（强制禁止传入 `start_ns == 0` 且禁直接解引用不透明 `arcx_context`）：** 因 [`include/arcx/context.h`](include/arcx/context.h#L29) 将 `arcx_context` 定义为不透明类型，`Backend Manager` 等外部/上层模块**绝不可直接访问 `ctx->limits.max_elapsed_ms`**，必须使用栈上 `arcx_resource_limits lim;` 调用 **`arcx_context_get_limits(ctx, &lim, out_err)`**；当 `lim.max_elapsed_ms > 0u` 时，**必须在入口显式调用 `start_ns = arcx_context_monotonic_now_ns()`，若 `start_ns == 0u` 必须立即 fail-closed 返回 `ARCX_STATUS_ERROR` (`ARCX_ERR_INTERNAL`)**，严禁将 `start_ns = 0u` 传给 `arcx_context_check_checkpoint()` 造成无声禁用 deadline！
-2. **条件 `CTX-C2`（补齐前置测试 `T-CTX-01`–`T-CTX-12` 与内存序/错误清洁）：** 在 Backend Manager 编码前完成 [`P1_03_02_PREREQUISITE_TEST_PLAN.md`](P1_03_02_PREREQUISITE_TEST_PLAN.md) 中 `T-CTX-*` 欠缺边界测试用例（`4999.999999 ms`、Cancel+Deadline 并存、巨大 `max_elapsed_ms` 与四平台验证）。其中 `platform_posix.c` `arcx_plat_atomic_flag_clear_seq` 对齐为 **`memory_order_seq_cst`（`__ATOMIC_SEQ_CST`）**（`F-03`，基线 `7541546`）与单调时钟读取前清零 `errno` / `SetLastError(ERROR_SUCCESS)`（`F-04`，基线 `5f2d632` + `6142198`）**已修复**；`T-CTX-01`–`T-CTX-12` 仍保持 **`PLANNED`**（`8.2` Wave 2 执行已于 `p1-03-02/8-2-checkpoint-tests` / `p1-03-02/8-2-cancel-lifecycle` 启动，**结果待合并与执行验证**）。
+2. **条件 `CTX-C2`（补齐前置测试 `T-CTX-01`–`T-CTX-12` 与内存序/错误清洁）：** 在 Backend Manager 编码前完成 [`P1_03_02_PREREQUISITE_TEST_PLAN.md`](P1_03_02_PREREQUISITE_TEST_PLAN.md) 中 `T-CTX-*` 欠缺边界测试用例（`4999.999999 ms`、Cancel+Deadline 并存、巨大 `max_elapsed_ms` 与四平台验证）。其中 `platform_posix.c` `arcx_plat_atomic_flag_clear_seq` 对齐为 **`memory_order_seq_cst`（`__ATOMIC_SEQ_CST`）**（`F-03`，基线 `7541546`）与单调时钟读取前清零 `errno` / `SetLastError(ERROR_SUCCESS)`（`F-04`，基线 `5f2d632` + `6142198`；`M-01`/`L-03` 见 `63d357f`）**已修复**；**`T-CTX-01`–`T-CTX-12` 测试套件已实现并通过 Run #54（`51291339097`，`8/8 SUCCESS`，任务上报摘要；另注推送前 `650a44e` 本地 `TSan -R` `3/3 PASS`），但 `8.2` 仍待外部独立验收（`PENDING EXTERNAL ACCEPTANCE`）且 `CTX-C1` 生产上层调用方集成尚未开始**。
 3. **条件 `CTX-C3`（同步销毁边界不变）：** 所有内部等待原语在调用 `arcx_context_check_checkpoint` 期间仅由 `ctx` 拥有者线程本人持用，绝不把 `ctx` 转交分离后台线程，保证调用方执行 `arcx_context_destroy(ctx)` 时零悬空访问。
 
 ---
 
-## 8. 审计发现同步状态汇总（历史 `c0dcd97` · 当前同步 `6b1aa5e`）
+## 8. 审计发现同步状态汇总（历史 `c0dcd97` / `6b1aa5e` · 当前同步 `650a44e`）
 
-| 编号 | 原始审查状态（历史） | 当前状态（`6b1aa5e`） | 修复基线与实码证据 | 剩余风险 / 备注 |
+| 编号 | 原始审查状态（历史） | 当前状态（`650a44e` / Run #54 `51291339097`） | 修复基线与实码证据 | 剩余风险 / 备注 |
 |---|---|---|---|---|
 | `F-03` | OPEN（POSIX `clear_seq` 使用 `memory_order_release`） | **`FIXED`** | `7541546`；`src/libarcx/platform/platform_posix.c:127-136`（L132 `memory_order_seq_cst` / L134 `__ATOMIC_SEQ_CST`）、`src/libarcx/platform/platform_win32.c:111-116`（L115 `InterlockedExchange`） | `reset_cancel()` 仍要求拥有者线程调用且无并发 `request_cancel()` |
-| `F-04` | OPEN（`monotonic_now_ns()` 未清零先验 TLS `errno` / `LastError`） | **`FIXED`（平台层旧错误清理）** | `5f2d632` + `6142198`；`src/libarcx/platform/platform_posix.c:812-856`、`src/libarcx/platform/platform_win32.c:430-506`、`tests/unit/test_platform_sync.c:587-660` | 上层 `CTX-C1`（`max_elapsed_ms > 0 && start_ns == 0` 禁传）与 `T-CTX-01`–`T-CTX-12`（`8.2` Wave 2 已启动于 `p1-03-02/8-2-checkpoint-tests` / `p1-03-02/8-2-cancel-lifecycle`，**结果待合并与执行验证**）仍待收口；POSIX `clock_gettime` 兜底 `EIO` vs Win32 真实 `QPF`/`QPC` 原样保留 `GetLastError()`（详见 `8.1_INDEPENDENT_REVIEW.md` `M-01`） |
+| `F-04` | OPEN（`monotonic_now_ns()` 未清零先验 TLS `errno` / `LastError`） | **`FIXED`（平台层旧错误清理）** | `5f2d632` + `6142198` + `63d357f`（`M-01`/`L-03`）；`src/libarcx/platform/platform_posix.c`、`src/libarcx/platform/platform_win32.c`、`tests/unit/test_platform_sync.c:587-660`、`tests/unit/test_context_checkpoint.c` | (a) `T-CTX-01`–`T-CTX-12` 测试套件已实现并通过 Run #54（`51291339097`，`14/14 PASS`，任务上报摘要；原始日志未存于本地仓库）；(b) **`CTX-C1`（`guarded_checkpoint_c1()`）仅存在于测试辅助代码中，生产上层调用方尚未集成（Backend Manager 未启动）**；(c) **`8.2` 待外部独立验收（`PENDING EXTERNAL ACCEPTANCE`）**；POSIX `clock_gettime` 兜底 `EIO` vs Win32 真实 `QPF`/`QPC` 原样保留 `GetLastError()` 契约已文档化（详见 `8.1_INDEPENDENT_REVIEW.md` `M-01`） |
