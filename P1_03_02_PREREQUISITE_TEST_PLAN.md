@@ -108,4 +108,18 @@
 
 ## 3. 跨平台测试证据记录与真实报告规范
 
-后续经批准执行时，必须完整记录并上报：OS/版本、编译器/版本（Linux **GCC 16.2.1** / **Clang 23.1.7**、Windows MSVC/Clang **23.1.7**）、构建类型、Windows **x64 与 ARM64 (`/std:c11 /volatile:iso`；无实机则明确标运行时 `DEFERRED / NOT_RUN`) 分开上报**、macOS 差异单独标 `OPEN-03 DEFERRED`、`cmake`/`ctest` 原始命令、实测取消延迟分布统计表、**Windows TSan 明确标为 `NOT_SUPPORTED / NOT_RUN`**。当前 **`T-CTX-01`–`T-CTX-12` 已实现并通过 CI Run #54（`51291339097`，`8/8 SUCCESS` @ `650a44e`，`8.2` 动态 CI 基线；最新 HEAD `e118b39` / Run #55 `51564313054` `8/8 SUCCESS`；任务上报摘要，原始 CI 日志未存于本地仓库）**，已完成 `8.2` 独立代码审查（[`8.2_INDEPENDENT_REVIEW.md`](8.2_INDEPENDENT_REVIEW.md)，`0 Critical / 0 High`），但 **`8.2` 仍待外部独立验收（`PENDING EXTERNAL ACCEPTANCE`）**且 **`CTX-C1` 生产上层调用方集成 `NOT STARTED`**；本表全部 **`T-SYNC-01`–`T-SYNC-14`（含 `13*`）用例尚未执行，全部保持 `PLANNED`**。
+后续经批准执行时，必须完整记录并上报：OS/版本、编译器/版本（Linux **GCC 16.2.1** / **Clang 23.1.7**、Windows MSVC/Clang **23.1.7**）、构建类型、Windows **x64 与 ARM64 (`/std:c11 /volatile:iso`；无实机则明确标运行时 `DEFERRED / NOT_RUN`) 分开上报**、macOS 差异单独标 `OPEN-03 DEFERRED`、`cmake`/`ctest` 原始命令、实测取消延迟分布统计表、**Windows TSan 明确标为 `NOT_SUPPORTED / NOT_RUN`**。当前 **`T-CTX-01`–`T-CTX-12` 已实现并通过 CI Run #54（`51291339097`，`8/8 SUCCESS` @ `650a44e`，`8.2` 动态 CI 基线；最新 HEAD `b69431e` / Run #57 `51568967945` `8/8 SUCCESS` 仅验证既有 Phase 1 构建；任务上报摘要，原始 CI 日志未存于本地仓库）**，已完成 `8.2` 独立代码审查（[`8.2_INDEPENDENT_REVIEW.md`](8.2_INDEPENDENT_REVIEW.md)，`0 Critical / 0 High`），但 **`8.2` 仍待外部独立验收（`PENDING EXTERNAL ACCEPTANCE`）**且 **`CTX-C1` 生产上层调用方集成 `NOT STARTED`**；本表全部 **`T-SYNC-01`–`T-SYNC-14`（含 `13*`）用例尚未执行，全部保持 `PLANNED`**。
+
+---
+
+## 4. Coordinator Phase 2–4 统一测试文件与 CMake 规划（全 `PLANNED`）
+
+准入门禁（Part B）全部通过后，统一按以下 5 个独立单元测试文件组织并由集成负责人注册至 `CMakeLists.txt`（均带 `PRIVATE ARCX_INTERNAL_TESTS` 与显式 `TIMEOUT`）：
+
+| 测试文件 | 对应实现阶段 | 覆盖范围 | 状态 |
+|---|---|---|---|
+| `tests/unit/test_coord_state.c` | Phase 2 (`coord_state.c`) | `T-SYNC-13 A–I`、`13J-1..9`、`lock_or_poison` 边界（含 `DRAINING` 中途 `ERR_NOT_ACTIVE`、`m` 域校验、Debug `uid == 0`、`SLEEP_FAIL`/`CLOCK_FAIL` 不越权 Poison） | **`PLANNED`** |
+| `tests/unit/test_coord_shutdown.c` | Phase 3 (`coord_shutdown.c`) | `T-SYNC-13-SD-STEP0`、`13-SD-J..O`、`13-SD-N`、`13-SD-Q1..Q6`、`13-SD-R1..R9`（含 `CLOCK_ERROR`、`remaining_ms == 0`、`SHUTDOWN_SLEEP_ERROR -> INTERNAL`、`finish_finalize(1)` CAS 失败、Reset `R1` 清槽及 `NULL+cap!=0` 拒绝） | **`PLANNED`** |
+| `tests/unit/test_coord_waiter.c` | Phase 4 (`coord_waiter.c`) | `T-SYNC-13-SD-W1..W3`、`13-SD-Q5` Waiter 醒后增量、`sf_budget_wait_step` 边界、SF stale-epoch 删除无操作与 `in_flight_count == 0` 损坏检测 | **`PLANNED`** |
+| `tests/unit/test_coord_zip_gate.c` | Phase 4 (`coord_waiter.c`) | `zip_gate_waiters == UINT32_MAX` 溢出、`zip_gate_release` 双重释放、`pred == true` 与 `cleanup_waiter:` 内 `unlock() != 0`、Waiter 真实时钟故障绕过 `cleanup_waiter:` | **`PLANNED`** |
+| `tests/unit/test_coord_budget.c` | Phase 4 (`coord_waiter.c`) | `BudgetPool` `16 MiB` 单任务上限、`32 MiB` 全局协作池、`bytes == 0` 无操作、`uint64_t` 上溢与下溢 fail-closed、并发竞争归还 | **`PLANNED`** |

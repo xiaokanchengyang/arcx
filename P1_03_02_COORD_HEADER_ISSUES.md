@@ -1,8 +1,8 @@
 # ARCX P1-03-02 Coordinator Header Issue Register (`coord_internal.h`)
 
 - **Review Target:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h)
-- **Baseline HEAD:** `23f139ee0b88b48fa1106840dda9bd23fe210fff` (`phase1-p1-03-02-prerequisites`)
-- **Last Verified Baseline CI:** Run #56 (8/8 jobs success, reported in task baseline; exact Run ID/URL not stored locally and `gh` CLI unavailable in this environment)
+- **Baseline HEAD:** `b69431eb03a684083c87853edd93b05462361493` (`b69431e`, `phase1-p1-03-02-prerequisites`)
+- **Latest CI:** Run #57 / `51568967945` / `8/8 SUCCESS` — **verifies existing Phase 1 build only; does NOT verify Coordinator implementation (zero `.c` files yet)**
 - **Phase 1 Status:** `FROZEN_FOR_INDEPENDENT_REVIEW` (zero `.c` files added; public API untouched; `ARCX_API_FROZEN = 0`; `EXPORT SYMBOLS = 30/30`)
 - **Summary Counts:**
   - **Critical:** `0` open / `0` total

@@ -3,8 +3,8 @@
 - **Document Status:** `PHASE_1_COMPLETE / READY_FOR_INDEPENDENT_REVIEW`
 - **Target Header:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) (Frozen v1.0, **zero `.c` implementation files created**)
 - **Issue Register:** [`P1_03_02_COORD_HEADER_ISSUES.md`](P1_03_02_COORD_HEADER_ISSUES.md) (`0` Critical, `0` Open High, `1` Deferred Pre-Existing `platform.h` Medium, `1` Test-Plan Handoff Low)
-- **Baseline HEAD:** `23f139ee0b88b48fa1106840dda9bd23fe210fff` (`phase1-p1-03-02-prerequisites`)
-- **Last Verified CI:** Run #56 (`8/8 jobs success`, reported in task baseline; exact Run ID/URL not stored locally and `gh` CLI unavailable in this environment)
+- **Baseline HEAD:** `b69431eb03a684083c87853edd93b05462361493` (`b69431e`, `phase1-p1-03-02-prerequisites`)
+- **Latest CI:** Run #57 / `51568967945` / `8/8 SUCCESS` — **verifies existing Phase 1 build only; does NOT verify Coordinator implementation (no `.c` files yet and `coord_internal.h` is not yet compiled by CMake targets)**
 - **Hard Redlines Preserved:**
   - `ARCX_API_FROZEN = 0`
   - `API APPROVAL = PENDING_APPROVAL`
@@ -108,6 +108,13 @@ Per `CH-L-04`, the following 7 edge scenarios MUST be covered in subsequent test
 1. **Phase 2 (`test_coord_state.c`):** `lock_or_poison` returning `ERR_NOT_ACTIVE` to an `ACTIVE`-permit caller when `DRAINING` occurs mid-backoff; Debug `uid == 0` guard; `m` outside `{cache_mutex, zip_gate_mutex}` rejection; `SLEEP_FAIL`/`CLOCK_FAIL` returning without calling `latch_poison`.
 2. **Phase 3 (`test_coord_shutdown.c`):** `Shutdown` `CLOCK_ERROR` between Steps 1/2; `remaining_ms == 0` (`elapsed_ms >= 5000`); `SHUTDOWN_SLEEP_ERROR -> INTERNAL`; `finish_finalize(1)` unexpected CAS failure fail-closed; Reset `R1` clearing `in_flight_slots` & rejecting `in_flight_slots == NULL && in_flight_cap != 0`.
 3. **Phase 4 (`test_coord_waiter.c`, `test_coord_zip_gate.c`, `test_coord_budget.c`):** `zip_gate_waiters == UINT32_MAX` overflow; `unlock() != 0` inside both `pred == true` and `cleanup_waiter:`; Waiter real clock fault bypassing `cleanup_waiter:`; `zip_gate_release` double release; `in_flight_release` stale-epoch no-op & `in_flight_count == 0` corruption; `BudgetPool` `16 MiB` / `32 MiB` / `uint64_t` overflow & underflow.
+
+### Standardized Phase 2–4 CTest File Layout (All `PLANNED`)
+- `tests/unit/test_coord_state.c` (Phase 2 — `coord_state.c`)
+- `tests/unit/test_coord_shutdown.c` (Phase 3 — `coord_shutdown.c`)
+- `tests/unit/test_coord_waiter.c` (Phase 4 — `coord_waiter.c` waiter & SF stale-epoch)
+- `tests/unit/test_coord_zip_gate.c` (Phase 4 — ZIP gate overflow / double release / unlock faults)
+- `tests/unit/test_coord_budget.c` (Phase 4 — BudgetPool 16/32 MiB caps / overflow / underflow)
 
 ---
 
