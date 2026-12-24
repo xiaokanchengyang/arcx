@@ -1,6 +1,6 @@
 # ARCX — Platform Sync 8.1 R1 修正与验证报告
 
-> **状态声明：** 本报告记录 `Platform Sync 8.1 R1`（分支 `phase1-p1-03-02-prerequisites`，**当前基线 HEAD `650a44ef5ba3d0c31148071439477aaf1d4feb94` [`650a44e`，GitHub Actions Run #54 `51291339097` `8/8 SUCCESS` — 任务上报 CI 摘要；原始日志未存于本地仓库]**；历史基线：报告基线 `f01dcca5228cfec9e9794c965fd36acd15bd8e78` [Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`]，收尾提交 `c0dcd97af8b80019d8f58f097c466ae5fdef5031` [GitHub Actions **Run #52** `8/8 SUCCESS`]，独立审查提交 `6b1aa5eddd829cdf15d1768f3587871d98ae351a` [GitHub Actions **Run #53** [`50793036119`](https://github.com/xiaokanchengyang/arcx/actions/runs/50793036119) `8/8 SUCCESS`]）的实际缺陷修正、Linux 本地实测证据、GitHub Actions 动态 CI 证据（含 Windows x64 Debug/Release 与 Manifest 校验）与剩余待验证项。**静态代码审查与 GitHub Actions 动态执行证据严格区分；本轮不代表外部最终批准（`8.1` / `8.2` 均 `PENDING EXTERNAL ACCEPTANCE`）**；在外部独立审查方批准前，**严禁启动 Coordinator `8.3`/`8.4` 或 Backend Manager C 实现**。
+> **状态声明：** 本报告记录 `Platform Sync 8.1 R1`（分支 `phase1-p1-03-02-prerequisites`，**最新 HEAD `e118b3906c63b726492d847d9df29a3bab567db5` [`e118b39`，最新 CI GitHub Actions Run #55 `51564313054` `8/8 SUCCESS`]**；`8.2` 测试实际动态 CI 基线 **`650a44ef5ba3d0c31148071439477aaf1d4feb94` [`650a44e`，GitHub Actions Run #54 `51291339097` `8/8 SUCCESS`]** [任务上报 CI 摘要；原始 CI 日志未存于本地仓库]；历史基线：报告基线 `f01dcca5228cfec9e9794c965fd36acd15bd8e78` [Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`]，收尾提交 `c0dcd97af8b80019d8f58f097c466ae5fdef5031` [GitHub Actions **Run #52** `8/8 SUCCESS`]，独立审查提交 `6b1aa5eddd829cdf15d1768f3587871d98ae351a` [GitHub Actions **Run #53** [`50793036119`](https://github.com/xiaokanchengyang/arcx/actions/runs/50793036119) `8/8 SUCCESS`]）的实际缺陷修正、Linux 本地实测证据、GitHub Actions 动态 CI 证据（含 Windows x64 Debug/Release 与 Manifest 校验）与剩余待验证项。**静态代码审查与 GitHub Actions 动态执行证据严格区分；本轮不代表外部最终批准（`8.1` / `8.2` 均 `PENDING EXTERNAL ACCEPTANCE`，非 `ACCEPTED`；`8.2` 独立代码审查已完成，见 [`8.2_INDEPENDENT_REVIEW.md`](8.2_INDEPENDENT_REVIEW.md)，`0 Critical / 0 High`）**；在外部独立审查方批准前，**严禁启动 Coordinator `8.3`/`8.4` 或 Backend Manager C 实现**。
 
 ---
 
@@ -16,15 +16,16 @@
 | **`c0dcd97af8b80019d8f58f097c466ae5fdef5031`** | `chore(p1-03-02): finalize Platform Sync 8.1 R1 closure (CTest timeout, manifest check, CI sync)`（GitHub Actions **Run #52** **`8/8 SUCCESS`**；数字 Run ID 未在仓库中记录） |
 | **`6b1aa5eddd829cdf15d1768f3587871d98ae351a`** | `docs(p1-03-02): add 8.1 independent review and update MANIFEST/SHA256SUMS`（历史基线；GitHub Actions **Run #53** [`50793036119`](https://github.com/xiaokanchengyang/arcx/actions/runs/50793036119) **`8/8 SUCCESS`**） |
 | **`63d357fbdea3264753137c3d2aa9e80055c1daa1`** | `fix(platform): address 8.1 review hardening items (M-01, L-01..L-06)`（经 `79cd476` 合并） |
-| **`650a44ef5ba3d0c31148071439477aaf1d4feb94`** | `chore(p1-03-02): register ContextCheckpoint CTest, sync 8.1 review fixes & manifest`（**当前基线 HEAD**；GitHub Actions **Run #54** `51291339097` **`8/8 SUCCESS`** [任务上报 CI 摘要；原始日志未存于本地仓库]） |
+| **`650a44ef5ba3d0c31148071439477aaf1d4feb94`** | `chore(p1-03-02): register ContextCheckpoint CTest, sync 8.1 review fixes & manifest`（**`8.2` 测试实际动态 CI 基线**；GitHub Actions **Run #54** `51291339097` **`8/8 SUCCESS`** [任务上报 CI 摘要；原始 CI 日志未存于本地仓库]） |
+| **`e118b3906c63b726492d847d9df29a3bab567db5`** | `docs(p1-03-02): add 8.2 independent review, 8.3 readiness blueprint & sync manifest`（**最新 HEAD**；GitHub Actions **Run #55** `51564313054` **`8/8 SUCCESS`** [任务上报 CI 摘要；原始 CI 日志未存于本地仓库]） |
 
 红线保持：
 - `ARCX_API_FROZEN = 0`
 - `API APPROVAL = PENDING_APPROVAL`
-- `EXPORT SYMBOLS = 30/30`（Linux ELF Release `30/30`；Windows x64 Debug/Release PE Run #54 `51291339097` [历史 Run #53 `50793036119`] 全部 `30/30`）
-- `COORDINATOR 8.3/8.4 = NOT STARTED`
+- `EXPORT SYMBOLS = 30/30`（Linux ELF Release `30/30`；Windows x64 Debug/Release PE Run #54 `51291339097` / Run #55 `51564313054` [历史 Run #53 `50793036119`] 全部 `30/30`）
+- `COORDINATOR 8.3/8.4 = NOT STARTED`（仅就绪蓝图 [`8.3_COORDINATOR_READINESS.md`](8.3_COORDINATOR_READINESS.md) + 内部头文件草案，零 `.c` 实现）
 - `BACKEND MANAGER C = NOT STARTED`
-- `8.2 CONTEXT CHECKPOINT`: `T-CTX-01`–`T-CTX-12` 已合并（`c20978a` / `9538f85` / `650a44e`）并通过 Run #54 `51291339097`（`PENDING EXTERNAL ACCEPTANCE`；**`CTX-C1` 生产上层调用方集成尚未开始**；`T-SYNC-*` 全量保持 **`PLANNED`**）
+- `8.2 CONTEXT CHECKPOINT`: `T-CTX-01`–`T-CTX-12` 已合并（`c20978a` / `9538f85` / `650a44e`）并通过 Run #54 `51291339097`（`8.2` 独立代码审查已完成，见 [`8.2_INDEPENDENT_REVIEW.md`](8.2_INDEPENDENT_REVIEW.md)，`0 Critical / 0 High`；`PENDING EXTERNAL ACCEPTANCE`；**`CTX-C1` 生产上层调用方集成 `NOT STARTED`**；`T-SYNC-*` 全量保持 **`PLANNED`**）
 - `include/arcx/`、`src/libarcx/libarcx.map`、Round 7.3 Permit / `CLEANUP` 协议零改动。
 
 ---
@@ -106,7 +107,7 @@
 | Windows ARM64 | `/std:c11 /volatile:iso` | 未执行 | **`NOT_RUN`** | — | — |
 | macOS APFS / `.dylib` | `OPEN-03` | 延期 | **`DEFERRED / NOT_RUN`** | — | — |
 
-> **证据类型严格区分：** 静态代码审查见 [`8.1_INDEPENDENT_REVIEW.md`](8.1_INDEPENDENT_REVIEW.md)（只读审查，未执行动态测试）；上表历史 Linux 本地 `13/13` 为 `8.1 R1`（`f01dcca`/`c0dcd97`）实测，**GitHub Actions Run #54（`51291339097`，`8/8 SUCCESS`，任务上报摘要；原始日志未存于本地仓库）为 `650a44e` 上的独立动态 CI 执行证据**（历史 Run #53 `50793036119` 对应 `6b1aa5e`）。
+> **证据类型严格区分：** 静态代码审查见 [`8.1_INDEPENDENT_REVIEW.md`](8.1_INDEPENDENT_REVIEW.md) 与 [`8.2_INDEPENDENT_REVIEW.md`](8.2_INDEPENDENT_REVIEW.md)（只读审查，未执行动态测试）；上表历史 Linux 本地 `13/13` 为 `8.1 R1`（`f01dcca`/`c0dcd97`）实测，**GitHub Actions Run #54（`51291339097`，`8/8 SUCCESS` @ `650a44e`）为 `8.2` 测试实际动态 CI 基线，最新 CI 为 Run #55（`51564313054`，`8/8 SUCCESS` @ `e118b39`；任务上报摘要，原始 CI 日志未存于本地仓库）**（历史 Run #53 `50793036119` 对应 `6b1aa5e`）。
 
 ### 导出符号与静态审计
 - `libarcx.so` (GCC 16.2.1 / Clang 23.1.7 Release，本地历史实测及 Run #54 `51291339097` @ `650a44e`)：精确 **`30/30`**，`arcx_plat_*` / `_for_test` / `g_arcx_*` / `system` / `popen` 零泄漏。
@@ -128,6 +129,6 @@
 
 ## 6. 8.1 独立审查提交材料清单与门禁结论
 
-- **固定代码基线：** **当前基线 HEAD `650a44ef5ba3d0c31148071439477aaf1d4feb94`（`650a44e`，GitHub Actions Run #54 `51291339097` `8/8 SUCCESS` — 任务上报 CI 摘要；原始日志未存于本地仓库）**；历史基线：报告基线 `f01dcca5228cfec9e9794c965fd36acd15bd8e78`（Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`）、收尾提交 `c0dcd97af8b80019d8f58f097c466ae5fdef5031`（GitHub Actions Run #52 `8/8 SUCCESS`）、审查提交 `6b1aa5eddd829cdf15d1768f3587871d98ae351a`（GitHub Actions Run #53 [`50793036119`](https://github.com/xiaokanchengyang/arcx/actions/runs/50793036119) `8/8 SUCCESS`）
+- **固定代码基线：** **最新 HEAD `e118b3906c63b726492d847d9df29a3bab567db5`（`e118b39`，最新 CI GitHub Actions Run #55 `51564313054` `8/8 SUCCESS`）；`8.2` 测试实际动态 CI 基线 `650a44ef5ba3d0c31148071439477aaf1d4feb94`（`650a44e`，GitHub Actions Run #54 `51291339097` `8/8 SUCCESS` — 任务上报 CI 摘要；原始 CI 日志未存于本地仓库）**；历史基线：报告基线 `f01dcca5228cfec9e9794c965fd36acd15bd8e78`（Run [`50466684685`](https://github.com/xiaokanchengyang/arcx/actions/runs/50466684685) `8/8 SUCCESS`）、收尾提交 `c0dcd97af8b80019d8f58f097c466ae5fdef5031`（GitHub Actions Run #52 `8/8 SUCCESS`）、审查提交 `6b1aa5eddd829cdf15d1768f3587871d98ae351a`（GitHub Actions Run #53 [`50793036119`](https://github.com/xiaokanchengyang/arcx/actions/runs/50793036119) `8/8 SUCCESS`）
 - **8.1 源码与测试文件：** `src/libarcx/platform/platform.h`、`src/libarcx/platform/platform_posix.c`、`src/libarcx/platform/platform_win32.c`、`cmake/ArcxCompilerWarnings.cmake`、`tests/unit/test_platform_sync.c`、`CMakeLists.txt`、`scripts/verify_manifest_integrity.py`
-- **不自行宣布 8.1 或 8.2 获外部最终批准（均 `PENDING EXTERNAL ACCEPTANCE`）**：独立审查发现项 `M-01` 与 `L-01`–`L-06` 已于 `63d357f` 修复合并并经 Run #54 `51291339097` 验证（`L-02`/`L-03`/`L-05` Win32 运行时由 `PENDING_CI` 更新为 `CI PASS (Run #54 51291339097)`，详见 [`8.1_INDEPENDENT_REVIEW.md`](8.1_INDEPENDENT_REVIEW.md)）；`8.2` `T-CTX-01`–`T-CTX-12` 测试套件已合并至 `650a44e` 并通过 Run #54，`CTX-C1` 生产上层调用方集成尚未开始；`T-SYNC-*` 全部保持 `PLANNED`；Coordinator `8.3`/`8.4` 与 Backend Manager C 均保持 `NOT STARTED`。
+- **不自行宣布 8.1 或 8.2 获外部最终批准（均 `PENDING EXTERNAL ACCEPTANCE`，非 `ACCEPTED`）**：独立审查发现项 `M-01` 与 `L-01`–`L-06` 已于 `63d357f` 修复合并并经 Run #54 `51291339097` 验证（`L-02`/`L-03`/`L-05` Win32 运行时由 `PENDING_CI` 更新为 `CI PASS (Run #54 51291339097)`，详见 [`8.1_INDEPENDENT_REVIEW.md`](8.1_INDEPENDENT_REVIEW.md)）；`8.2` `T-CTX-01`–`T-CTX-12` 测试套件已合并至 `650a44e` 并通过 Run #54，`8.2` 独立代码审查已完成（[`8.2_INDEPENDENT_REVIEW.md`](8.2_INDEPENDENT_REVIEW.md)，`0 Critical / 0 High`），`CTX-C1` 生产上层调用方集成 `NOT STARTED`；`T-SYNC-*` 全部保持 `PLANNED`；Coordinator `8.3`/`8.4`（仅就绪蓝图 + 内部头文件草案，零 `.c` 实现）与 Backend Manager C 均保持 `NOT STARTED`。
