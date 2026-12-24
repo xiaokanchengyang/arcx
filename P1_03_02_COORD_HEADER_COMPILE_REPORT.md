@@ -1,32 +1,43 @@
-# ARCX P1-03-02 TASK A3 — Standalone `coord_internal.h` Compile & Layout Verification Report
+# ARCX P1-03-02 Coordinator Header Compile & Layout Verification Report (`v1.0` & `v1.1`)
 
-- **Target Header:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) (Frozen v1.0)
-- **Baseline HEAD:** `b69431eb03a684083c87853edd93b05462361493` (`b69431e`, `phase1-p1-03-02-prerequisites`)
+- **Target Header:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) (Candidate v1.1 Freeze)
+- **Baseline HEAD:** `a1c872801c7c220347abdbe14e5d4afb438235e7` (`a1c8728`, `phase1-p1-03-02-prerequisites`; prior v1.0 baseline `b69431e`)
 - **Host Environment:** Linux x86-64 (`gcc 16.2.1 20260810`, `clang 23.1.7`, `clang-cl 23.1.7` target `x86_64-pc-windows-msvc` without Windows CRT/SDK; no MSVC `cl.exe`, no `mingw-w64`)
-- **Strict Flags (Linux):** `-std=c11 -Wall -Wextra -Wpedantic -Wcast-qual -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes -Werror -Iinclude -Isrc/libarcx`
-- **Harness:** Temporary standalone C program outside repo (`/home/sora/.gemini/antigravity/brain/249cc37f-aeb1-4faf-a346-11a6c28c21c7/scratch/coord_header_check.c`), `#include "coord/coord_internal.h"` only (zero Coordinator `.c` files).
+- **Strict Flags (Linux v1.1):** `-std=c11 -Wall -Wextra -Wpedantic -Wcast-qual -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes -Wmissing-field-initializers -Werror -Iinclude -Isrc/libarcx`
+- **Static Asserts Verified (`grep`):** `14` in §1, **`23` total** in `coord_internal.h`
 
 ---
 
 ## 1. Platform & Configuration Matrix
 
+### A. Linux `v1.1` Candidate (10/10 PASS — Instantiates `ARCX_COORD_COMMIT_PERMIT_INIT` & Non-`const` `arcx_coord_pause_fn`)
+
+| Platform / Compiler | Config | `ARCX_INTERNAL_TESTS` | Check Type | Result | Notes |
+|---|---|---|---|---|---|
+| Linux GCC `16.2.1` | Debug (`-g -O0`) | Off | Build & Run | **PASS** | `permit.active=0, kind=0, owner=(nil)`, 0 warnings |
+| Linux GCC `16.2.1` | Debug (`-g -O0`) | On | Build & Run | **PASS** | `sizeof(coord)=408`, `sizeof(test_cnt)=100`, 0 warnings |
+| Linux GCC `16.2.1` | Release (`-O2 -DNDEBUG`) | Off | Build & Run | **PASS** | `sizeof(permit)=16`, `sizeof(coord)=304`, 0 warnings |
+| Linux GCC `16.2.1` | Release (`-O2 -DNDEBUG`) | On | Build & Run | **PASS** | `sizeof(permit)=16`, `sizeof(coord)=408`, 0 warnings |
+| Linux GCC `16.2.1` | Debug (`-g -O0`) | On | `CHECK_PAUSE_CALL` (`-fsyntax-only`) | **PASS** | Non-`const` `arcx_coord_pause_fn` -> `arcx_coord_get_state_for_test` (0 `-Wcast-qual` warnings) |
+| Linux Clang `23.1.7` | Debug (`-g -O0`) | Off | Build & Run | **PASS** | 0 warnings |
+| Linux Clang `23.1.7` | Debug (`-g -O0`) | On | Build & Run | **PASS** | 0 warnings |
+| Linux Clang `23.1.7` | Release (`-O2 -DNDEBUG`) | Off | Build & Run | **PASS** | 0 warnings |
+| Linux Clang `23.1.7` | Release (`-O2 -DNDEBUG`) | On | Build & Run | **PASS** | 0 warnings |
+| Linux Clang `23.1.7` | Debug (`-g -O0`) | On | `CHECK_PAUSE_CALL` (`-fsyntax-only`) | **PASS** | Non-`const` `arcx_coord_pause_fn` -> `arcx_coord_get_state_for_test` (0 `-Wcast-qual` warnings) |
+
+*(Prior Linux `v1.0` @ `b69431e`: GCC `16.2.1` & Clang `23.1.7` 8/8 PASS.)*
+
+### B. Windows Verification Status (User Testing Separately)
+
 | Platform / Compiler | Config | `ARCX_INTERNAL_TESTS` | Result | Notes |
 |---|---|---|---|---|
-| Linux GCC `16.2.1` | Debug (`-g -O0`) | Undefined | **PASS** | 0 warnings, 0 errors, `_Static_assert`s passed, executed layout binary |
-| Linux GCC `16.2.1` | Debug (`-g -O0`) | Defined | **PASS** | 0 warnings, 0 errors, `_Static_assert`s passed, executed layout binary |
-| Linux GCC `16.2.1` | Release (`-O2 -DNDEBUG`) | Undefined | **PASS** | 0 warnings, 0 errors, `_Static_assert`s passed, executed layout binary |
-| Linux GCC `16.2.1` | Release (`-O2 -DNDEBUG`) | Defined | **PASS** | 0 warnings, 0 errors, `_Static_assert`s passed, executed layout binary |
-| Linux Clang `23.1.7` | Debug (`-g -O0`) | Undefined | **PASS** | 0 warnings, 0 errors, `_Static_assert`s passed, executed layout binary |
-| Linux Clang `23.1.7` | Debug (`-g -O0`) | Defined | **PASS** | 0 warnings, 0 errors, `_Static_assert`s passed, executed layout binary |
-| Linux Clang `23.1.7` | Release (`-O2 -DNDEBUG`) | Undefined | **PASS** | 0 warnings, 0 errors, `_Static_assert`s passed, executed layout binary |
-| Linux Clang `23.1.7` | Release (`-O2 -DNDEBUG`) | Defined | **PASS** | 0 warnings, 0 errors, `_Static_assert`s passed, executed layout binary |
-| Windows MSVC `cl.exe` | Debug / Release | Off / On | **`NOT_RUN`** | Host is Linux; `cl.exe` not installed (run on Windows x64 dev host or Windows CI) |
-| Windows `clang-cl` | Debug / Release | Off / On | **`NOT_RUN`** | `/usr/bin/clang-cl` (`23.1.7`, target `x86_64-pc-windows-msvc`) failed with `fatal error: 'string.h' file not found` (missing Windows CRT/SDK on Linux) |
-| Windows ARM64 | Debug / Release | Off / On | **`NOT_RUN`** | No ARM64 toolchain or hardware available |
+| Windows x64 MSVC `cl.exe` | Debug / Release | Off / On | **`PENDING_USER_WINDOWS_TEST`** | User requested to run Windows checks separately |
+| Windows x64 `clang-cl` `23.1.7` | Debug / Release | Off / On | **`PENDING_USER_WINDOWS_TEST`** | Linux host lacks Windows CRT/SDK (`fatal error: 'string.h' file not found`) |
+| Windows ARM64 (`/std:c11 /volatile:iso`) | Debug / Release | Off / On | **`NOT_RUN`** | No ARM64 toolchain or device in this environment |
 
 ---
 
-## 2. Verified Linux Struct Sizes & Field Offsets (Identical Across GCC `16.2.1` & Clang `23.1.7`)
+## 2. Verified Linux `v1.1` Struct Sizes & Field Offsets (Identical Across GCC `16.2.1` & Clang `23.1.7`)
 
 | Struct / Field | Debug (`NDEBUG=0`) PROD | Debug (`NDEBUG=0`) TESTS | Release (`NDEBUG=1`) PROD | Release (`NDEBUG=1`) TESTS |
 |---|---:|---:|---:|---:|
@@ -41,9 +52,3 @@
 | `offsetof(coord, zip_gate_mutex)` | `112` | `112` | `112` | `112` |
 | `offsetof(coord, reset_diag)` | `208` | `208` | `208` | `208` |
 | `sizeof(coord.test_cnt)` | N/A | `100` | N/A | `100` |
-
-### Key Verification Takeaways
-1. All production member offsets (`cache_mutex=24`, `zip_gate_mutex=112`, `reset_diag=208`) are **100% invariant** across Debug/Release and `ARCX_INTERNAL_TESTS` off/on.
-2. `test_cnt` (`100` bytes) is strictly appended at the tail of `arcx_backend_coordinator` (`304` -> `408` bytes with 4-byte tail alignment padding).
-3. `debug_thread_uid` sits at naturally 8-byte-aligned offset `16` in Debug and disappears cleanly in Release (`16` bytes total).
-4. **Gate status:** Linux GCC/Clang checks = **8/8 PASS**; Windows MSVC & `clang-cl` checks = **`NOT_RUN`** (must be executed on a Windows x64 host with MSVC + LLVM 23.1.7 before checking off the Part B cross-platform header gate).

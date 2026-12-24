@@ -3,11 +3,22 @@
 
 /*
  * ARCX P1-03-02 Coordinator Internal Interface
- * STATUS: FROZEN INTERNAL CONTRACT (v1.0 — Phase 1 Freeze, NO .c IMPL YET).
+ * STATUS: FROZEN INTERNAL CONTRACT (v1.1 — Agent D PASS_WITH_CONDITIONS,
+ *         0 Critical / 0 High; NO .c IMPL YET).
  *
  * Freezing gate: Implementation agents (Phases 2–4) MUST NOT modify types,
  * bit layouts, error enums, function signatures, or invariants in this header
  * without an explicit re-review and re-freeze cycle.
+ *
+ * v1.1 changes (resolving P1_03_02_COORD_V1_EXTERNAL_REVIEW.md):
+ *   - V1E-H-01: reset_commit_uninit() clears quarantine_reason via cas_seq
+ *               inside coord_state.c before (DESTROYED,0)->(UNINIT,0).
+ *   - V1E-H-02: Distinct ARCX_COORD_LOCK_ERR_CTX_START_MISSING (-11) separates
+ *               CTX-C1 caller bug from real OS ARCX_COORD_LOCK_ERR_CLOCK_FAIL.
+ *   - V1E-H-03: budget_try_reserve(bytes == 0) enforces opt_ctx + ACTIVE state.
+ *   - V1E-H-04: in_flight_release() guards NULL/cap/count invariants & unlock!=0.
+ *   - V1E-H-05: test_cnt updates use cas_seq loops + memcpy (never atomic_init).
+ *   - V1E-M-01..M-08 & V1E-L-01..L-04 contracts tightened; V1E-M-09 deferred.
  *
  * Strictly PRIVATE internal header (NEVER include from include/arcx/ or expose
  * in src/libarcx/libarcx.map). Defines the locked Round 7.3 state machine,
@@ -162,8 +173,9 @@ typedef enum arcx_coord_lock_status {
     ARCX_COORD_LOCK_ERR_CANCELLED    =  -6, /* opt_ctx cancelled during backoff */
     ARCX_COORD_LOCK_ERR_DEADLINE     =  -7, /* opt_ctx max_elapsed_ms exceeded during backoff */
     ARCX_COORD_LOCK_ERR_TRYLOCK_FAIL =  -8, /* Precheck or POSIX non-EBUSY trylock error (triggers latch_poison) */
-    ARCX_COORD_LOCK_ERR_SLEEP_FAIL   =  -9, /* wait_slice_ms failed (worker: latch_poison; shutdown: try_quarantine) */
-    ARCX_COORD_LOCK_ERR_CLOCK_FAIL   = -10  /* monotonic_now_ns() == 0 or now < start */
+    ARCX_COORD_LOCK_ERR_SLEEP_FAIL        =  -9, /* wait_slice_ms failed (worker: latch_poison; shutdown: try_quarantine) */
+    ARCX_COORD_LOCK_ERR_CLOCK_FAIL        = -10, /* Real OS clock fault: monotonic_now_ns()==0 or now<start */
+    ARCX_COORD_LOCK_ERR_CTX_START_MISSING = -11  /* CTX-C1 caller bug: max_elapsed_ms>0 && ctx_start_ns==0 (NO poison) */
 } arcx_coord_lock_status;
 
 /*
@@ -209,8 +221,9 @@ typedef enum arcx_coord_permit_kind {
  *   1. `c != NULL` (else ARCX_COORD_CTRL_ERR_INVALID_ARG; zero clobber).
  *   2. `permit != NULL && permit->active == 1u && permit->owner == c`
  *      and `permit->kind` in {ACTIVE, CLEANUP} (else ERR_INVALID_PERMIT).
- *   3. In Debug (`!NDEBUG`), `permit->debug_thread_uid` MUST equal
- *      `arcx_plat_current_thread_uid()` (else ERR_INVALID_PERMIT).
+ *   3. In Debug (`!NDEBUG`), `permit->debug_thread_uid != 0u`,
+ *      `uid = arcx_plat_current_thread_uid()` must satisfy `uid != 0u`, and
+ *      `permit->debug_thread_uid == uid` (else ERR_INVALID_PERMIT).
  *   4. On mismatch (especially `owner != c`), callers MUST NOT clear
  *      `permit->active`. Clearing occurs strictly AFTER validation succeeds
  *      and strictly BEFORE entering the end_commit strong CAS loop.
@@ -397,7 +410,20 @@ typedef struct arcx_coord_test_counters {
     uint32_t waiter_shared_writes;
 } arcx_coord_test_counters;
 
-/* Race-free atomic backing storage embedded inside arcx_backend_coordinator. */
+/*
+ * Race-free atomic backing storage embedded inside arcx_backend_coordinator.
+ * V1E-H-05 contract:
+ *   - NEVER call arcx_plat_atomic_u32_init() (`atomic_init`) on a published
+ *     instance. All concurrent writes (incl. `last_*_rc_bits` and counter
+ *     reset functions) MUST use `cas_seq` loops.
+ *   - Negative `int32_t` <-> `uint32_t` bit conversion for `last_*_rc_bits`
+ *     MUST use `memcpy(&u, &i, sizeof(u))` (never implementation-defined casts).
+ *   - `reset_test_counters_for_test` / `reset_waiter_deltas_for_test` use
+ *     `cas_seq` zeroing loops; tests should call them at single-threaded
+ *     window boundaries for deterministic delta snapshots.
+ *   - `test_cnt` is preserved across Reset R1 so tests can observe Reset/init
+ *     and rollback counters.
+ */
 typedef struct arcx_coord_test_counters_atomic {
     arcx_plat_atomic_u32 cache_init_count;
     arcx_plat_atomic_u32 zip_init_count;
@@ -645,9 +671,14 @@ arcx_coord_ctrl_status arcx_coord_begin_finalize(
 
 /*
  * CAS (FINALIZING, 0) -> (all_native_destroyed_ok ? DESTROYED : QUARANTINED, 0).
- * Destroy diagnostics and quarantine_reason MUST be written BEFORE this CAS.
- * On unexpected CAS failure: fail closed (never return OK, never blind-store,
- * never retry destroy(), never free(c)).
+ *   - c == NULL -> ARCX_COORD_CTRL_ERR_INVALID_ARG.
+ *   - Destroy diagnostics (`rc_cache_destroy` / `rc_zip_destroy`) and per-lock
+ *     `life`/`initialized` MUST be written BEFORE this CAS.
+ *   - Precondition when `all_native_destroyed_ok == 0`: `quarantine_reason`
+ *     MUST already be non-NONE (else fail closed with ERR_NOT_ACTIVE; never
+ *     transition to QUARANTINED without a reason).
+ *   - On unexpected CAS failure: fail closed (never return OK, never
+ *     blind-store, never retry destroy(), never free(c)).
  */
 arcx_coord_ctrl_status arcx_coord_finish_finalize(
     struct arcx_backend_coordinator *c,
@@ -659,12 +690,28 @@ arcx_coord_ctrl_status arcx_coord_finish_finalize(
  * Caller MUST guarantee Option A external join & Reset Steps 1..4 passed.
  *
  * arcx_coord_reset_commit_uninit (R1):
- *   CAS (DESTROYED, 0) -> (UNINIT, 0). Fails with ERR_NOT_ACTIVE / per-state
- *   code on precondition mismatch (never blind-stores).
+ *   Check order:
+ *     1. c == NULL -> ARCX_COORD_CTRL_ERR_INVALID_ARG.
+ *     2. Verify load_seq(&c->coord_ctrl) == (DESTROYED, 0) (else per-state
+ *        error with ZERO writes).
+ *     3. Clear `quarantine_reason` to ARCX_COORD_QREASON_NONE via a `cas_seq`
+ *        loop (NEVER `atomic_init`) strictly BEFORE the state CAS.
+ *     4. Execute CAS (DESTROYED, 0) -> (UNINIT, 0). On unexpected CAS failure:
+ *        return per-state error (fail closed; NEVER blind-store UNINIT).
  *
  * arcx_coord_reset_commit_quarantine (R3/R5/R6):
- *   Writes `quarantine_reason` via CAS(NONE -> reason) strictly BEFORE
- *   CAS (DESTROYED, 0) -> (QUARANTINED, 0). Never calls try_quarantine().
+ *   Check order:
+ *     1. c == NULL -> ARCX_COORD_CTRL_ERR_INVALID_ARG.
+ *     2. `(uint32_t)reason == ARCX_COORD_QREASON_NONE ||
+ *         (uint32_t)reason > ARCX_COORD_QREASON_RESET_REINIT_FAILED` -> INVALID_ARG
+ *        (cast to uint32_t guards against negative forged enum values, V11-L-04).
+ *     3. Verify load_seq(&c->coord_ctrl) == (DESTROYED, 0) FIRST (else return
+ *        per-state error with ZERO writes to quarantine_reason or coord_ctrl).
+ *     4. Execute CAS(NONE -> reason) on `quarantine_reason` (if already
+ *        non-NONE, preserve the first latched reason — write-once semantics).
+ *     5. Execute CAS (DESTROYED, 0) -> (QUARANTINED, 0). Never calls
+ *        try_quarantine(). On unexpected CAS failure: fail closed (never
+ *        blind-store QUARANTINED).
  */
 arcx_coord_ctrl_status arcx_coord_reset_commit_uninit(
     struct arcx_backend_coordinator *c
@@ -678,25 +725,37 @@ arcx_coord_ctrl_status arcx_coord_reset_commit_quarantine(
  * Poison-aware non-blocking mutex acquisition (requires an active held_permit).
  * Domain check: `m` MUST equal `&c->cache_mutex` or `&c->zip_gate_mutex`
  * (else ARCX_COORD_LOCK_ERR_INVALID_ARG).
- * Timing separation:
- *   - `ctx_start_ns`: caller-captured start timestamp for `opt_ctx` deadline
- *     checking (CTX-C1: if `opt_ctx != NULL && max_elapsed_ms > 0 &&
- *     ctx_start_ns == 0`, return ARCX_COORD_LOCK_ERR_CLOCK_FAIL). Ignored
- *     when `opt_ctx == NULL` or `max_elapsed_ms == 0`.
- *   - `max_wait_ms`: bounded local wait budget for acquiring `m`
- *     (`<= ARCX_PLAT_WAIT_MAX_MS`; `0` = single trylock attempt only).
- * Cancel / Deadline precedence: cancel beats deadline and clock fault (T-CTX-10).
+ * Timing & precedence separation (T-CTX-10, V1E-H-02):
+ *   1. If `opt_ctx != NULL && arcx_context_is_cancelled(opt_ctx)` -> return
+ *      ARCX_COORD_LOCK_ERR_CANCELLED (strictly beats CTX-C1, deadline, and
+ *      real clock fault).
+ *   2. `ctx_start_ns`: caller-captured start timestamp for `opt_ctx` deadline
+ *      checking (CTX-C1: if `opt_ctx != NULL && max_elapsed_ms > 0 &&
+ *      ctx_start_ns == 0`, return ARCX_COORD_LOCK_ERR_CTX_START_MISSING (-11)
+ *      — caller bug, NO latch_poison(c)). Ignored when `opt_ctx == NULL` or
+ *      `max_elapsed_ms == 0`.
+ *   3. `max_wait_ms`: bounded local wait budget for acquiring `m`
+ *      (`<= ARCX_PLAT_WAIT_MAX_MS`; `0` = single trylock attempt only and
+ *      skips monotonic_now_ns() completely).
+ *   4. ARCX_COORD_LOCK_ERR_CLOCK_FAIL (-10) is reserved EXCLUSIVELY for real
+ *      OS clock faults (monotonic_now_ns() == 0 or now < start).
  * Checks coord_ctrl + optional opt_ctx on all initial yield iterations and every
- * sleep slice, and re-checks coord_ctrl immediately after trylock == ACQUIRED
- * (unlocking immediately with 0 writes if no longer eligible for held_permit).
+ * sleep slice, and re-checks coord_ctrl immediately after trylock == ACQUIRED:
+ *   - If ineligible for held_permit, unlock `m` immediately with 0 writes.
+ *   - If that immediate post-trylock `arcx_plat_mutex_unlock(m) != 0` fails,
+ *     DO NOT retry unlock, call arcx_coord_latch_poison(c), and return
+ *     ARCX_COORD_LOCK_ERR_TRYLOCK_FAIL (never mask as ERR_NOT_ACTIVE!).
  * Failure policy:
- *   - Calls arcx_coord_latch_poison(c) internally ONLY on TRYLOCK_FAIL
- *     (non-EBUSY / precheck error).
+ *   - Calls arcx_coord_latch_poison(c) internally on TRYLOCK_FAIL (incl.
+ *     post-trylock unlock failure above).
  *   - Returns SLEEP_FAIL / CLOCK_FAIL WITHOUT calling latch_poison(c) so
  *     callers distinguish worker policy (latch_poison) from Shutdown Step 1/2
  *     CLEANUP policy (latch_quarantine_reason + try_quarantine).
- *   - ACTIVE-permit callers receiving ERR_NOT_ACTIVE (DRAINING mid-backoff)
- *     MUST drop the ACTIVE permit and acquire a CLEANUP permit to clean Rows 4–7.
+ *   - Returns CTX_START_MISSING WITHOUT calling latch_poison(c).
+ *   - ARCX_COORD_LOCK_ERR_NOT_ACTIVE collapses DRAINING (non-CLEANUP permit)
+ *     with UNINIT/DESTROYED/FINALIZING. ACTIVE-permit callers encountering
+ *     DRAINING mid-backoff MUST drop the ACTIVE permit and acquire a CLEANUP
+ *     permit to clean Rows 4–7.
  */
 arcx_coord_lock_status arcx_coord_mutex_lock_or_poison(
     struct arcx_backend_coordinator *c,
@@ -715,41 +774,78 @@ arcx_coord_lock_status arcx_coord_mutex_lock_or_poison(
 /*
  * Executes Shutdown Steps 0..4 (fixed destroy order: cache_mutex then
  * zip_gate_mutex, stop on first error, partial destroy -> QUARANTINED).
- *   - c == NULL -> ARCX_COORD_STATUS_INVALID_ARG.
- *   - Concurrent DRAINING / FINALIZING, SHUTDOWN_TIMEOUT, or terminal POSIX
- *     EBUSY destroy failure -> ARCX_COORD_STATUS_BUSY.
- *   - CLOCK_ERROR (including between Steps 0/1/2), SHUTDOWN_SLEEP_ERROR,
- *     POISONING/POISONED, unexpected finish_finalize(0/1) CAS failure, or
- *     non-EBUSY destroy failure -> ARCX_COORD_STATUS_INTERNAL.
+ *   - c == NULL or UNINIT -> ARCX_COORD_STATUS_INVALID_ARG.
+ *   - DESTROYED (repeat call) -> ARCX_COORD_STATUS_OK (0 destroys).
+ *   - Concurrent DRAINING / FINALIZING -> ARCX_COORD_STATUS_BUSY (0 destroys).
+ *   - QUARANTINED (sticky repeat call, 0 destroys): read quarantine_reason via
+ *     arcx_coord_get_quarantine_reason(): SHUTDOWN_TIMEOUT -> BUSY;
+ *     PARTIAL_DESTROY_FAILED with POSIX EBUSY -> BUSY (terminal, non-retryable);
+ *     CLOCK_ERROR / SHUTDOWN_SLEEP_ERROR / RESET_REINIT_FAILED / Win32 or
+ *     non-EBUSY destroy fail / QREASON_NONE fallback -> INTERNAL.
+ *   - POISONING / POISONED -> ARCX_COORD_STATUS_INTERNAL (0 try_quarantine,
+ *     0 destroys).
  *   - `remaining_ms`: if `elapsed_ms >= ARCX_COORD_LOCK_MAX_WAIT_MS` before
  *     Step 1 or Step 2, MUST NOT underflow or pass 0 to lock_or_poison;
- *     immediately latch SHUTDOWN_TIMEOUT + try_quarantine() (re-read on
- *     ERR_ALREADY_STATE).
- *   - On SHUTDOWN_SLEEP_ERROR or CLOCK_ERROR (from outer loop or lock_or_poison),
+ *     immediately latch SHUTDOWN_TIMEOUT + try_quarantine() (re-read via
+ *     arcx_coord_get_ctrl_snapshot() on ERR_ALREADY_STATE).
+ *   - On SHUTDOWN_SLEEP_ERROR or CLOCK_ERROR (outer loop or lock_or_poison),
  *     latch reason + try_quarantine() (do NOT call latch_poison()).
+ *   - Step 4 (FINALIZING owner): destroy cache_mutex, then zip_gate_mutex;
+ *     stop on first failure. On failure: capture {rc, domain, os_code} via
+ *     arcx_plat_capture_os_error() into rc_cache_destroy / rc_zip_destroy,
+ *     set per-lock life (DESTROYED with initialized=0, DESTROY_FAILED keeping
+ *     pre-call initialized unchanged, untouched lock stays LIVE), call
+ *     arcx_coord_latch_quarantine_reason(c, PARTIAL_DESTROY_FAILED), then
+ *     call arcx_coord_finish_finalize(c, 0).
  *   - On finish_finalize(0/1) unexpected CAS failure: fail closed (INTERNAL,
- *     never blind-store, never retry destroy(), never free(c)).
+ *     never return OK, never blind-store, never retry destroy(), never free(c)).
  */
 arcx_coord_status arcx_coord_shutdown(struct arcx_backend_coordinator *c);
 
 /*
  * Option A external-join-only transactional Reset (R1-R7).
  * Caller MUST guarantee all external threads have exited/joined.
- * Steps 1-4 (c != NULL, coord_ctrl == (DESTROYED, 0), both initialized == 0,
- * and `!(in_flight_slots == NULL && in_flight_cap != 0)`) MUST all pass
- * before clearing reset_diag or mutating any field.
- *   - R1 (both re-init OK): zero sf_budget_seq, zip_gate_seq, drain_seq,
- *     quarantine_reason, probe_epoch, active_probe_budget_bytes,
- *     in_flight_count, in_flight_slots[0..in_flight_cap-1] (keeping pointer &
- *     cap intact), zip_gate_busy, zip_gate_waiters, rc_cache_destroy,
- *     rc_zip_destroy, reset_diag; set both life = LIVE; call
- *     arcx_coord_reset_commit_uninit(c).
- *   - R2/R4 (clean -1, rollback 0): preserve rc_*_destroy, stay (DESTROYED, 0),
- *     return ERR_RESET_INIT_FAILED (retryable).
- *   - R3/R5/R6 (live rollback fail -2 or rollback destroy fail -1): preserve
- *     primary/secondary/rollback slots independently, call
- *     arcx_coord_reset_commit_quarantine(c, ARCX_COORD_QREASON_RESET_REINIT_FAILED),
- *     return ERR_RESET_QUARANTINED (terminal).
+ * Steps 1-4 MUST ALL pass before clearing reset_diag or mutating any field:
+ *   1. c == NULL -> ARCX_COORD_CTRL_ERR_INVALID_ARG.
+ *   2. Exact coord_ctrl == (DESTROYED, 0) via get_ctrl_snapshot():
+ *      POISONING/POISONED -> ERR_POISONED; QUARANTINED -> ERR_QUARANTINED;
+ *      UNINIT/ACTIVE/DRAINING/FINALIZING/(DESTROYED, cnt!=0) -> ERR_NOT_ACTIVE.
+ *   3. cache_mutex.initialized == 0 && zip_gate_mutex.initialized == 0
+ *      (else ERR_NOT_ACTIVE).
+ *   4. !(in_flight_slots == NULL && in_flight_cap != 0) &&
+ *      ((size_t)in_flight_cap <= SIZE_MAX / sizeof(*in_flight_slots))
+ *      (else ERR_NOT_ACTIVE).
+ *
+ *   - R1 (both re-init OK): zero sf_budget_seq, zip_gate_seq, drain_seq (via
+ *     cas_seq loops), probe_epoch, active_probe_budget_bytes, in_flight_count,
+ *     in_flight_slots[0..in_flight_cap-1] ONLY WHEN `in_flight_cap > 0u`
+ *     (NEVER call memset(NULL, 0, 0)!), zip_gate_busy, zip_gate_waiters,
+ *     rc_cache_destroy, rc_zip_destroy, reset_diag; set both life = LIVE;
+ *     preserve `test_cnt` (ARCX_INTERNAL_TESTS); call
+ *     arcx_coord_reset_commit_uninit(c) (which clears quarantine_reason via
+ *     cas_seq before (DESTROYED,0)->(UNINIT,0)). If reset_commit_uninit()
+ *     unexpectedly fails: fail closed, return its error (never return OK or
+ *     blind-store UNINIT).
+ *   - R2 (cache=-1 clean): no zip init, no extra destroy, snapshot TLS
+ *     arcx_plat_sync_get_last_diag() -> both {0, DESTROYED}, keep
+ *     rc_*_destroy, stay (DESTROYED,0), return ERR_RESET_INIT_FAILED (-10).
+ *   - R3 (cache=-2 live rollback fail): no zip init/retry/re-init/free;
+ *     snapshot TLS diag -> cache {1, DESTROY_FAILED}, zip {0, DESTROYED};
+ *     call reset_commit_quarantine(c, RESET_REINIT_FAILED), return -11.
+ *   - R4 (cache=0, zip=-1 clean, rollback cache=0): snapshot zip TLS diag
+ *     BEFORE rollback destroy -> both {0, DESTROYED}, keep rc_*_destroy,
+ *     stay (DESTROYED,0), return ERR_RESET_INIT_FAILED (-10).
+ *   - R5 (cache=0, zip=-1 clean, rollback cache=-1): snapshot zip TLS diag
+ *     BEFORE rollback; capture rollback error directly via
+ *     arcx_plat_capture_os_error() into rollback_destroy_error (never stale
+ *     TLS init diag) without overwriting primary/secondary -> cache
+ *     {1, DESTROY_FAILED}, zip {0, DESTROYED}; call
+ *     reset_commit_quarantine(c, RESET_REINIT_FAILED), return -11.
+ *   - R6 (cache=0, zip=-2 live rollback fail, Policy 1): snapshot zip TLS
+ *     diag -> zip {1, DESTROY_FAILED}; single rollback destroy on cache_mutex
+ *     (0 -> {0, DESTROYED}; -1 -> {1, DESTROY_FAILED} + capture rollback err
+ *     independently); call reset_commit_quarantine(c, RESET_REINIT_FAILED),
+ *     return -11.
  */
 arcx_coord_ctrl_status arcx_coord_reset_after_external_join(
     struct arcx_backend_coordinator *c
@@ -767,20 +863,42 @@ arcx_coord_ctrl_status arcx_coord_reset_after_external_join(
  * permits held.
  *   - Prechecks: c == NULL or lock_max_wait_ms > ARCX_PLAT_WAIT_MAX_MS ->
  *     ARCX_COORD_STATUS_INVALID_ARG (no permit acquired).
- *   - CTX-C1: if opt_ctx != NULL && max_elapsed_ms > 0 && start_ns == 0 before
- *     registration -> ARCX_COORD_STATUS_INTERNAL (no poison for caller bug).
- *     Real OS clock failure (now == 0 or now < start_ns) -> latch_poison(c) +
+ *   - Cancel precedence (T-CTX-10, V1E-M-03): check
+ *     arcx_context_is_cancelled(opt_ctx) BEFORE CTX-C1 / deadline / clock.
+ *   - CTX-C1: if opt_ctx != NULL && max_elapsed_ms > 0 && start_ns == 0 ->
+ *     ARCX_COORD_STATUS_INTERNAL (NO latch_poison for caller bug; if
+ *     arcx_context_get_limits() fails -> INTERNAL, no poison pre-registration).
+ *   - Wait cap & `rem_ms` (V11-M-01): cap_ms = min(lock_max_wait_ms,
+ *     ARCX_COORD_LOCK_MAX_WAIT_MS). Whenever `lock_max_wait_ms > 0`, capture
+ *     `local_start_ns = monotonic_now_ns()` UNCONDITIONALLY once at entry for
+ *     the local `elapsed_ms` / `rem_ms` budget (0 -> latch_poison + INTERNAL),
+ *     and pass caller's original `start_ns` separately as `ctx_start_ns` to
+ *     `lock_or_poison()` for `opt_ctx->limits.max_elapsed_ms` deadline checks!
+ *     Clamp initial and retry `rem_ms` to cap_ms; if `local_elapsed_ms >= cap_ms`
+ *     on retry, short-circuit without underflow (enter cleanup_waiter: if
+ *     registered == 1, exit_rc = ARCX_COORD_STATUS_RESOURCE_LIMIT).
+ *   - Real OS clock fault (now == 0 or now < start) -> latch_poison(c) +
  *     ARCX_COORD_STATUS_INTERNAL (if registered == 1, bypass cleanup_waiter:
  *     and retain zip_gate_waiters fail-closed).
- *   - `rem_ms` passed to lock_or_poison on retry is recomputed from monotonic
- *     elapsed time and clamped to `min(lock_max_wait_ms, ARCX_COORD_LOCK_MAX_WAIT_MS)`.
  *   - `zip_gate_waiters == UINT32_MAX` overflow guard (checked BEFORE ++ while
  *     registered == 0): leave count unchanged, unlock (unlock != 0 ->
  *     latch_poison + INTERNAL), end_commit, return ARCX_COORD_STATUS_RESOURCE_LIMIT.
+ *   - Runtime underflow guard (NOT assert — survives -DNDEBUG!): in both
+ *     `pred == true` and `cleanup_waiter:`, if `registered && zip_gate_waiters == 0`,
+ *     unlock (no retry), latch_poison(c), end_commit, return INTERNAL.
+ *   - `map_lock_rc` for acquire retries:
+ *       CANCELLED -> CANCELLED; DEADLINE / BUSY_TIMEOUT -> RESOURCE_LIMIT;
+ *       NOT_ACTIVE -> INTERNAL (all 4 route to cleanup_waiter: if registered);
+ *       CTX_START_MISSING -> INTERNAL (no poison);
+ *       SLEEP_FAIL / CLOCK_FAIL -> latch_poison + INTERNAL (no cleanup_waiter:);
+ *       POISONED / QUARANTINED / TRYLOCK_FAIL / INVALID_ARG -> INTERNAL.
+ *   - Mid-loop begin_commit(0) returning ERR_COMMIT_OVERFLOW while
+ *     registered == 1 -> fail-closed INTERNAL (retain count).
  *   - `pred == true` critical section: decrement waiters (if registered) AND
  *     set zip_gate_busy = 1 without early return; if unlock != 0 ->
  *     latch_poison (no retry), end_commit, return INTERNAL.
- *   - `cleanup_waiter:`: uses CLEANUP permit, opt_ctx = NULL, 5000 ms cap;
+ *   - `cleanup_waiter:`: CLEANUP permit, opt_ctx = NULL, 5000 ms cap;
+ *     SLEEP_FAIL/CLOCK_FAIL -> latch_poison before end_commit, INTERNAL;
  *     if unlock != 0 -> latch_poison (no retry, no inc_seq), end_commit,
  *     return INTERNAL.
  */
@@ -797,7 +915,10 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
  * latch_poison, no inc_seq, end_commit, INTERNAL), increments zip_gate_seq
  * (and drain_seq if waiters == 0), then calls end_commit.
  *   - c == NULL -> ARCX_COORD_STATUS_INVALID_ARG.
- *   - zip_gate_busy == 0 (unheld / double release) -> unlock, end_commit,
+ *   - lock_or_poison SLEEP_FAIL/CLOCK_FAIL -> latch_poison BEFORE end_commit,
+ *     return ARCX_COORD_STATUS_INTERNAL.
+ *   - Corruption guard (V1E-M-08): if `zip_gate_busy != 1u` (0 double release
+ *     or >= 2 corruption) -> unlock (no retry), latch_poison(c), end_commit,
  *     return ARCX_COORD_STATUS_INTERNAL (no inc_seq).
  */
 arcx_coord_status arcx_coord_zip_gate_release(
@@ -806,12 +927,17 @@ arcx_coord_status arcx_coord_zip_gate_release(
 
 /*
  * Performs one unlocked wait step on `sf_budget_seq` (no persistent waiter
- * counter). Validates `c != NULL`, `out_seq_changed != NULL`, and
- * `slice_ms <= ARCX_COORD_WAIT_SLICE_MAX_MS` (else INVALID_ARG; zeroes
- * *out_seq_changed when non-NULL). Re-checks cancel / deadline (cancel takes
- * precedence; real clock fault -> latch_poison + INTERNAL), sleeps `slice_ms`
- * (fail -> latch_poison + INTERNAL), then reads `sf_budget_seq != seen_seq`
- * under a transient ACTIVE permit.
+ * counter). Always sets `*out_seq_changed = 0` on entry when non-NULL (stays
+ * 0 on all error paths). Validates `c != NULL`, `out_seq_changed != NULL`, and
+ * `slice_ms <= ARCX_COORD_WAIT_SLICE_MAX_MS` (else INVALID_ARG).
+ * Order: cancel (CANCELLED) -> CTX-C1 (INTERNAL, no poison) -> deadline
+ * (RESOURCE_LIMIT) -> real clock fault (latch_poison + INTERNAL) ->
+ * wait_slice_ms(slice_ms) (fail -> latch_poison + INTERNAL) -> transient
+ * begin_commit(c, 0, &p) (ANY non-OK — DRAINING/POISONED/QUARANTINED/
+ * NOT_ACTIVE/COMMIT_OVERFLOW — returns ARCX_COORD_STATUS_INTERNAL) ->
+ * read `sf_budget_seq != seen_seq` -> end_commit(c, &p, NULL).
+ * Note: calling latch_poison(c) with 0 permits held relies on Option A
+ * external lifecycle serialization.
  */
 arcx_coord_status arcx_coord_sf_budget_wait_step(
     struct arcx_backend_coordinator *c,
@@ -829,11 +955,26 @@ arcx_coord_status arcx_coord_sf_budget_wait_step(
  *   - NOTE: `cache_key_hash` alone is a Coordinator-internal / test key;
  *     8.4 Backend Manager MUST pair it with full key digest equality
  *     (hash-only equality is FORBIDDEN in production BM).
+ *   - NOTE (V1E-L-04): paired `in_flight_acquire/register` prototype is
+ *     intentionally deferred to 8.4 Backend Manager re-freeze.
  *   - c == NULL -> ARCX_COORD_STATUS_INVALID_ARG.
- *   - No matching `(cache_key_hash, start_epoch)` slot (e.g. stale epoch or
- *     duplicate release) -> no-op, unlock, end_commit, OK (no inc_seq).
- *   - Matching slot found while `in_flight_count == 0` -> corruption; unlock,
- *     latch_poison, end_commit, ARCX_COORD_STATUS_INTERNAL.
+ *   - lock_or_poison SLEEP_FAIL/CLOCK_FAIL -> latch_poison BEFORE end_commit,
+ *     return ARCX_COORD_STATUS_INTERNAL.
+ *   - Invariant checks under cache_mutex BEFORE iterating (V1E-H-04):
+ *     * `(in_flight_slots == NULL && in_flight_cap > 0u)` or
+ *       `(in_flight_cap == 0u && in_flight_count > 0u)` -> unlock (no retry),
+ *       latch_poison(c), end_commit, ARCX_COORD_STATUS_INTERNAL.
+ *     * `in_flight_cap == 0u && in_flight_count == 0u` -> unlock, end_commit,
+ *       ARCX_COORD_STATUS_OK (no-op, no inc_seq).
+ *   - Clears ONLY the FIRST matching (`in_use == 1u` && `cache_key_hash` &&
+ *     `start_epoch`) slot (`break;`, zeroing full slot) and decrements
+ *     `in_flight_count` once. If matching slot found
+ *     while `in_flight_count == 0u` -> corruption; unlock (no retry),
+ *     latch_poison(c), end_commit, ARCX_COORD_STATUS_INTERNAL.
+ *   - No matching slot (stale epoch / duplicate release) -> no-op, unlock,
+ *     end_commit, OK (no inc_seq).
+ *   - `unlock != 0` -> latch_poison(c) (no retry, no inc_seq), end_commit,
+ *     ARCX_COORD_STATUS_INTERNAL.
  */
 arcx_coord_status arcx_coord_in_flight_release(
     struct arcx_backend_coordinator *c,
@@ -844,18 +985,29 @@ arcx_coord_status arcx_coord_in_flight_release(
 /*
  * Attempts cooperative BudgetPool reservation under a stack-scoped ACTIVE
  * permit (`cache_mutex`). Always writes `*out_acquired = 0` on entry when
- * non-NULL.
+ * non-NULL (stays 0 on all error/full paths).
  *   - c == NULL || out_acquired == NULL -> ARCX_COORD_STATUS_INVALID_ARG.
- *   - `bytes == 0` -> `*out_acquired = 1`, ARCX_COORD_STATUS_OK (no lock).
+ *   - Check `opt_ctx` precedence (T-CTX-10): cancel (CANCELLED) -> CTX-C1
+ *     (INTERNAL, NO poison) -> deadline (RESOURCE_LIMIT) -> real clock fault
+ *     (latch_poison + INTERNAL).
+ *   - `bytes == 0` (V1E-H-03): acquire transient ACTIVE permit via
+ *     begin_commit(c, 0, &p) (rejects UNINIT/DRAINING/POISONING/POISONED/
+ *     QUARANTINED/FINALIZING/DESTROYED without locking cache_mutex!), then
+ *     end_commit(c, &p, NULL), set `*out_acquired = 1`, return OK.
  *   - `bytes > ARCX_COORD_PROBE_SINGLE_CAP_BYTES` -> ARCX_COORD_STATUS_RESOURCE_LIMIT.
- *   - Overflow guard: if `bytes > UINT64_MAX - active_probe_budget_bytes` ->
+ *   - Non-zero bytes lock budget: ARCX_COORD_LOCK_MAX_WAIT_MS (5000 ms).
+ *     * BUSY_TIMEOUT / DEADLINE -> RESOURCE_LIMIT; CANCELLED -> CANCELLED;
+ *       CTX_START_MISSING -> INTERNAL (NO poison);
+ *       SLEEP_FAIL / CLOCK_FAIL -> latch_poison BEFORE end_commit, INTERNAL;
+ *       other lock failure -> INTERNAL.
+ *   - Overflow guard: `bytes > UINT64_MAX - active_probe_budget_bytes` ->
  *     unlock, end_commit, ARCX_COORD_STATUS_RESOURCE_LIMIT.
- *   - Global cap: if `active + bytes > ARCX_COORD_PROBE_GLOBAL_CAP_BYTES` ->
+ *   - Global cap: `active + bytes > ARCX_COORD_PROBE_GLOBAL_CAP_BYTES` ->
  *     `*out_acquired = 0`, unlock, end_commit, ARCX_COORD_STATUS_OK (caller
  *     may wait via arcx_coord_sf_budget_wait_step; NOT REJECTED_RESOURCE_LIMIT).
- *   - Otherwise adds `bytes`, sets `*out_acquired = 1`, unlocks, end_commit, OK.
- *   - Caller passing opt_ctx != NULL must obey CTX-C1 (`max_elapsed_ms > 0 &&
- *     ctx_start_ns == 0` -> INTERNAL).
+ *   - Success: add `bytes`, unlock; if `unlock != 0` -> reset `*out_acquired = 0`,
+ *     latch_poison(c) (no retry), end_commit, return INTERNAL; else set
+ *     `*out_acquired = 1`, end_commit, return ARCX_COORD_STATUS_OK.
  */
 arcx_coord_status arcx_coord_budget_try_reserve(
     struct arcx_backend_coordinator *c,
@@ -871,8 +1023,12 @@ arcx_coord_status arcx_coord_budget_try_reserve(
  * cache_mutex).
  *   - c == NULL -> ARCX_COORD_STATUS_INVALID_ARG.
  *   - `bytes == 0` -> no-op, ARCX_COORD_STATUS_OK (no lock, no inc_seq).
- *   - Underflow guard: if `bytes > active_probe_budget_bytes`, leave balance
- *     unchanged, unlock, latch_poison, end_commit, ARCX_COORD_STATUS_INTERNAL.
+ *   - lock_or_poison SLEEP_FAIL/CLOCK_FAIL -> latch_poison BEFORE end_commit,
+ *     return ARCX_COORD_STATUS_INTERNAL.
+ *   - Underflow guard: `bytes > active_probe_budget_bytes` -> leave balance
+ *     unchanged, unlock (no retry), latch_poison(c), end_commit, INTERNAL.
+ *   - `unlock != 0` -> latch_poison(c) (no retry, no inc_seq), end_commit,
+ *     ARCX_COORD_STATUS_INTERNAL.
  */
 arcx_coord_status arcx_coord_budget_release(
     struct arcx_backend_coordinator *c,
@@ -888,7 +1044,7 @@ arcx_coord_status arcx_coord_budget_release(
 
 typedef void (*arcx_coord_pause_fn)(
     arcx_coord_pause_point point,
-    const struct arcx_backend_coordinator *c,
+    struct arcx_backend_coordinator *c,
     void *user_data
 );
 
@@ -919,7 +1075,18 @@ typedef uint64_t (*arcx_coord_thread_clock_fn)(void *user_data);
  *   - pause / destroy_order / mutex_fault hooks MUST be installed and cleared
  *     during single-threaded setup/teardown (or externally synchronized) before
  *     spawning worker threads.
- *   - thread_clock hook is stored in ARCX_THREAD_LOCAL per-thread storage.
+ *   - thread_clock hook is stored in ARCX_THREAD_LOCAL per-thread storage
+ *     and overrides `arcx_plat_monotonic_now_ns()` ONLY for Coordinator calls
+ *     on that thread when non-NULL (never mutates the process-global hook in
+ *     platform.h:219).
+ *   - seed_state_for_test (single-threaded setup only, V1E-L-02/V11-L-05b):
+ *     when `set_cache_domain` is set and `c->in_flight_slots != NULL` and
+ *     `seed_slot_count > 0`, requires `seed_slots != NULL &&
+ *     seed_slot_count <= c->in_flight_cap` (otherwise no slot copy occurs);
+ *     copies `[0..seed_slot_count-1]` and zeroes tail
+ *     `[seed_slot_count..in_flight_cap-1]`. NEVER lock mutexes whose
+ *     `initialized` flag was forced by `set_mutex_flags` without a matching
+ *     real `arcx_plat_mutex_init()`.
  */
 void arcx_coord_set_pause_hook_for_test(arcx_coord_pause_fn fn, void *user_data);
 void arcx_coord_set_destroy_order_hook_for_test(arcx_coord_destroy_order order);

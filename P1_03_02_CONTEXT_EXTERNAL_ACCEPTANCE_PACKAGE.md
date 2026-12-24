@@ -3,10 +3,10 @@
 - **Document:** `P1_03_02_CONTEXT_EXTERNAL_ACCEPTANCE_PACKAGE.md`
 - **Task / Scope:** `TASK A1` — Independent Read-Only Review & External Acceptance Submission Package for `P1-03-02` Prerequisite `8.2` (`T-CTX-01`–`T-CTX-12`)
 - **Branch:** `phase1-p1-03-02-prerequisites`
-- **Package HEAD Commit:** `b69431eb03a684083c87853edd93b05462361493` (`b69431e`, verified via `git rev-parse HEAD`)
+- **Package HEAD Commit:** `a1c872801c7c220347abdbe14e5d4afb438235e7` (`a1c8728`, `phase1-p1-03-02-prerequisites`; previous review snapshot `b69431e`)
 - **`8.2` Test Code / Dynamic CI Baseline Commit:** `650a44ef5ba3d0c31148071439477aaf1d4feb94` (`650a44e`)
-- **Drift Verification (`650a44e..b69431e`):** Confirmed **0 file diffs** (`git diff --stat`) across `tests/unit/test_context_checkpoint.c`, `tests/unit/test_tsan_cancel.c`, `src/libarcx/core/context.c`, `src/libarcx/platform/`, `CMakeLists.txt`, `cmake/`, `.github/workflows/ci.yml`, `src/libarcx/libarcx.map`, and `include/arcx/`. (Changes between `650a44e` and `b69431e` are strictly documentation/manifest updates plus the internal header `src/libarcx/coord/coord_internal.h` with zero `.c` implementation.)
-- **Working Tree Note (Unstaged Docs at Review Time):** `git status -s` showed 3 unstaged documentation updates from concurrent `TASK A4` (`8.3_COORDINATOR_READINESS.md`, `P1_03_02_COORD_HEADER_ISSUES.md`, `P1_03_02_COORD_HEADER_REVIEW.md`); none were modified by this read-only review and none affect `8.2` source/tests/CI.
+- **Latest CI Reference:** Run #58 / `51571960885` / `8/8 SUCCESS` @ `a1c8728` — **doc-only / Phase 1 CI (NOT Coordinator runtime tests; raw logs not archived locally)**
+- **Drift Verification (`650a44e..a1c8728`):** Confirmed **0 file diffs** (`git diff --stat`) across `tests/unit/test_context_checkpoint.c`, `tests/unit/test_tsan_cancel.c`, `src/libarcx/core/context.c`, `src/libarcx/platform/`, `CMakeLists.txt`, `cmake/`, `.github/workflows/ci.yml`, `src/libarcx/libarcx.map`, and `include/arcx/`. (Changes between `650a44e` and `a1c8728` are strictly documentation/manifest updates plus the internal header `src/libarcx/coord/coord_internal.h` with zero `.c` implementation.)
 - **Reviewer Role:** Independent Read-Only Reviewer (zero files modified; zero builds executed; zero network access; **NOT** an external approving authority).
 
 ---
@@ -71,7 +71,8 @@
 | Source code, test code, `CMakeLists.txt`, `ArcxSanitizers.cmake`, `ArcxCompilerWarnings.cmake`, `.github/workflows/ci.yml`, `libarcx.map`, `verify_pe_exports.ps1` | **LOCALLY VERIFIABLE** | Full files inspected at HEAD `b69431e`; `0` diffs vs `650a44e` | Runtime execution was not re-run in this read-only review |
 | **GitHub Actions Run #54 (`51291339097`)** | **CI SUMMARY REFERENCE ONLY** | Referenced as text summaries in 7 markdown files (`8.1_INDEPENDENT_REVIEW.md`, `8.2_INDEPENDENT_REVIEW.md`, `MANIFEST.md`, `P1_03_02_CONTEXT_CHECKPOINT_AUDIT.md`, `P1_03_02_PLATFORM_SYNC_8_1_R1_REPORT.md`, `P1_03_02_PREREQUISITE_TEST_PLAN.md`, `docs/PROJECT_STATUS.md`) tied to commit `650a44e`, reporting `8/8 SUCCESS` and `14/14 PASS`. **No Run URL is stored in those references.** | Raw job logs, exit codes, compiler output, exact CTest timing logs, artifact hashes, and PE/ELF dump outputs |
 | **GitHub Actions Run #55 (`51564313054`)** | **CI SUMMARY REFERENCE ONLY** | Referenced as text summaries tied to commit `e118b39`, reporting `8/8 SUCCESS`. **No Run URL is stored locally.** | Raw job logs and execution artifacts |
-| **GitHub Actions Run #57 (`51568967945`)** | **NOT PRESENT IN REPO (TASK BASELINE ONLY)** | Referenced in the current task order (`b69431e`); **zero pre-existing occurrences** in `git log --all` messages | Cannot verify commit SHA, job status, URL, or logs locally; **external approver must verify directly on GitHub Actions** |
+| **GitHub Actions Run #57 (`51568967945`)** | **CI SUMMARY REFERENCE ONLY (TASK BASELINE)** | Tied to `b69431e`; raw logs/URL not stored locally and `gh` CLI unavailable | Raw job logs and execution artifacts |
+| **GitHub Actions Run #58 (`51571960885`)** | **CI SUMMARY REFERENCE ONLY (TASK BASELINE)** | Tied to `a1c8728` (`8/8 SUCCESS` — doc-change Phase 1 CI, **NOT** Coordinator runtime tests); raw logs/URL not stored locally and `gh` CLI unavailable | Raw job logs and execution artifacts |
 | Pre-push local `TSan -R` (`3/3 PASS` at `650a44e`) | **DOC SUMMARY REFERENCE ONLY** | Mentioned in markdown summaries (`P1_03_02_CONTEXT_CHECKPOINT_AUDIT.md:12`, `8.1_INDEPENDENT_REVIEW.md:176`) | No raw log file stored locally in repo |
 | Older Phase 0 / `P1-01A` / `P1-02A` / `P1-02B` / `P1-03-01` `.log` files | **LOCALLY PRESENT (HISTORICAL)** | Stored under `tests/phase0/reports/`, `tests/phase1/*_reports/`, `win_logs/` | Predate `8.2` (`P1_03_02_ContextCheckpoint`) and do **not** serve as `8.2` execution evidence |
 
@@ -170,7 +171,8 @@ Verified line-by-line against `P1_03_02_CONTEXT_CHECKPOINT_AUDIT.md`:
 | **Windows x64 — Clang (LLVM 23.1.7 pinned)** | Release (`:444-488`) + PE `30/30` (`:490-496`), Debug (`:556-598`) + PE `30/30` (`:600-606`), consumer smoke (`:498-554`). **No sanitizers on Windows.** | Run #54 (`51291339097` @ `650a44e`) & Run #55 (`51564313054` @ `e118b39`) summaries report Debug & Release `14/14 PASS`, PE `30/30` | `CI SUMMARY PASS` (raw logs unverified); `TSan`: **`NOT_SUPPORTED / NOT_RUN`** |
 | **Windows ARM64** | **No runner / job in `.github/workflows/ci.yml`** | None | **`NOT_RUN`** |
 | **macOS (x86_64 / arm64)** | **No runner / job in `.github/workflows/ci.yml`** | None | **`DEFERRED / NOT_RUN`** |
-| **Run #57 (`51568967945`)** | Reported in task baseline (`b69431e`) | Not previously recorded in repo markdown or `git log` | **`UNVERIFIED LOCALLY`** |
+| **Run #57 (`51568967945`)** | Reported in task baseline (`b69431e`) | Raw logs not stored locally (`gh` CLI unavailable) | **`CI SUMMARY ONLY`** |
+| **Run #58 (`51571960885`)** | Reported in task baseline (`a1c8728`, `8/8 SUCCESS` — doc-change Phase 1 CI, **NOT** Coordinator runtime tests) | Raw logs not stored locally (`gh` CLI unavailable) | **`CI SUMMARY ONLY`** |
 
 ---
 
@@ -194,7 +196,7 @@ Verified line-by-line against `P1_03_02_CONTEXT_CHECKPOINT_AUDIT.md`:
 | **`L-03`** | `tests/unit/test_tsan_cancel.c:49,51-52,60,64,66,68` | Return values of `pthread_mutex_lock`, `pthread_mutex_unlock`, `pthread_cond_signal`, `pthread_cond_wait`, and `SleepConditionVariableCS` are unchecked. | On unexpected OS sync primitive failure, test could hang until CTest `TIMEOUT 60` or mis-synchronize silently. | **Accept for `8.2`**; optionally check return codes in a future test hygiene commit. |
 | **`L-04`** | `tests/unit/test_tsan_cancel.c:76-115,253-254` | Hard `50,000,000` poll-iteration cap (`:76`) with fallback signal (`:112-114`) checked against `arg.observed_cancel != 1` (`:253`). | Under extreme host starvation, worker could theoretically finish 50M polls before main calls `request_cancel()`, causing a spurious failure (not a false pass). | **Accept for `8.2`**; monitor for flakiness on heavily loaded CI runners. |
 | **`L-05`** | `tests/unit/test_tsan_cancel.c:191-196,238-241` | Fatal unjoined-thread error paths intentionally return `1` without destroying `sync_lock` / `sync_cv` / `ctx` (Win32 still closes `th`). | Intentional fail-safe trade-off: avoids use-after-free if an unjoined worker still touches `arg` or `ctx`. Only reachable if OS join fails. | **Accept as intentional**; optionally add a brief inline comment documenting the UAF-avoidance rationale. |
-| **`L-06`** | Local repository | Raw GitHub Actions logs for Run #54 (`51291339097`) and Run #55 (`51564313054`) are not stored locally; Run #57 (`51568967945`) came from the task baseline without archived logs. | Reviewer cannot independently verify raw CI logs, compiler warnings, exact exit codes, or Run #57 status from local workspace alone. | **Action for External Approver before formal sign-off:** independently inspect and archive raw GitHub Actions logs/URLs for Run #54 (`650a44e`), Run #55 (`e118b39`), and Run #57 (`51568967945`). |
+| **`L-06`** | Local repository | Raw GitHub Actions logs for Run #54 (`51291339097`), Run #55 (`51564313054`), Run #57 (`51568967945`), and Run #58 (`51571960885`) are not stored locally (`gh` CLI unavailable and sandboxed environment has no direct log download). | Reviewer cannot independently verify raw CI logs, compiler warnings, or exact exit codes from local workspace alone. | **Action for External Approver before formal sign-off:** independently inspect and archive raw GitHub Actions logs/URLs for Runs #54/#55/#57/#58. |
 
 ---
 
@@ -202,7 +204,7 @@ Verified line-by-line against `P1_03_02_CONTEXT_CHECKPOINT_AUDIT.md`:
 
 Before formally approving `8.2`, the external approving authority should verify:
 
-1. Remote GitHub Actions raw logs and run URLs for **Run #54 (`51291339097` @ `650a44e`)**, **Run #55 (`51564313054` @ `e118b39`)**, and **Run #57 (`51568967945` @ `b69431e`)** (`L-06`), confirming `14/14 PASS` across Linux GCC/Clang, Clang `ASan+UBSan`, Clang zero-suppression `TSan`, and Windows MSVC/Clang x64 Debug & Release, plus `30/30` ELF/PE exports.
+1. Remote GitHub Actions raw logs and run URLs for **Run #54 (`51291339097` @ `650a44e`)**, **Run #55 (`51564313054` @ `e118b39`)**, **Run #57 (`51568967945` @ `b69431e`)**, and **Run #58 (`51571960885` @ `a1c8728`)** (`L-06`), confirming `14/14 PASS` across Linux GCC/Clang, Clang `ASan+UBSan`, Clang zero-suppression `TSan`, and Windows MSVC/Clang x64 Debug & Release, plus `30/30` ELF/PE exports.
 2. Acceptance of explicit platform deferrals: **Windows ARM64 = `NOT_RUN`**, **Windows `TSan` = `NOT_SUPPORTED / NOT_RUN`**, **Linux GCC sanitizers = `NOT_RUN` in `ci.yml`**, **macOS = `DEFERRED / NOT_RUN`**.
 3. Acknowledgement that **`M-01` (`CTX-C1` production caller integration)** remains **`NOT STARTED`** and is carried forward as a mandatory gate into Backend Manager / upper-layer implementation.
 4. Confirmation that hard red lines remain enforced: **`ARCX_API_FROZEN = 0`**, **`EXPORT SYMBOLS = 30/30`**, **`API APPROVAL = PENDING_APPROVAL`**, **`COORDINATOR 8.3/8.4 = NOT STARTED`**, **`BACKEND MANAGER C = NOT STARTED`**.

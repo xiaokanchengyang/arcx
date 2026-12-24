@@ -634,3 +634,7 @@ return exit_rc; /* 正常 CLEANUP 完成后保留原 CANCELLED / RESOURCE_LIMIT 
 | **`coord_ctrl`** | `[state:3 \| active_commits:29]` (`0..7` 全定义，含 `FINALIZING=7`) | **9 个函数**（**8 个** `seq_cst` CAS 变迁 + **1 个**只读 `publish_gate`） | 禁裸访问 `raw`、禁 `state`/`commits` 溢出/下溢、禁双还许可、禁覆写 `FINALIZING`/`POISONED` |
 | **`sf_budget_seq` / `zip_gate_seq` / `drain_seq`** | 三个物理隔离的无锁通知代际 | `commit_permit` 内 `load_seq`；`unlock` 后且 `end_commit` 前 `inc_seq` | 禁共用计数器、禁 `<`/`>` 比较、禁漏 `zip_gate_busy:1->0` 触发 `drain_seq` |
 | **`arcx_context.cancel_flag`** | 跨线程取消原子位 | `set_release` / `load_acquire` / `clear_seq(seq_cst)` | 无任何 OS 锁 |
+
+---
+
+> **v1.1 权威实现头文件差异说明（`V1E-M-07`）：** Coordinator 实际实施契约以 [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) **v1.1** 为准（见 [`P1_03_02_COORD_V1_CHANGE_PROPOSAL.md`](P1_03_02_COORD_V1_CHANGE_PROPOSAL.md)）。相对本文档历史原型摘录的增量差异：`arcx_coord_mutex_lock_or_poison()` 新增 `uint64_t ctx_start_ns` 参数且 `opt_ctx` 为 `const`、新增 `ARCX_COORD_LOCK_ERR_CTX_START_MISSING (-11)` 分离 `CTX-C1` 与真实时钟故障、新增 `get_ctrl_snapshot` / `latch_quarantine_reason` / `get_quarantine_reason` / `permit_validate` / `reset_commit_uninit`（含 `cas_seq` 清零 `quarantine_reason`）/ `reset_commit_quarantine` / `budget_try_reserve` 原型，以及将 `arcx_coord_zip_gate_release()` 的 `== 0` 保护收紧为 `!= 1u` 与 `-DNDEBUG` 运行时 `zip_gate_waiters == 0` 保护。

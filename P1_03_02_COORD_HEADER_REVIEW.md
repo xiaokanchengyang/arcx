@@ -1,10 +1,10 @@
 # ARCX P1-03-02 Coordinator Internal Header Review & Phase 1 Interface Freeze
 
 - **Document Status:** `PHASE_1_COMPLETE / READY_FOR_INDEPENDENT_REVIEW`
-- **Target Header:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) (Frozen v1.0, **zero `.c` implementation files created**)
-- **Issue Register:** [`P1_03_02_COORD_HEADER_ISSUES.md`](P1_03_02_COORD_HEADER_ISSUES.md) (`0` Critical, `0` Open High, `1` Deferred Pre-Existing `platform.h` Medium, `1` Test-Plan Handoff Low)
-- **Baseline HEAD:** `b69431eb03a684083c87853edd93b05462361493` (`b69431e`, `phase1-p1-03-02-prerequisites`)
-- **Latest CI:** Run #57 / `51568967945` / `8/8 SUCCESS` — **verifies existing Phase 1 build only; does NOT verify Coordinator implementation (no `.c` files yet and `coord_internal.h` is not yet compiled by CMake targets)**
+- **Target Header:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) (Candidate v1.1 Freeze — see [`P1_03_02_COORD_V1_CHANGE_PROPOSAL.md`](P1_03_02_COORD_V1_CHANGE_PROPOSAL.md); **zero `.c` implementation files created**)
+- **Issue Register:** [`P1_03_02_COORD_HEADER_ISSUES.md`](P1_03_02_COORD_HEADER_ISSUES.md) & [`P1_03_02_COORD_V1_EXTERNAL_REVIEW.md`](P1_03_02_COORD_V1_EXTERNAL_REVIEW.md)
+- **Baseline HEAD:** `a1c872801c7c220347abdbe14e5d4afb438235e7` (`a1c8728`, `phase1-p1-03-02-prerequisites`)
+- **Latest CI:** Run #58 / `51571960885` / `8/8 SUCCESS` — **verifies existing Phase 1 build only; does NOT verify Coordinator implementation (no `.c` files yet and `coord_internal.h` is not yet compiled by CMake targets)**
 - **Hard Redlines Preserved:**
   - `ARCX_API_FROZEN = 0`
   - `API APPROVAL = PENDING_APPROVAL`
@@ -21,11 +21,11 @@
 | # | Review Dimension | Verdict | Evidence & Key Changes in Frozen `coord_internal.h` |
 |---:|---|---|---|
 | 1 | **状态机合法性** | PASS (Frozen) | 8 states (`0u..7u`) allocate all 3 high bits (`31..29`). No unreachable/ambiguous sentinel. Sole-ownership gap closed via `arcx_coord_get_ctrl_snapshot`, `arcx_coord_latch_quarantine_reason`, `arcx_coord_get_quarantine_reason`, `arcx_coord_reset_commit_uninit`, `arcx_coord_reset_commit_quarantine` (`CH-H-01`). |
-| 2 | **Control Word 位布局与 CAS** | PASS (Frozen) | `STATE_MASK = 0xE0000000`, `COMMIT_MASK = 0x1FFFFFFF`, `ACTIVE_COMMITS_MAX = 0x1FFFFFFF`. All shifts/masks strictly `uint32_t` (no signed-shift UB on states `4..7`). Verified by 12 `_Static_assert`s. `ARCX_COORD_PACK` caller range precondition documented (`CH-L-01`). |
+| 2 | **Control Word 位布局与 CAS** | PASS (v1.1) | `STATE_MASK = 0xE0000000`, `COMMIT_MASK = 0x1FFFFFFF`, `ACTIVE_COMMITS_MAX = 0x1FFFFFFF`. All shifts/masks strictly `uint32_t` (no signed-shift UB on states `4..7`). Verified by **14** `_Static_assert`s in §1 (**23** total in `coord_internal.h`). `ARCX_COORD_PACK` caller range precondition documented (`CH-L-01`). |
 | 3 | **Permit 生命周期及归属** | PASS (Frozen) | Option A stack-scoped `arcx_coord_commit_permit`, mandatory `ARCX_COORD_COMMIT_PERMIT_INIT`, 6 pure zeroed `reserved` bytes, Debug-only 8-byte-aligned `debug_thread_uid`. `allow_draining` boolean normalization, Debug `uid == 0u` fail-closed, `owner != c` never clears `active`, clearing strictly after validation & before CAS loop (`CH-M-06`). |
 | 4 | **Commit Counter 上溢/下溢** | PASS (Frozen) | `begin_commit` checks `cnt == ARCX_COORD_ACTIVE_COMMITS_MAX` **before** `cnt + 1u` (`ERR_COMMIT_OVERFLOW`). `end_commit` checks `cnt == 0u` or illegal state **before** `cnt - 1u` (`ERR_UNDERFLOW` + `latch_poison(c)`). On `OK`, succeeding `cas_seq` is strictly last memory access to `c` (`CH-M-06`). |
 | 5 | **Shutdown / Begin Commit 竞态** | PASS (Frozen) | Internal Option B1 (every mutex/`initialized`/`notify_seq` access requires permit) + `FINALIZING (7u)` exclusive `CAS((DRAINING, 0) -> (FINALIZING, 0))` blocks new `ACTIVE`/`CLEANUP` permits, `latch_poison`, and `try_quarantine`. `remaining_ms` underflow & `CLOCK_ERROR` / `SHUTDOWN_SLEEP_ERROR` / `finish_finalize` CAS failure frozen (`CH-M-02`). |
-| 6 | **Reset / Destroy 竞态** | PASS (Frozen) | External Option A join required before `free(c)` or `reset_after_external_join()`. Steps 1–4 verify `c != NULL`, `(DESTROYED, 0)`, both `initialized == 0`, and `!(in_flight_slots == NULL && in_flight_cap != 0)` before clearing `reset_diag`. `R1` clears `in_flight_slots[0..in_flight_cap-1]`; `R3/R5/R6` latch `RESET_REINIT_FAILED` before `CAS((DESTROYED,0)->(QUARANTINED,0))` (`CH-H-01`, `CH-H-02`). |
+| 6 | **Reset / Destroy 竞态** | PASS (v1.1) | External Option A join required before `free(c)` or `reset_after_external_join()`. Steps 1–4 verify `c != NULL`, `(DESTROYED, 0)`, both `initialized == 0`, and `!(in_flight_slots == NULL && in_flight_cap != 0)` + `size_t` overflow before clearing `reset_diag`. `R1` clears `in_flight_slots[0..in_flight_cap-1]` **only when `in_flight_cap > 0u`**; `reset_commit_uninit()` clears `quarantine_reason` via `cas_seq` before `(DESTROYED,0)->(UNINIT,0)`; `R3/R5/R6` latch `RESET_REINIT_FAILED` before `CAS((DESTROYED,0)->(QUARANTINED,0))`. |
 | 7 | **Poison / Quarantine 不可恢复路径** | PASS (Frozen) | `POISONED (4)` and `QUARANTINED (5)` are terminal (no destroy/reset/free). `lock_or_poison` delegates `SLEEP_FAIL`/`CLOCK_FAIL` policy to callers so Shutdown `CLEANUP` uses `try_quarantine` instead of poisoning (`CH-M-01`). `QUARANTINED` retains uncleaned `zip_gate_waiters` fail-closed on Waiter clock fault (`CH-M-03`). |
 | 8 | **Waiter ABA、通知丢失与序列回绕** | PASS (Frozen) | 3 isolated `arcx_plat_atomic_u32` domains (`sf_budget_seq`, `zip_gate_seq`, `drain_seq`), compared strictly with `!=`. Single-scope `unlock -> inc_seq -> end_commit`. `zip_gate_waiters == UINT32_MAX` overflow frozen (`CH-H-04`). `sf_budget_wait_step` input/slice validation & `in_flight_release` stale-epoch no-op frozen (`CH-M-04`, `CH-M-05`). |
 | 9 | **锁顺序与死锁** | PASS (Frozen) | Zero condvars, zero blocking mutex locks, zero nesting between `cache_mutex` and `zip_gate_mutex`. `lock_or_poison` enforces domain check (`&c->cache_mutex` or `&c->zip_gate_mutex`) (`CH-H-03`). Fixed Shutdown destroy & Reset init order (`cache_mutex` then `zip_gate_mutex`). `cleanup_waiter:` uses `opt_ctx = NULL` with bounded `5000 ms` cap. |
@@ -72,10 +72,10 @@ All 8 states encode into bits `31..29` of `coord_ctrl` (`[state:3 | active_commi
 
 ---
 
-## 3. TASK-03 — Frozen Internal Interface Contract (`coord_internal.h` v1.0)
+## 3. TASK-03 — Frozen Internal Interface Contract (`coord_internal.h` v1.1)
 
 ### 3.1 Frozen Layering & File Ownership
-- **Header:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) (frozen v1.0 — phases 2–4 MUST NOT alter without re-review).
+- **Header:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) (frozen v1.1 — phases 2–4 MUST NOT alter without re-review).
 - **Layer 1 (`coord_state.c` — Phase 2):**
   - Sole reader/writer of `coord_ctrl` and `quarantine_reason`: `arcx_coord_get_ctrl_snapshot`, `arcx_coord_latch_quarantine_reason`, `arcx_coord_get_quarantine_reason`, `arcx_coord_permit_validate`, `arcx_coord_init_activate`, `arcx_coord_begin_commit`, `arcx_coord_end_commit`, `arcx_coord_latch_poison`, `arcx_coord_publish_gate`, `arcx_coord_begin_drain`, `arcx_coord_try_quarantine`, `arcx_coord_begin_finalize`, `arcx_coord_finish_finalize`, `arcx_coord_reset_commit_uninit`, `arcx_coord_reset_commit_quarantine`, `arcx_coord_mutex_lock_or_poison`.
 - **Layer 2a (`coord_shutdown.c` — Phase 3):**
@@ -92,7 +92,9 @@ All 8 states encode into bits `31..29` of `coord_ctrl` (`[state:3 | active_commi
 | `DRAINING` / `FINALIZING` concurrent `Shutdown`, `SHUTDOWN_TIMEOUT`, terminal POSIX `EBUSY` destroy fail | `ARCX_COORD_STATUS_BUSY (-2)` | **PENDING API APPROVAL** (design-doc `ARCX_ERR_BUSY`; **NEVER** cast `-2` as `arcx_error_category`) | Private only; `include/arcx/types.h` untouched |
 | `LOCK_ERR_CANCELLED` / `context_check_checkpoint == CANCELLED` | `ARCX_COORD_STATUS_CANCELLED (-3)` | `ARCX_ERR_CANCELLED (11)` | Strictly beats deadline and clock fault (`T-CTX-10`) |
 | `LOCK_ERR_DEADLINE`, `zip_gate_waiters == UINT32_MAX`, `budget > 16 MiB`, `budget` overflow, `BUSY_TIMEOUT` (non-Shutdown) | `ARCX_COORD_STATUS_RESOURCE_LIMIT (-4)` | `ARCX_ERR_RESOURCE_LIMIT (7)` | Pool-full (`active + bytes > 32 MiB`) returns `OK` + `*out_acquired = 0` |
-| `POISONING`/`POISONED`, `TRYLOCK_FAIL`, `SLEEP_FAIL`, `CLOCK_ERROR`, `SHUTDOWN_SLEEP_ERROR`, `RESET_REINIT_FAILED`, non-`EBUSY` destroy fail, unexpected `finish_finalize` CAS fail, `DRAINING` exiting Waiter, `zip_gate_busy == 0` double release, budget underflow, `in_flight_count == 0` corruption | `ARCX_COORD_STATUS_INTERNAL (-5)` | `ARCX_ERR_INTERNAL (70)` | Fail-closed |
+| `ARCX_COORD_CTRL_ERR_RESET_INIT_FAILED (-10)` (Reset `R2/R4`) | N/A (returns `arcx_coord_ctrl_status` directly) | Retryable `DESTROYED` (internal Option A Reset only) | `rc_*_destroy` preserved; caller may retry `reset_after_external_join()` sequentially |
+| `ARCX_COORD_LOCK_ERR_CTX_START_MISSING (-11)` (`CTX-C1` caller bug) | `ARCX_COORD_STATUS_INTERNAL (-5)` | `ARCX_ERR_INTERNAL (70)` | **NO `latch_poison()`**; distinct from real OS `CLOCK_FAIL (-10)` |
+| `POISONING`/`POISONED`, `TRYLOCK_FAIL`, `SLEEP_FAIL`, `CLOCK_ERROR`, `SHUTDOWN_SLEEP_ERROR`, `RESET_REINIT_FAILED (-11)`, non-`EBUSY` destroy fail, unexpected `finish_finalize` CAS fail, `DRAINING` exiting Waiter, `zip_gate_busy != 1u` corruption, budget underflow, `in_flight` invariant/count corruption | `ARCX_COORD_STATUS_INTERNAL (-5)` | `ARCX_ERR_INTERNAL (70)` | Fail-closed |
 
 ### 3.3 Core Subsystem Contracts Summary
 - **Permit & Begin/End Commit:** `ARCX_COORD_COMMIT_PERMIT_INIT` required; `owner != c` never clears `active`; Debug checks non-zero `arcx_plat_current_thread_uid()`; clearing happens strictly after validation and before `cas_seq` loop; `OK` leaves `cas_seq` as last memory access to `c`; `ERR_UNDERFLOW` latches poison and preserves `*out_post_state`.

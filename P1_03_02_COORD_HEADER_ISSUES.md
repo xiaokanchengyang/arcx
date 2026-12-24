@@ -1,8 +1,9 @@
 # ARCX P1-03-02 Coordinator Header Issue Register (`coord_internal.h`)
 
 - **Review Target:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h)
-- **Baseline HEAD:** `b69431eb03a684083c87853edd93b05462361493` (`b69431e`, `phase1-p1-03-02-prerequisites`)
-- **Latest CI:** Run #57 / `51568967945` / `8/8 SUCCESS` — **verifies existing Phase 1 build only; does NOT verify Coordinator implementation (zero `.c` files yet)**
+- **Baseline HEAD:** `a1c872801c7c220347abdbe14e5d4afb438235e7` (`a1c8728`, `phase1-p1-03-02-prerequisites`)
+- **Latest CI:** Run #58 / `51571960885` / `8/8 SUCCESS` @ `a1c8728` — **verifies existing Phase 1 build only; does NOT verify Coordinator implementation (zero `.c` files yet)**
+- **v1.1 Status:** Candidate v1.1 fixes applied per [`P1_03_02_COORD_V1_CHANGE_PROPOSAL.md`](P1_03_02_COORD_V1_CHANGE_PROPOSAL.md) (`V1E-H-01..05` FIXED, `V1E-M-01..08` FIXED, `V1E-M-09`/`CH-M-07` DEFERRED, `V1E-L-01..03` FIXED, `V1E-L-04` DEFERRED to 8.4 BM, `V1E-L-05` Linux PASS / Win `PENDING_USER_WINDOWS_TEST`); awaiting **Agent D** re-review (`P1_03_02_COORD_V11_REVIEW.md`).
 - **Phase 1 Status:** `FROZEN_FOR_INDEPENDENT_REVIEW` (zero `.c` files added; public API untouched; `ARCX_API_FROZEN = 0`; `EXPORT SYMBOLS = 30/30`)
 - **Summary Counts:**
   - **Critical:** `0` open / `0` total
@@ -45,7 +46,7 @@
 - **Category:** Cancel / Deadline Enforcement / Lock Safety
 - **Original Evidence:** Draft `coord_internal.h:587-593` accepted `const arcx_context *opt_ctx` and `uint32_t max_wait_ms` with no `ctx_start_ns` parameter. Because `arcx_context_check_checkpoint()` (`include/arcx/context.h:129-142`) skips deadline enforcement when `start_ns == 0`, `coord_state.c` could not enforce `CTX-C1` (fail-closed when `max_elapsed_ms > 0` and caller omits `start_ns`). Also omitted domain validation of `m`.
 - **Risk:** Silent deadline bypass under `opt_ctx->limits.max_elapsed_ms > 0`, or locking an unrelated mutex under a Coordinator permit.
-- **Resolution (Fixed):** Updated `arcx_coord_mutex_lock_or_poison()` signature in `coord_internal.h` §8 to take `uint64_t ctx_start_ns` (explicitly separated from local `max_wait_ms` lock budget) and require `m == &c->cache_mutex || m == &c->zip_gate_mutex` (else `ARCX_COORD_LOCK_ERR_INVALID_ARG`). Documented `CTX-C1` (`opt_ctx != NULL && max_elapsed_ms > 0 && ctx_start_ns == 0 -> ARCX_COORD_LOCK_ERR_CLOCK_FAIL`) and cancel precedence over deadline/clock fault (`T-CTX-10`).
+- **Resolution (Fixed; refined in v1.1 `V1E-H-02`):** Updated `arcx_coord_mutex_lock_or_poison()` signature in `coord_internal.h` §8 to take `uint64_t ctx_start_ns` (explicitly separated from local `max_wait_ms` lock budget) and require `m == &c->cache_mutex || m == &c->zip_gate_mutex` (else `ARCX_COORD_LOCK_ERR_INVALID_ARG`). In v1.1, `CTX-C1` maps to distinct **`ARCX_COORD_LOCK_ERR_CTX_START_MISSING (-11)`** (NO `latch_poison`), reserving `ARCX_COORD_LOCK_ERR_CLOCK_FAIL (-10)` exclusively for real OS clock faults; cancel precedence (`T-CTX-10`) runs first.
 
 ### `CH-H-04` — Unspecified `zip_gate_waiters == UINT32_MAX` Overflow Contract
 - **Severity:** High
@@ -71,7 +72,7 @@
 | `CH-M-02` | **FIXED** | `arcx_coord_shutdown()` omitted explicit rules for `c == NULL`, `CLOCK_ERROR` between Steps 0/1/2, `elapsed_ms >= 5000` (`remaining_ms` underflow / passing `0`), `SHUTDOWN_SLEEP_ERROR -> INTERNAL` (not `BUSY`, not `latch_poison`), and unexpected `finish_finalize(0/1)` CAS failure. | Frozen verbatim in `coord_internal.h` §9 docblock. |
 | `CH-M-03` | **FIXED** | `arcx_coord_zip_gate_acquire()` omitted `lock_max_wait_ms > ARCX_PLAT_WAIT_MAX_MS` rejection, `rem_ms` clamping (`<= min(lock_max_wait_ms, 5000u)`), `CTX-C1` vs OS clock fault distinction, Waiter clock-fault bypass of `cleanup_waiter:`, and `unlock() != 0` inside both `pred == true` and `cleanup_waiter:`. | Frozen verbatim in `coord_internal.h` §10 docblock. |
 | `CH-M-04` | **FIXED** | `arcx_coord_in_flight_release()` omitted stale-epoch/not-found no-op contract, `in_flight_count == 0` corruption guard, and explicit warning that `cache_key_hash` alone cannot be used for equality in `8.4` Backend Manager. | Frozen verbatim in `coord_internal.h` §10 docblock. |
-| `CH-M-05` | **FIXED** | `arcx_coord_zip_gate_release()` and `arcx_coord_sf_budget_wait_step()` omitted `c == NULL`, `out_seq_changed == NULL`, `slice_ms > 5u`, and `zip_gate_busy == 0` double-release contracts. | Frozen verbatim in `coord_internal.h` §10 docblock. |
+| `CH-M-05` | **FIXED** | `arcx_coord_zip_gate_release()` and `arcx_coord_sf_budget_wait_step()` omitted `c == NULL`, `out_seq_changed == NULL`, `slice_ms > 5u`, and `zip_gate_busy != 1u` (double release / corruption) contracts. | Frozen verbatim in `coord_internal.h` §10 docblock (v1.1 tightened `== 0` to `!= 1u`). |
 | `CH-M-06` | **FIXED** | `begin_commit()` / `end_commit()` / `publish_gate()` needed exact edge clarifications (`allow_draining` boolean normalization, Debug `thread_uid == 0u` fail-closed, `*out_post_state` untouched on error, `ERR_UNDERFLOW` calls `latch_poison` while `OK` guarantees `cas_seq` is last access to `c`, full 8-state table for `publish_gate`, private `ARCX_COORD_STATUS_BUSY` non-cast rule). | Frozen verbatim in `coord_internal.h` §2 and §8 docblocks. |
 | `CH-M-07` | **DEFERRED (TRACKED)** | Pre-existing `src/libarcx/platform/platform.h:219,225` test hooks (`arcx_plat_set_monotonic_hook_for_test`, `arcx_plat_set_random_hook_for_test`) are declared outside `#if defined(ARCX_INTERNAL_TESTS)`. | **Decision: DEFER.** Not introduced by `coord_internal.h`; symbols are hidden from shared library exports (`30/30` via `libarcx.map` and `C_VISIBILITY_PRESET hidden`). Modifying `platform.h` is outside Phase 1 scope and should be tracked in a dedicated `platform.h` hygiene cleanup after Coordinator acceptance (requires re-running `8.1` tests). |
 
