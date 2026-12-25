@@ -224,11 +224,10 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
 
     rem_ms = cap_ms;
     if (cap_ms > 0u) {
-        /* E-M-03: preserve T-CTX-10 cancel precedence immediately after wake. */
+        /* E-M-03 / IR-L-01: preserve T-CTX-10 cancel precedence before registration. */
         if (opt_ctx != NULL && arcx_context_is_cancelled(opt_ctx) != 0) {
             coord_waiter_end_commit(c, &p);
-            exit_rc = ARCX_COORD_STATUS_CANCELLED;
-            goto cleanup_waiter;
+            return ARCX_COORD_STATUS_CANCELLED;
         }
 
         if (!coord_calc_local_rem_ms(cap_ms, local_start_ns, &rem_ms, &clock_fault)) {
@@ -337,14 +336,7 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
                 goto cleanup_waiter;
             }
 
-            /* E-M-03: preserve T-CTX-10 cancel precedence immediately after wake. */
-        if (opt_ctx != NULL && arcx_context_is_cancelled(opt_ctx) != 0) {
-            coord_waiter_end_commit(c, &p);
-            exit_rc = ARCX_COORD_STATUS_CANCELLED;
-            goto cleanup_waiter;
-        }
-
-        if (!coord_calc_local_rem_ms(cap_ms, local_start_ns, &rem_ms, &clock_fault)) {
+            if (!coord_calc_local_rem_ms(cap_ms, local_start_ns, &rem_ms, &clock_fault)) {
                 if (clock_fault != 0) {
                     (void)arcx_coord_latch_poison(c);
                     return ARCX_COORD_STATUS_INTERNAL;

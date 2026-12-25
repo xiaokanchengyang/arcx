@@ -359,6 +359,15 @@ if(ARCX_BUILD_TESTS)
     arcx_add_p1_02b_internal_test(test_coord_budget P1_03_02_CoordBudget "tests/unit/test_coord_budget.c")
     target_compile_definitions(test_coord_budget PRIVATE ARCX_INTERNAL_TESTS)
     set_tests_properties(P1_03_02_CoordBudget PROPERTIES TIMEOUT 60)
+
+    # T-SYNC-12 Automated Coordinator Static Audit (cross-platform pure CMake)
+    add_test(
+        NAME P1_03_02_CoordStaticAudit
+        COMMAND "${CMAKE_COMMAND}"
+            "-DARCX_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/test_coord_static_audit.cmake"
+    )
+    set_tests_properties(P1_03_02_CoordStaticAudit PROPERTIES TIMEOUT 15)
 endif()
 
 if(ARCX_ENABLE_LIBARCHIVE AND BUILD_TESTING)
