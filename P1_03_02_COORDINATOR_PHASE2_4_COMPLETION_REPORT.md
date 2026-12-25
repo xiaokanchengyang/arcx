@@ -41,29 +41,34 @@
 
 ---
 
-## 3. Linux Build, Test, Sanitizer & ABI Matrix (**114/114 CTest Executions PASS**)
+## 3. Cross-Platform Build, Test, Sanitizer & ABI Matrix (**190/190 CTest Executions PASS**)
 
 All builds used `-DARCX_WARNINGS_AS_ERRORS=ON` (0 warnings, 0 errors), Ninja, and `ARCX_ENABLE_LIBARCHIVE=OFF` (`19` CTest targets total):
 
-| Toolchain / Build Config | CTest Result | Duration | ELF Exports |
+| Toolchain / Build Config | CTest Result | Duration | ABI Exports |
 |---|---|---:|---|
-| Linux **GCC `16.2.1`** Debug | **19/19 PASS** | 11.59 s | **30/30 exact match** |
-| Linux **GCC `16.2.1`** Release | **19/19 PASS** | 10.87 s | **30/30 exact match** |
-| Linux **Clang `23.1.7`** Debug | **19/19 PASS** | 11.04 s | **30/30 exact match** |
-| Linux **Clang `23.1.7`** Release | **19/19 PASS** | 11.09 s | **30/30 exact match** |
+| Linux **GCC `16.2.1`** Debug | **19/19 PASS** | 11.59 s | ELF **30/30 exact match** |
+| Linux **GCC `16.2.1`** Release | **19/19 PASS** | 10.87 s | ELF **30/30 exact match** |
+| Linux **Clang `23.1.7`** Debug | **19/19 PASS** | 11.04 s | ELF **30/30 exact match** |
+| Linux **Clang `23.1.7`** Release | **19/19 PASS** | 11.09 s | ELF **30/30 exact match** |
 | Linux **Clang `23.1.7`** **`ASan + UBSan`** (`detect_leaks=1:halt_on_error=1`) | **19/19 PASS** | 11.65 s | — |
 | Linux **Clang `23.1.7`** **Zero-Suppression `TSan`** (`halt_on_error=1:second_deadlock_stack=1`) | **19/19 PASS** | 16.93 s | — |
+| Windows x64 **MSVC `19.52.37032`** Debug (`PORTABLE`, @ `90f0877`) | **19/19 PASS** | 12.37 s | PE **30/30 exact match** |
+| Windows x64 **MSVC `19.52.37032`** Release (`PORTABLE`, @ `90f0877`) | **19/19 PASS** | 12.75 s | PE **30/30 exact match** |
+| Windows x64 **Clang `23.1.7`** Debug (`PORTABLE`, @ `90f0877`) | **19/19 PASS** | 12.63 s | PE **30/30 exact match** |
+| Windows x64 **Clang `23.1.7`** Release (`PORTABLE`, @ `90f0877`) | **19/19 PASS** | 13.00 s | PE **30/30 exact match** |
 
-### Per-Test Coordinator Timings (GCC Debug / Clang Zero-Suppression TSan)
-- `P1_03_02_CoordState`: `10.02 s` / `10.18 s`
-- `P1_03_02_CoordShutdown`: `0.05 s` / `0.08 s`
-- `P1_03_02_CoordWaiter`: `0.08 s` / `0.14 s`
-- `P1_03_02_CoordZipGate`: `0.04 s` / `0.12 s`
-- `P1_03_02_CoordBudget`: `0.03 s` / `0.24 s`
+### Per-Test Coordinator Timings (Linux & Windows x64)
 
-### Cross-Platform Status (Honest Reporting — Zero Fake `PASS`)
-- **Windows x64 MSVC Debug / Release + PE `30/30`:** **`PENDING_CI_OR_USER_TEST`** *(not yet run on these new `.c`/test files; previous `v1.1` header-only check passed 12/12 @ `5df40cb`)*
-- **Windows x64 `clang-cl` / Clang Debug / Release + PE `30/30`:** **`PENDING_CI_OR_USER_TEST`**
+| Test | Linux GCC Dbg | Linux Clang TSan | Win MSVC Dbg | Win MSVC Rel | Win Clang Dbg | Win Clang Rel |
+|---|---:|---:|---:|---:|---:|---:|
+| `P1_03_02_CoordState` | 10.02 s | 10.18 s | 10.05 s | 10.10 s | 10.09 s | 10.13 s |
+| `P1_03_02_CoordShutdown` | 0.05 s | 0.08 s | 0.18 s | 0.21 s | 0.22 s | 0.22 s |
+| `P1_03_02_CoordWaiter` | 0.08 s | 0.14 s | 0.17 s | 0.20 s | 0.21 s | 0.21 s |
+| `P1_03_02_CoordZipGate` | 0.04 s | 0.12 s | 0.14 s | 0.16 s | 0.16 s | 0.18 s |
+| `P1_03_02_CoordBudget` | 0.03 s | 0.24 s | 0.12 s | 0.18 s | 0.19 s | 0.16 s |
+
+### Remaining Unexecuted Platforms (Honest Reporting — Zero Fake `PASS`)
 - **Windows `TSan`:** **`NOT_SUPPORTED / NOT_RUN`**
 - **Windows ARM64 (`/std:c11 /volatile:iso`):** **`NOT_RUN`**
 - **Linux GCC Sanitizers:** **`NOT_RUN` in `ci.yml`** (guarded by `if: matrix.cc == 'clang'`)
