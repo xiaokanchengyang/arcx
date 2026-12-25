@@ -1135,7 +1135,14 @@ static void test_lock_or_poison(void) {
               ARCX_COORD_LOCK_OK);
         CHECK(arcx_plat_mutex_unlock(&c->cache_mutex) == 0);
         CHECK(arcx_coord_end_commit(c, &pc, NULL) == ARCX_COORD_CTRL_OK);
-        CHECK(arcx_coord_shutdown(c) == ARCX_COORD_STATUS_OK);
+        /* Already in DRAINING: Shutdown reports BUSY (concurrent drain). */
+        CHECK(arcx_coord_shutdown(c) == ARCX_COORD_STATUS_BUSY);
+        CHECK(arcx_coord_begin_finalize(c) == ARCX_COORD_CTRL_OK);
+        CHECK(arcx_plat_mutex_destroy(&c->cache_mutex) == 0);
+        CHECK(arcx_plat_mutex_destroy(&c->zip_gate_mutex) == 0);
+        c->cache_life = ARCX_MUTEX_LIFE_DESTROYED;
+        c->zip_gate_life = ARCX_MUTEX_LIFE_DESTROYED;
+        CHECK(arcx_coord_finish_finalize(c, 1) == ARCX_COORD_CTRL_OK);
     }
 
     /* SLEEP_FAIL returns without poisoning */

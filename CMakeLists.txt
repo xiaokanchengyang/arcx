@@ -60,6 +60,9 @@ set(ARCX_LIB_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/core/json_writer.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/path/arcx_path.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/path/collision_key.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/coord/coord_state.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/coord/coord_shutdown.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/libarcx/coord/coord_waiter.c"
 )
 
 if(WIN32)
@@ -335,6 +338,27 @@ if(ARCX_BUILD_TESTS)
     arcx_add_p1_02b_internal_test(test_context_checkpoint P1_03_02_ContextCheckpoint "tests/unit/test_context_checkpoint.c")
     target_compile_definitions(test_context_checkpoint PRIVATE ARCX_INTERNAL_TESTS)
     set_tests_properties(P1_03_02_ContextCheckpoint PROPERTIES TIMEOUT 30)
+
+    # P1-03-02 Coordinator Phase 2-4 Internal White-Box Suites (v1.1 frozen, zero ABI impact)
+    arcx_add_p1_02b_internal_test(test_coord_state P1_03_02_CoordState "tests/unit/test_coord_state.c")
+    target_compile_definitions(test_coord_state PRIVATE ARCX_INTERNAL_TESTS)
+    set_tests_properties(P1_03_02_CoordState PROPERTIES TIMEOUT 60)
+
+    arcx_add_p1_02b_internal_test(test_coord_shutdown P1_03_02_CoordShutdown "tests/unit/test_coord_shutdown.c")
+    target_compile_definitions(test_coord_shutdown PRIVATE ARCX_INTERNAL_TESTS)
+    set_tests_properties(P1_03_02_CoordShutdown PROPERTIES TIMEOUT 120)
+
+    arcx_add_p1_02b_internal_test(test_coord_waiter P1_03_02_CoordWaiter "tests/unit/test_coord_waiter.c")
+    target_compile_definitions(test_coord_waiter PRIVATE ARCX_INTERNAL_TESTS)
+    set_tests_properties(P1_03_02_CoordWaiter PROPERTIES TIMEOUT 60)
+
+    arcx_add_p1_02b_internal_test(test_coord_zip_gate P1_03_02_CoordZipGate "tests/unit/test_coord_zip_gate.c")
+    target_compile_definitions(test_coord_zip_gate PRIVATE ARCX_INTERNAL_TESTS)
+    set_tests_properties(P1_03_02_CoordZipGate PROPERTIES TIMEOUT 60)
+
+    arcx_add_p1_02b_internal_test(test_coord_budget P1_03_02_CoordBudget "tests/unit/test_coord_budget.c")
+    target_compile_definitions(test_coord_budget PRIVATE ARCX_INTERNAL_TESTS)
+    set_tests_properties(P1_03_02_CoordBudget PROPERTIES TIMEOUT 60)
 endif()
 
 if(ARCX_ENABLE_LIBARCHIVE AND BUILD_TESTING)

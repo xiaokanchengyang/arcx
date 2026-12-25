@@ -566,9 +566,9 @@ arcx_coord_status arcx_coord_shutdown(struct arcx_backend_coordinator *c) {
         if (arcx_coord_finish_finalize(c, 0) != ARCX_COORD_CTRL_OK) {
             return ARCX_COORD_STATUS_INTERNAL;
         }
-        return is_posix_ebusy(&fail_diag)
-            ? ARCX_COORD_STATUS_BUSY
-            : ARCX_COORD_STATUS_INTERNAL;
+        /* E-L-03: match repeat-call sticky mapping. */
+        (void)fail_diag;
+        return map_quarantined_status(c);
     }
 
     if (shutdown_destroy_one(c, second_role, &fail_diag) != 0) {
@@ -579,9 +579,8 @@ arcx_coord_status arcx_coord_shutdown(struct arcx_backend_coordinator *c) {
         if (arcx_coord_finish_finalize(c, 0) != ARCX_COORD_CTRL_OK) {
             return ARCX_COORD_STATUS_INTERNAL;
         }
-        return is_posix_ebusy(&fail_diag)
-            ? ARCX_COORD_STATUS_BUSY
-            : ARCX_COORD_STATUS_INTERNAL;
+        (void)fail_diag;
+        return map_quarantined_status(c);
     }
 
     if (arcx_coord_finish_finalize(c, 1) != ARCX_COORD_CTRL_OK) {
@@ -656,6 +655,12 @@ static int reset_init_mutex(
             }
         }
     } else if (rc != ARCX_PLAT_INIT_OK) {
+#if defined(ARCX_INTERNAL_TESTS)
+        /* E-M-02: model Branch B live-rollback-failed initialized==1 on synthetic -2. */
+        if (rc == ARCX_PLAT_INIT_ERR_LIVE_ROLLBACK_FAILED) {
+            m->initialized = 1u;
+        }
+#endif
         c->reset_diag.primary_init_error.mutex_role = role;
         c->reset_diag.primary_init_error.rc = (int32_t)rc;
         c->reset_diag.primary_init_error.domain = dom;

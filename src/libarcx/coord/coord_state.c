@@ -117,6 +117,7 @@ static arcx_coord_destroy_order g_coord_destroy_order =
     ARCX_COORD_DESTROY_ORDER_CACHE_FIRST;
 static arcx_coord_mutex_fault_fn g_coord_mutex_fault_hook = NULL;
 static void *g_coord_mutex_fault_user_data = NULL;
+static arcx_plat_atomic_u32 g_coord_fault_ordinals[3][3];
 
 static ARCX_THREAD_LOCAL arcx_coord_thread_clock_fn g_coord_thread_clock_hook = NULL;
 static ARCX_THREAD_LOCAL void *g_coord_thread_clock_user_data = NULL;
@@ -165,11 +166,17 @@ int arcx_coord_maybe_mutex_fault_internal(
     arcx_os_error_domain *out_domain,
     int64_t *out_os_code
 ) {
+    uint32_t ordinal = call_ordinal;
+    if ((uint32_t)role < 3u && (uint32_t)phase < 3u) {
+        /* E-M-01: monotonic per-(role, phase) ordinal starting at 0. */
+        uint32_t next_ord = arcx_plat_atomic_u32_inc_seq(&g_coord_fault_ordinals[role][phase]);
+        ordinal = next_ord - 1u;
+    }
     if (g_coord_mutex_fault_hook != NULL) {
         return g_coord_mutex_fault_hook(
             role,
             phase,
-            call_ordinal,
+            ordinal,
             out_rc,
             out_domain,
             out_os_code,
@@ -926,8 +933,15 @@ void arcx_coord_set_mutex_fault_hook_for_test(
     arcx_coord_mutex_fault_fn fn,
     void *user_data
 ) {
+    size_t r;
+    size_t p;
     g_coord_mutex_fault_hook = fn;
     g_coord_mutex_fault_user_data = user_data;
+    for (r = 0u; r < 3u; ++r) {
+        for (p = 0u; p < 3u; ++p) {
+            arcx_coord_u32_store_cas_seq(&g_coord_fault_ordinals[r][p], 0u);
+        }
+    }
 }
 
 void arcx_coord_set_thread_clock_hook_for_test(

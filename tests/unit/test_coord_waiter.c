@@ -490,12 +490,17 @@ static void test_w1_and_v11_m01(void) {
         CHECK(test_thread_start(&wt, waiter_fn, &wa) == 0);
         CHECK(wait_flag_until_nonzero(&g.hit, TEST_WATCHDOG_MS) == 1);
 
-        /* Hold zip_gate_mutex briefly so retry trylock times out cleanly */
+        /* Hold zip_gate_mutex until waiter times out and hits cleanup_waiter:, then unlock! */
+        pause_gate cg;
+        pause_gate_init(&cg, c, ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT);
         CHECK(arcx_plat_mutex_trylock(&c->zip_gate_mutex) == ARCX_PLAT_TRYLOCK_ACQUIRED);
+        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &cg);
         arcx_plat_atomic_u32_inc_seq(&g.release);
+        CHECK(wait_flag_until_nonzero(&cg.hit, TEST_WATCHDOG_MS) == 1);
+        CHECK(arcx_plat_mutex_unlock(&c->zip_gate_mutex) == 0);
+        arcx_plat_atomic_u32_inc_seq(&cg.release);
         int wrc = -1;
         CHECK(test_thread_join(&wt, &wrc) == 0 && wrc == 0);
-        CHECK(arcx_plat_mutex_unlock(&c->zip_gate_mutex) == 0);
         arcx_coord_set_pause_hook_for_test(NULL, NULL);
 
         CHECK(wa.rc == ARCX_COORD_STATUS_RESOURCE_LIMIT);
@@ -564,9 +569,11 @@ static void test_w2_w3_q5(void) {
         arcx_backend_coordinator *c = alloc_coord();
         CHECK(arcx_coord_zip_gate_acquire(c, NULL, 0u, 1000u) == ARCX_COORD_STATUS_OK);
 
-        pause_gate g;
-        pause_gate_init(&g, c, ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT);
-        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &g);
+        pause_gate rg;
+        pause_gate_init(&rg, c, ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP);
+        pause_gate cg;
+        pause_gate_init(&cg, c, ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT);
+        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &rg);
 
         arcx_context *ctx = make_ctx(0u);
         w_arg wa;
@@ -574,11 +581,15 @@ static void test_w2_w3_q5(void) {
         wa.c = c;
         wa.ctx = ctx;
         wa.wait_ms = ARCX_COORD_LOCK_MAX_WAIT_MS;
-        arcx_context_request_cancel(ctx);
 
         test_thread wt;
         CHECK(test_thread_start(&wt, waiter_fn, &wa) == 0);
-        CHECK(wait_flag_until_nonzero(&g.hit, TEST_WATCHDOG_MS) == 1);
+        CHECK(wait_flag_until_nonzero(&rg.hit, TEST_WATCHDOG_MS) == 1);
+
+        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &cg);
+        arcx_context_request_cancel(ctx);
+        arcx_plat_atomic_u32_inc_seq(&rg.release);
+        CHECK(wait_flag_until_nonzero(&cg.hit, TEST_WATCHDOG_MS) == 1);
 
         arcx_coord_reset_waiter_deltas_for_test(c);
         CHECK(arcx_coord_begin_drain(c) == ARCX_COORD_CTRL_OK);
@@ -586,7 +597,7 @@ static void test_w2_w3_q5(void) {
               ARCX_COORD_CTRL_OK);
         CHECK(arcx_coord_try_quarantine(c) == ARCX_COORD_CTRL_OK);
 
-        arcx_plat_atomic_u32_inc_seq(&g.release);
+        arcx_plat_atomic_u32_inc_seq(&cg.release);
         int wrc = -1;
         CHECK(test_thread_join(&wt, &wrc) == 0 && wrc == 0);
         arcx_coord_set_pause_hook_for_test(NULL, NULL);
@@ -607,9 +618,11 @@ static void test_w2_w3_q5(void) {
         arcx_backend_coordinator *c = alloc_coord();
         CHECK(arcx_coord_zip_gate_acquire(c, NULL, 0u, 1000u) == ARCX_COORD_STATUS_OK);
 
-        pause_gate g;
-        pause_gate_init(&g, c, ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT);
-        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &g);
+        pause_gate rg;
+        pause_gate_init(&rg, c, ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP);
+        pause_gate cg;
+        pause_gate_init(&cg, c, ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT);
+        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &rg);
 
         arcx_context *ctx = make_ctx(0u);
         w_arg wa;
@@ -617,11 +630,15 @@ static void test_w2_w3_q5(void) {
         wa.c = c;
         wa.ctx = ctx;
         wa.wait_ms = ARCX_COORD_LOCK_MAX_WAIT_MS;
-        arcx_context_request_cancel(ctx);
 
         test_thread wt;
         CHECK(test_thread_start(&wt, waiter_fn, &wa) == 0);
-        CHECK(wait_flag_until_nonzero(&g.hit, TEST_WATCHDOG_MS) == 1);
+        CHECK(wait_flag_until_nonzero(&rg.hit, TEST_WATCHDOG_MS) == 1);
+
+        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &cg);
+        arcx_context_request_cancel(ctx);
+        arcx_plat_atomic_u32_inc_seq(&rg.release);
+        CHECK(wait_flag_until_nonzero(&cg.hit, TEST_WATCHDOG_MS) == 1);
 
         arcx_coord_reset_waiter_deltas_for_test(c);
         arcx_coord_commit_permit hold = ARCX_COORD_COMMIT_PERMIT_INIT;
@@ -629,7 +646,7 @@ static void test_w2_w3_q5(void) {
         CHECK(arcx_coord_latch_poison(c) == ARCX_COORD_CTRL_OK);
         CHECK(arcx_coord_get_state_for_test(c) == ARCX_COORD_POISONING);
 
-        arcx_plat_atomic_u32_inc_seq(&g.release);
+        arcx_plat_atomic_u32_inc_seq(&cg.release);
         int wrc = -1;
         CHECK(test_thread_join(&wt, &wrc) == 0 && wrc == 0);
         arcx_coord_set_pause_hook_for_test(NULL, NULL);
@@ -799,7 +816,14 @@ static void test_sf_budget_wait_step(void) {
     CHECK(arcx_coord_sf_budget_wait_step(c, 0u, NULL, 0u, 0u, &changed) ==
           ARCX_COORD_STATUS_INTERNAL);
     CHECK(changed == 0);
-    CHECK(arcx_coord_shutdown(c) == ARCX_COORD_STATUS_OK);
+    /* Already in DRAINING: Shutdown reports BUSY, then finalize cleanly. */
+    CHECK(arcx_coord_shutdown(c) == ARCX_COORD_STATUS_BUSY);
+    CHECK(arcx_coord_begin_finalize(c) == ARCX_COORD_CTRL_OK);
+    CHECK(arcx_plat_mutex_destroy(&c->cache_mutex) == 0);
+    CHECK(arcx_plat_mutex_destroy(&c->zip_gate_mutex) == 0);
+    c->cache_life = ARCX_MUTEX_LIFE_DESTROYED;
+    c->zip_gate_life = ARCX_MUTEX_LIFE_DESTROYED;
+    CHECK(arcx_coord_finish_finalize(c, 1) == ARCX_COORD_CTRL_OK);
 }
 
 /* ==========================================================================

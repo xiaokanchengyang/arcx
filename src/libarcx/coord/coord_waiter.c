@@ -187,6 +187,7 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
     uint32_t rem_ms;
     int clock_fault = 0;
     int registered = 0;
+    int just_registered = 0;
     int became_zero = 0;
 
     if (c == NULL || lock_max_wait_ms > ARCX_PLAT_WAIT_MAX_MS) {
@@ -223,6 +224,13 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
 
     rem_ms = cap_ms;
     if (cap_ms > 0u) {
+        /* E-M-03: preserve T-CTX-10 cancel precedence immediately after wake. */
+        if (opt_ctx != NULL && arcx_context_is_cancelled(opt_ctx) != 0) {
+            coord_waiter_end_commit(c, &p);
+            exit_rc = ARCX_COORD_STATUS_CANCELLED;
+            goto cleanup_waiter;
+        }
+
         if (!coord_calc_local_rem_ms(cap_ms, local_start_ns, &rem_ms, &clock_fault)) {
             if (clock_fault != 0) {
                 (void)arcx_coord_latch_poison(c);
@@ -289,10 +297,10 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
 #endif
             c->zip_gate_waiters++;
             registered = 1;
+            just_registered = 1;
 #if defined(ARCX_INTERNAL_TESTS)
             coord_cnt_inc(&c->test_cnt.shared_write_count);
             coord_cnt_inc(&c->test_cnt.waiter_shared_writes);
-            coord_pause(ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP, c);
 #endif
         }
 
@@ -306,6 +314,14 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
         coord_cnt_inc(&c->test_cnt.zip_unlock_count);
 #endif
         coord_waiter_end_commit(c, &p);
+
+        /* E-M-04: fire REGISTERED_BEFORE_FIRST_SLEEP with 0 locks & 0 permits held. */
+        if (just_registered != 0) {
+            just_registered = 0;
+#if defined(ARCX_INTERNAL_TESTS)
+            coord_pause(ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP, c);
+#endif
+        }
 
         for (;;) {
 #if defined(ARCX_INTERNAL_TESTS)
@@ -321,7 +337,14 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
                 goto cleanup_waiter;
             }
 
-            if (!coord_calc_local_rem_ms(cap_ms, local_start_ns, &rem_ms, &clock_fault)) {
+            /* E-M-03: preserve T-CTX-10 cancel precedence immediately after wake. */
+        if (opt_ctx != NULL && arcx_context_is_cancelled(opt_ctx) != 0) {
+            coord_waiter_end_commit(c, &p);
+            exit_rc = ARCX_COORD_STATUS_CANCELLED;
+            goto cleanup_waiter;
+        }
+
+        if (!coord_calc_local_rem_ms(cap_ms, local_start_ns, &rem_ms, &clock_fault)) {
                 if (clock_fault != 0) {
                     (void)arcx_coord_latch_poison(c);
                     return ARCX_COORD_STATUS_INTERNAL;
@@ -357,6 +380,13 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
                 break;
             }
             coord_waiter_end_commit(c, &p);
+        }
+
+        /* E-M-03: preserve T-CTX-10 cancel precedence immediately after wake. */
+        if (opt_ctx != NULL && arcx_context_is_cancelled(opt_ctx) != 0) {
+            coord_waiter_end_commit(c, &p);
+            exit_rc = ARCX_COORD_STATUS_CANCELLED;
+            goto cleanup_waiter;
         }
 
         if (!coord_calc_local_rem_ms(cap_ms, local_start_ns, &rem_ms, &clock_fault)) {
@@ -804,7 +834,10 @@ arcx_coord_status arcx_coord_budget_try_reserve(
         if (arcx_coord_begin_commit(c, 0, &p) != ARCX_COORD_CTRL_OK) {
             return ARCX_COORD_STATUS_INTERNAL;
         }
-        (void)arcx_coord_end_commit(c, &p, NULL);
+        if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+            *out_acquired = 0;
+            return ARCX_COORD_STATUS_INTERNAL;
+        }
         *out_acquired = 1;
         return ARCX_COORD_STATUS_OK;
     }
@@ -885,8 +918,11 @@ arcx_coord_status arcx_coord_budget_try_reserve(
     coord_cnt_inc(&c->test_cnt.cache_unlock_count);
     coord_pause(ARCX_COORD_PAUSE_BEFORE_END_COMMIT, c);
 #endif
+    if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+        *out_acquired = 0;
+        return ARCX_COORD_STATUS_INTERNAL;
+    }
     *out_acquired = 1;
-    (void)arcx_coord_end_commit(c, &p, NULL);
     return ARCX_COORD_STATUS_OK;
 }
 

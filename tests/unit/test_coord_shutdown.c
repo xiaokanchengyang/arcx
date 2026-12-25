@@ -1119,6 +1119,7 @@ static void test_sd_reset_r1_to_r9(void) {
         pf_reset();
         arcx_plat_atomic_u32_init(&g_pf.mutex_init_skip, 1u); /* let cache init succeed */
         arcx_plat_atomic_u32_init(&g_pf.mutex_init_err, (uint32_t)EAGAIN);
+        arcx_plat_atomic_u32_init(&g_pf.mutex_attr_destroy_skip, 1u); /* let cache attr_destroy succeed */
         arcx_plat_atomic_u32_init(&g_pf.mutex_attr_destroy_err, (uint32_t)EIO);
         arcx_plat_atomic_u32_init(&g_pf.mutex_destroy_err, (uint32_t)EBUSY);
         arcx_plat_set_sync_fault_hook_for_test(pf_cb);
