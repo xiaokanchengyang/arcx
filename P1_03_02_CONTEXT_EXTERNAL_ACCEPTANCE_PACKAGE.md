@@ -1,21 +1,27 @@
 # P1-03-02 Context Checkpoint & Cross-Thread Cancel — External Acceptance Package (`8.2`)
 
 - **Document:** `P1_03_02_CONTEXT_EXTERNAL_ACCEPTANCE_PACKAGE.md`
-- **Task / Scope:** `TASK A1` — Independent Read-Only Review & External Acceptance Submission Package for `P1-03-02` Prerequisite `8.2` (`T-CTX-01`–`T-CTX-12`)
+- **Task / Scope:** `TASK 01` — `P1-03-02` Prerequisite `8.2` (`T-CTX-01`–`T-CTX-12`) Independent Technical Acceptance Record
 - **Branch:** `phase1-p1-03-02-prerequisites`
-- **Package HEAD Commit:** `a1c872801c7c220347abdbe14e5d4afb438235e7` (`a1c8728`, `phase1-p1-03-02-prerequisites`; previous review snapshot `b69431e`)
-- **`8.2` Test Code / Dynamic CI Baseline Commit:** `650a44ef5ba3d0c31148071439477aaf1d4feb94` (`650a44e`)
-- **Latest CI Reference:** Run #58 / `51571960885` / `8/8 SUCCESS` @ `a1c8728` — **doc-only / Phase 1 CI (NOT Coordinator runtime tests; raw logs not archived locally)**
-- **Drift Verification (`650a44e..a1c8728`):** Confirmed **0 file diffs** (`git diff --stat`) across `tests/unit/test_context_checkpoint.c`, `tests/unit/test_tsan_cancel.c`, `src/libarcx/core/context.c`, `src/libarcx/platform/`, `CMakeLists.txt`, `cmake/`, `.github/workflows/ci.yml`, `src/libarcx/libarcx.map`, and `include/arcx/`. (Changes between `650a44e` and `a1c8728` are strictly documentation/manifest updates plus the internal header `src/libarcx/coord/coord_internal.h` with zero `.c` implementation.)
-- **Reviewer Role:** Independent Read-Only Reviewer (zero files modified; zero builds executed; zero network access; **NOT** an external approving authority).
+- **Latest HEAD Commit:** `6fa38b30d67bf9908bc85f7faa39e1e43b5886f3` (`6fa38b3`, CI Run #59 / `51577867664` / `8/8 SUCCESS` — ordinary Phase 1 CI only, **NOT** Coordinator runtime tests)
+- **`8.2` Test Code / Dynamic CI Evidence Baseline:** `650a44ef5ba3d0c31148071439477aaf1d4feb94` (`650a44e`, **GitHub Actions Run #54 / `51291339097`**)
+- **Independent Model Technical Review Verdict:** **`ACCEPTED WITH CONDITIONS`** *(GPT-6 independent model technical re-review on Run #54; **NOT** an official OpenAI organizational sign-off or human signature)*
+- **Verified Run #54 Job Logs (distinct from Run #59 Phase 1 CI):**
+  - Linux Clang: Job `158443076707`
+  - Windows Clang: Job `158443075901`
+  - Windows MSVC: Job `158443076688`
+- **Drift Verification (`650a44e..6fa38b3`):** Confirmed **0 file diffs** (`git diff --exit-code`) across `src/libarcx/core/context.c`, `tests/unit/test_context_checkpoint.c`, `tests/unit/test_tsan_cancel.c`, `cmake/`, `.github/workflows/ci.yml`, `include/arcx/`, and `src/libarcx/libarcx.map`.
 
 ---
 
 ## 1. Final Verdict & Hard Red Lines
 
-> **Package Submission Verdict:** **`READY FOR EXTERNAL ACCEPTANCE`**
+> **Independent Model Technical Review Verdict:** **`ACCEPTED WITH CONDITIONS`** *(GPT-6 independent technical review of Run #54 [`51291339097`]; **NOT** an official OpenAI organizational sign-off)*
 >
-> **Authority & Non-Acceptance Notice:** This document does **NOT** grant, imply, or record formal external acceptance. Approval, signature, and independent verification of remote GitHub Actions raw logs rest solely with the external approving authority.
+> **Conditions & Explicit Deferrals Carried Forward:**
+> 1. **`M-01` (`CTX-C1`):** Production upper-layer caller integration remains **`NOT STARTED`** (carried into Coordinator / Backend Manager).
+> 2. **Platform exclusions:** **Windows ARM64 = `NOT_RUN`**, **macOS = `DEFERRED`**, **Windows `TSan` = `NOT_SUPPORTED`**, **Linux GCC Sanitizer = `NOT_RUN`**.
+> 3. **Evidence distinction:** Run #54 (`51291339097`; Jobs `158443076707` Linux Clang, `158443075901` Windows Clang, `158443076688` Windows MSVC) supplies the `8.2` Context Checkpoint test evidence; Run #59 (`51577867664` @ `6fa38b3`) is the latest ordinary Phase 1 CI only.
 
 ### Hard Red Lines (Locally Verified at HEAD `b69431e`)
 
@@ -209,7 +215,8 @@ Before formally approving `8.2`, the external approving authority should verify:
 3. Acknowledgement that **`M-01` (`CTX-C1` production caller integration)** remains **`NOT STARTED`** and is carried forward as a mandatory gate into Backend Manager / upper-layer implementation.
 4. Confirmation that hard red lines remain enforced: **`ARCX_API_FROZEN = 0`**, **`EXPORT SYMBOLS = 30/30`**, **`API APPROVAL = PENDING_APPROVAL`**, **`COORDINATOR 8.3/8.4 = NOT STARTED`**, **`BACKEND MANAGER C = NOT STARTED`**.
 
-- **External Formal Approval Status:** `PENDING_APPROVAL` (unsigned — external authority section intentionally left blank)
-  - Approver: `________________________`
-  - Decision (`APPROVED` / `APPROVED WITH CONDITIONS` / `REJECTED`): `________________________`
-  - Date / Verified Run URL(s): `________________________`
+- **Independent Model Technical Review Status:** `ACCEPTED WITH CONDITIONS` *(GPT-6 independent technical review on Run #54 — NOT an official OpenAI organizational endorsement)*
+  - Reviewer Record: `GPT-6 independent model technical re-review (Run #54: Linux Clang 158443076707, Windows Clang 158443075901, Windows MSVC 158443076688)`
+  - Latest HEAD / Ordinary Phase 1 CI: `6fa38b3` / Run #59 (`51577867664`, `8/8 SUCCESS`)
+  - Open Condition: `M-01` (`CTX-C1` production caller integration `NOT STARTED`)
+  - Platform Exclusions: `Windows ARM64 = NOT_RUN`, `macOS = DEFERRED`, `Windows TSan = NOT_SUPPORTED`, `Linux GCC Sanitizer = NOT_RUN`

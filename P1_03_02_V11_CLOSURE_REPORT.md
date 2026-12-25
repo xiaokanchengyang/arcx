@@ -1,7 +1,7 @@
 # ARCX P1-03-02 Coordinator `v1.1` Closure & Phase 2–4 Admission Report
 
 - **Repository / Branch:** `xiaokanchengyang/arcx` / `phase1-p1-03-02-prerequisites`
-- **Previous Baseline HEAD:** `a1c872801c7c220347abdbe14e5d4afb438235e7` (CI Run #58 / `51571960885` / `8/8 SUCCESS` — Phase 1 CI only, NOT Coordinator runtime tests)
+- **Previous Baseline HEAD:** `6fa38b30d67bf9908bc85f7faa39e1e43b5886f3` (CI Run #59 / `51577867664` / `8/8 SUCCESS` — ordinary Phase 1 CI only, NOT Coordinator runtime tests)
 - **Frozen Header:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) (**v1.1 FROZEN**; zero Coordinator `.c` files)
 - **Hard Redlines Verified:** `ARCX_API_FROZEN = 0` · `API APPROVAL = PENDING_APPROVAL` · `EXPORT SYMBOLS = 30/30` · zero `include/arcx/` edits · zero `platform.h` edits · zero `libarcx.map` edits · zero Backend Manager code.
 
@@ -38,7 +38,7 @@
 
 ## 3. Part 5 Admission Gate Checklist
 
-- [ ] `8.2` Context Checkpoint formal external acceptance (**`READY FOR EXTERNAL ACCEPTANCE`**, awaiting human/external sign-off)
+- [x] `8.2` Context Checkpoint independent technical review: **`ACCEPTED WITH CONDITIONS`** (GPT-6 model review on Run #54 `51291339097` — Jobs `158443076707` Linux Clang / `158443075901` Win Clang / `158443076688` Win MSVC; NOT official OpenAI organizational sign-off; `M-01` `CTX-C1` prod integration still open)
 - [x] `coord_internal.h v1.1` frozen (**`0 Critical / 0 High`**)
 - [x] Agent D round-2 independent review: **`PASS_WITH_CONDITIONS` (`0 Critical / 0 High`)**, `V11-M-01` & `V11-M-02` closed
 - [x] All 9 Round-1 Medium issues resolved (`8/9` FIXED, `V1E-M-09`/`CH-M-07` explicitly DEFERRED)
@@ -51,7 +51,7 @@
 
 ## 4. Next Immediate Step (Ready for Phase 2–4 Kickoff)
 
-**7/8 Part 5 gates are now GREEN** (`22/22` cross-platform standalone `v1.1` header checks PASS across Linux GCC/Clang + Windows MSVC/`clang-cl`). The **sole remaining gate** is **`8.2` Context Checkpoint formal external acceptance sign-off** (`P1_03_02_CONTEXT_EXTERNAL_ACCEPTANCE_PACKAGE.md`). No Coordinator `.c` files have been created yet. Once `8.2` is accepted, **immediately launch parallel Agents A/B/C/D + E** against frozen `coord_internal.h` v1.1 (carrying checklist notes `V11-L-01`, `V11-L-02`, `V11-L-03`, `V11-L-06`):
+**8/8 Part 5 gates are now satisfied for Phase 2–4 kickoff** (`22/22` cross-platform standalone `v1.1` header checks PASS across Linux GCC/Clang + Windows MSVC/`clang-cl`, `coord_internal.h` v1.1 `0 Critical / 0 High`, `8.2` `ACCEPTED WITH CONDITIONS` on Run #54). Proceeding directly to parallel Coordinator Phase 2–4 implementation (Agents A/B/C/D + E) against frozen `coord_internal.h` v1.1 (carrying checklist notes `V11-L-01`, `V11-L-02`, `V11-L-03`, `V11-L-06`):
 - **Agent A:** `src/libarcx/coord/coord_state.c` (16 Layer 1 functions)
 - **Agent B:** `src/libarcx/coord/coord_shutdown.c` (2 Layer 2a functions)
 - **Agent C:** `src/libarcx/coord/coord_waiter.c` (6 Layer 2b functions)

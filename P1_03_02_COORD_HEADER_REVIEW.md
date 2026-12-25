@@ -3,8 +3,8 @@
 - **Document Status:** `PHASE_1_COMPLETE / READY_FOR_INDEPENDENT_REVIEW`
 - **Target Header:** [`src/libarcx/coord/coord_internal.h`](src/libarcx/coord/coord_internal.h) (Candidate v1.1 Freeze — see [`P1_03_02_COORD_V1_CHANGE_PROPOSAL.md`](P1_03_02_COORD_V1_CHANGE_PROPOSAL.md); **zero `.c` implementation files created**)
 - **Issue Register:** [`P1_03_02_COORD_HEADER_ISSUES.md`](P1_03_02_COORD_HEADER_ISSUES.md) & [`P1_03_02_COORD_V1_EXTERNAL_REVIEW.md`](P1_03_02_COORD_V1_EXTERNAL_REVIEW.md)
-- **Baseline HEAD:** `a1c872801c7c220347abdbe14e5d4afb438235e7` (`a1c8728`, `phase1-p1-03-02-prerequisites`)
-- **Latest CI:** Run #58 / `51571960885` / `8/8 SUCCESS` — **verifies existing Phase 1 build only; does NOT verify Coordinator implementation (no `.c` files yet and `coord_internal.h` is not yet compiled by CMake targets)**
+- **Baseline HEAD:** `6fa38b30d67bf9908bc85f7faa39e1e43b5886f3` (`6fa38b3`, `phase1-p1-03-02-prerequisites`)
+- **Latest CI:** Run #59 / `51577867664` / `8/8 SUCCESS` — **ordinary Phase 1 CI only (NOT Coordinator runtime tests)**
 - **Hard Redlines Preserved:**
   - `ARCX_API_FROZEN = 0`
   - `API APPROVAL = PENDING_APPROVAL`
