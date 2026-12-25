@@ -162,5 +162,11 @@
   - GCC Debug `20/20` (`11.44s`, ELF `30/30`), GCC Release `20/20` (`10.97s`, ELF `30/30`)
   - Clang Debug `20/20` (`11.08s`, ELF `30/30`), Clang Release `20/20` (`11.51s`, ELF `30/30`)
   - Clang `ASan+UBSan` (`detect_leaks=1`) `20/20` (`12.37s`), Clang zero-suppression `TSan` `20/20` (`17.25s`)
+- **Post-fix Windows x64 verification on `7cf093a` (4 configs, `80/80` CTest PASS, `0 warnings / 0 errors`, `PE 30/30`):**
+  - MSVC `19.52.37032` Debug `20/20` (`12.40s`, `CoordWaiter 0.20s`, `CoordStaticAudit 0.11s`, PE `30/30`)
+  - MSVC `19.52.37032` Release `20/20` (`12.52s`, `CoordWaiter 0.19s`, `CoordStaticAudit 0.12s`, PE `30/30`)
+  - Clang `23.1.7` Debug `20/20` (`12.45s`, `CoordWaiter 0.19s`, `CoordStaticAudit 0.07s`, PE `30/30`)
+  - Clang `23.1.7` Release `20/20` (`12.90s`, `CoordWaiter 0.19s`, `CoordStaticAudit 0.15s`, PE `30/30`)
+  - Combined Linux + Windows x64: **`200/200` CTest `PASS`** (`T_SYNC_12_STATIC_AUDIT=PASS (files=4, pub_headers=6, map_symbols=30)` verified on both OSes).
 - **Remaining non-blocking Low items:** `IR-L-02`, `IR-L-03`, `IR-L-04`, `IR-L-05` tracked as non-blocking.
-- **Re-verification pending after push:** Windows x64 (`MSVC` / `Clang 23.1.7`) full CTest (`20/20`) and GitHub Actions 8-job CI need re-run on the new commit because `coord_waiter.c` changed after `90f0877`/`d58c0a9`.
+- **Re-verification pending after push:** GitHub Actions 8-job CI on the new commit (`gh` CLI unavailable locally).
