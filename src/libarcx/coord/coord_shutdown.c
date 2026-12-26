@@ -555,10 +555,7 @@ arcx_coord_status arcx_coord_shutdown(struct arcx_backend_coordinator *c) {
     }
 #endif
 
-    arcx_coord_destroy_diag fail_diag;
-    memset(&fail_diag, 0, sizeof(fail_diag));
-
-    if (shutdown_destroy_one(c, first_role, &fail_diag) != 0) {
+    if (shutdown_destroy_one(c, first_role, NULL) != 0) {
         (void)arcx_coord_latch_quarantine_reason(
             c,
             ARCX_COORD_QREASON_PARTIAL_DESTROY_FAILED
@@ -567,11 +564,10 @@ arcx_coord_status arcx_coord_shutdown(struct arcx_backend_coordinator *c) {
             return ARCX_COORD_STATUS_INTERNAL;
         }
         /* E-L-03: match repeat-call sticky mapping. */
-        (void)fail_diag;
         return map_quarantined_status(c);
     }
 
-    if (shutdown_destroy_one(c, second_role, &fail_diag) != 0) {
+    if (shutdown_destroy_one(c, second_role, NULL) != 0) {
         (void)arcx_coord_latch_quarantine_reason(
             c,
             ARCX_COORD_QREASON_PARTIAL_DESTROY_FAILED
@@ -579,7 +575,6 @@ arcx_coord_status arcx_coord_shutdown(struct arcx_backend_coordinator *c) {
         if (arcx_coord_finish_finalize(c, 0) != ARCX_COORD_CTRL_OK) {
             return ARCX_COORD_STATUS_INTERNAL;
         }
-        (void)fail_diag;
         return map_quarantined_status(c);
     }
 

@@ -153,20 +153,24 @@
 
 ---
 
-## 7. Remediation Addendum (Post-`d58c0a9` Closure Batch)
+## 7. Remediation Addendum (Post-`d58c0a9` Closure Batches)
 
+### 7.1 Batch 1 (`7cf093a` / `492c3bf`)
 - **`IR-M-01` (`coord_waiter.c:340-345`):** **FIXED** — removed the redundant, mis-indented `E-M-03` block inside the unlocked `for (;;)` loop (where no permit was held); kept `coord_waiter.c:385-390` (prior line numbers) where `p` is held.
 - **`IR-L-01` (`coord_waiter.c:228-232`):** **FIXED** — replaced `goto cleanup_waiter;` (with `registered == 0`) with `coord_waiter_end_commit(c, &p); return ARCX_COORD_STATUS_CANCELLED;`.
-- **`T-SYNC-12` Static Audit (`tests/unit/test_coord_static_audit.cmake`):** Added & registered as `P1_03_02_CoordStaticAudit` (`TIMEOUT 15`). Fixed CMake `cmsys` `\b` no-op regex, `IN LISTS` literal-path bug, `->` pointer-deref false positive, and `;` list-split double count; verified positive (`files=4, pub_headers=6, map_symbols=30`) and negative (`7/7` synthetic violations caught).
-- **Post-fix Linux verification (6 configs, `120/120` CTest PASS):**
-  - GCC Debug `20/20` (`11.44s`, ELF `30/30`), GCC Release `20/20` (`10.97s`, ELF `30/30`)
-  - Clang Debug `20/20` (`11.08s`, ELF `30/30`), Clang Release `20/20` (`11.51s`, ELF `30/30`)
-  - Clang `ASan+UBSan` (`detect_leaks=1`) `20/20` (`12.37s`), Clang zero-suppression `TSan` `20/20` (`17.25s`)
-- **Post-fix Windows x64 verification on `7cf093a` (4 configs, `80/80` CTest PASS, `0 warnings / 0 errors`, `PE 30/30`):**
-  - MSVC `19.52.37032` Debug `20/20` (`12.40s`, `CoordWaiter 0.20s`, `CoordStaticAudit 0.11s`, PE `30/30`)
-  - MSVC `19.52.37032` Release `20/20` (`12.52s`, `CoordWaiter 0.19s`, `CoordStaticAudit 0.12s`, PE `30/30`)
-  - Clang `23.1.7` Debug `20/20` (`12.45s`, `CoordWaiter 0.19s`, `CoordStaticAudit 0.07s`, PE `30/30`)
-  - Clang `23.1.7` Release `20/20` (`12.90s`, `CoordWaiter 0.19s`, `CoordStaticAudit 0.15s`, PE `30/30`)
-  - Combined Linux + Windows x64: **`200/200` CTest `PASS`** (`T_SYNC_12_STATIC_AUDIT=PASS (files=4, pub_headers=6, map_symbols=30)` verified on both OSes).
-- **Remaining non-blocking Low items:** `IR-L-02`, `IR-L-03`, `IR-L-04`, `IR-L-05` tracked as non-blocking.
-- **Re-verification pending after push:** GitHub Actions 8-job CI on the new commit (`gh` CLI unavailable locally).
+- **`T-SYNC-12` Static Audit (`tests/unit/test_coord_static_audit.cmake`):** Added & registered as `P1_03_02_CoordStaticAudit` (`TIMEOUT 15`). Verified positive (`files=4, pub_headers=6, map_symbols=30`) and negative (`7/7` synthetic violations caught).
+- **Local Verification (`7cf093a`, `200/200` CTest `PASS`):** Linux 6 configs `120/120` + Windows x64 4 configs `80/80` (`0 warnings / 0 errors`, `PE 30/30`).
+
+### 7.2 Batch 2 (Post-`492c3bf` Low-Item Closure)
+- **`IR-L-02` (`coord_waiter.c`):** **FIXED** — changed `coord_waiter_end_commit()` to return `arcx_coord_ctrl_status`; checked return value across every normal/`OK` and non-`INTERNAL` exit path (escalating permit release errors to `ARCX_COORD_STATUS_INTERNAL`); explicitly annotated already-poisoned/`INTERNAL` paths where no further escalation is possible.
+- **`IR-L-03` (`coord_shutdown.c`):** **FIXED** — passed `NULL` for `out_diag` in `shutdown_destroy_one()` and deleted unused `fail_diag` local and `(void)fail_diag;`.
+- **`IR-L-04` (`tests/unit/test_coord_waiter.c`):** **FIXED** — introduced `dual_pause_gate` installed **once before thread creation** across `W1e`, `W3a`, `W3b` (zero mid-run hook swapping); added deterministic `test_post_wake_cancel_precedence()` (`E-M-03`) simultaneously triggering cancel + deadline expiration at `BEFORE_WAITER_REACQUIRE_COMMIT` after `zip_gate_seq` advances and asserting `ARCX_COORD_STATUS_CANCELLED`.
+- **`IR-L-05` (`tests/unit/test_coord_waiter.c`):** **FIXED** — strengthened `W2` to wait deterministically for **all `8/8` waiters** to register (`CHECK(all_registered == 1)`) before cancelling and calling `arcx_coord_shutdown()`. (`just_registered` dead branch in Release remains benign and documented.)
+- **Post-Low-Fix Local Linux Verification (6 configs, `120/120` CTest `PASS`):**
+  - GCC Debug `20/20` (`11.56s`, ELF `30/30`), GCC Release `20/20` (`11.13s`, ELF `30/30`)
+  - Clang Debug `20/20` (`11.58s`, ELF `30/30`), Clang Release `20/20` (`11.45s`, ELF `30/30`)
+  - Clang `ASan+UBSan` (`detect_leaks=1`) `20/20` (`12.46s`), Clang zero-suppression `TSan` `20/20` (`17.37s`)
+- **Cloud CI & Windows Status Separation:**
+  - GitHub Actions **Run #60 (`51698372197`, `8/8 Jobs SUCCESS`)** applies to **`d58c0a9`** (user-reported; `gh` CLI unavailable locally).
+  - Post-Low-fix **Windows x64 (`MSVC` / `Clang 23.1.7`) `20/20`** and **GitHub Actions 8-job CI** are **`PENDING_WINDOWS_RERUN` / `PENDING_PUSH`**.
+  - **API Approval remains `PENDING_APPROVAL`** (see [`P1_03_02_BACKEND_MANAGER_APPROVAL_SUMMARY.md`](P1_03_02_BACKEND_MANAGER_APPROVAL_SUMMARY.md)).

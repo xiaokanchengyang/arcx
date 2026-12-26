@@ -243,6 +243,32 @@ static void pause_gate_cb(
     (void)wait_flag_until_nonzero(&g->release, TEST_WATCHDOG_MS);
 }
 
+/* Dual pause gate: single hook installed BEFORE spawning worker thread (IR-L-04). */
+typedef struct dual_pause_gate {
+    pause_gate first;
+    pause_gate second;
+} dual_pause_gate;
+
+static void dual_pause_gate_init(
+    dual_pause_gate *dg,
+    arcx_backend_coordinator *c,
+    arcx_coord_pause_point p1,
+    arcx_coord_pause_point p2
+) {
+    pause_gate_init(&dg->first, c, p1);
+    pause_gate_init(&dg->second, c, p2);
+}
+
+static void dual_pause_gate_cb(
+    arcx_coord_pause_point point,
+    arcx_backend_coordinator *c,
+    void *user_data
+) {
+    dual_pause_gate *dg = (dual_pause_gate *)user_data;
+    pause_gate_cb(point, c, &dg->first);
+    pause_gate_cb(point, c, &dg->second);
+}
+
 /* Thread-scoped clock hook */
 typedef struct tclock {
     arcx_plat_atomic_u32 jump;
@@ -478,9 +504,14 @@ static void test_w1_and_v11_m01(void) {
     {
         arcx_backend_coordinator *c = alloc_coord();
         CHECK(arcx_coord_zip_gate_acquire(c, NULL, 0u, 1000u) == ARCX_COORD_STATUS_OK);
-        pause_gate g;
-        pause_gate_init(&g, c, ARCX_COORD_PAUSE_WAITER_SLEEPING_NO_PERMIT);
-        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &g);
+        dual_pause_gate dg;
+        dual_pause_gate_init(
+            &dg,
+            c,
+            ARCX_COORD_PAUSE_WAITER_SLEEPING_NO_PERMIT,
+            ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT
+        );
+        arcx_coord_set_pause_hook_for_test(dual_pause_gate_cb, &dg);
 
         w_arg wa;
         memset(&wa, 0, sizeof(wa));
@@ -488,17 +519,14 @@ static void test_w1_and_v11_m01(void) {
         wa.wait_ms = 50u;
         test_thread wt;
         CHECK(test_thread_start(&wt, waiter_fn, &wa) == 0);
-        CHECK(wait_flag_until_nonzero(&g.hit, TEST_WATCHDOG_MS) == 1);
+        CHECK(wait_flag_until_nonzero(&dg.first.hit, TEST_WATCHDOG_MS) == 1);
 
         /* Hold zip_gate_mutex until waiter times out and hits cleanup_waiter:, then unlock! */
-        pause_gate cg;
-        pause_gate_init(&cg, c, ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT);
         CHECK(arcx_plat_mutex_trylock(&c->zip_gate_mutex) == ARCX_PLAT_TRYLOCK_ACQUIRED);
-        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &cg);
-        arcx_plat_atomic_u32_inc_seq(&g.release);
-        CHECK(wait_flag_until_nonzero(&cg.hit, TEST_WATCHDOG_MS) == 1);
+        arcx_plat_atomic_u32_inc_seq(&dg.first.release);
+        CHECK(wait_flag_until_nonzero(&dg.second.hit, TEST_WATCHDOG_MS) == 1);
         CHECK(arcx_plat_mutex_unlock(&c->zip_gate_mutex) == 0);
-        arcx_plat_atomic_u32_inc_seq(&cg.release);
+        arcx_plat_atomic_u32_inc_seq(&dg.second.release);
         int wrc = -1;
         CHECK(test_thread_join(&wt, &wrc) == 0 && wrc == 0);
         arcx_coord_set_pause_hook_for_test(NULL, NULL);
@@ -537,15 +565,21 @@ static void test_w2_w3_q5(void) {
             args[i].release_on_ok = 1;
             CHECK(test_thread_start(&threads[i], waiter_fn, &args[i]) == 0);
         }
-        /* Wait until at least one waiter registers */
+        /* IR-L-05: deterministic barrier — wait until ALL 8 waiters are registered. */
+        int all_registered = 0;
         uint64_t start = arcx_plat_monotonic_now_ns();
-        while (arcx_coord_get_zip_gate_waiters_for_test(c) == 0u) {
+        for (;;) {
+            if (arcx_coord_get_zip_gate_waiters_for_test(c) == 8u) {
+                all_registered = 1;
+                break;
+            }
             uint64_t now = arcx_plat_monotonic_now_ns();
             if (now == 0u || now < start || (now - start) / UINT64_C(1000000) >= TEST_WATCHDOG_MS) {
                 break;
             }
             arcx_plat_thread_yield();
         }
+        CHECK(all_registered == 1);
         for (int i = 0; i < 4; i++) {
             arcx_context_request_cancel(ctxs[i]);
         }
@@ -569,11 +603,14 @@ static void test_w2_w3_q5(void) {
         arcx_backend_coordinator *c = alloc_coord();
         CHECK(arcx_coord_zip_gate_acquire(c, NULL, 0u, 1000u) == ARCX_COORD_STATUS_OK);
 
-        pause_gate rg;
-        pause_gate_init(&rg, c, ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP);
-        pause_gate cg;
-        pause_gate_init(&cg, c, ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT);
-        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &rg);
+        dual_pause_gate dg;
+        dual_pause_gate_init(
+            &dg,
+            c,
+            ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP,
+            ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT
+        );
+        arcx_coord_set_pause_hook_for_test(dual_pause_gate_cb, &dg);
 
         arcx_context *ctx = make_ctx(0u);
         w_arg wa;
@@ -584,12 +621,11 @@ static void test_w2_w3_q5(void) {
 
         test_thread wt;
         CHECK(test_thread_start(&wt, waiter_fn, &wa) == 0);
-        CHECK(wait_flag_until_nonzero(&rg.hit, TEST_WATCHDOG_MS) == 1);
+        CHECK(wait_flag_until_nonzero(&dg.first.hit, TEST_WATCHDOG_MS) == 1);
 
-        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &cg);
         arcx_context_request_cancel(ctx);
-        arcx_plat_atomic_u32_inc_seq(&rg.release);
-        CHECK(wait_flag_until_nonzero(&cg.hit, TEST_WATCHDOG_MS) == 1);
+        arcx_plat_atomic_u32_inc_seq(&dg.first.release);
+        CHECK(wait_flag_until_nonzero(&dg.second.hit, TEST_WATCHDOG_MS) == 1);
 
         arcx_coord_reset_waiter_deltas_for_test(c);
         CHECK(arcx_coord_begin_drain(c) == ARCX_COORD_CTRL_OK);
@@ -597,7 +633,7 @@ static void test_w2_w3_q5(void) {
               ARCX_COORD_CTRL_OK);
         CHECK(arcx_coord_try_quarantine(c) == ARCX_COORD_CTRL_OK);
 
-        arcx_plat_atomic_u32_inc_seq(&cg.release);
+        arcx_plat_atomic_u32_inc_seq(&dg.second.release);
         int wrc = -1;
         CHECK(test_thread_join(&wt, &wrc) == 0 && wrc == 0);
         arcx_coord_set_pause_hook_for_test(NULL, NULL);
@@ -618,11 +654,14 @@ static void test_w2_w3_q5(void) {
         arcx_backend_coordinator *c = alloc_coord();
         CHECK(arcx_coord_zip_gate_acquire(c, NULL, 0u, 1000u) == ARCX_COORD_STATUS_OK);
 
-        pause_gate rg;
-        pause_gate_init(&rg, c, ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP);
-        pause_gate cg;
-        pause_gate_init(&cg, c, ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT);
-        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &rg);
+        dual_pause_gate dg;
+        dual_pause_gate_init(
+            &dg,
+            c,
+            ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP,
+            ARCX_COORD_PAUSE_BEFORE_WAITER_CLEANUP_COMMIT
+        );
+        arcx_coord_set_pause_hook_for_test(dual_pause_gate_cb, &dg);
 
         arcx_context *ctx = make_ctx(0u);
         w_arg wa;
@@ -633,12 +672,11 @@ static void test_w2_w3_q5(void) {
 
         test_thread wt;
         CHECK(test_thread_start(&wt, waiter_fn, &wa) == 0);
-        CHECK(wait_flag_until_nonzero(&rg.hit, TEST_WATCHDOG_MS) == 1);
+        CHECK(wait_flag_until_nonzero(&dg.first.hit, TEST_WATCHDOG_MS) == 1);
 
-        arcx_coord_set_pause_hook_for_test(pause_gate_cb, &cg);
         arcx_context_request_cancel(ctx);
-        arcx_plat_atomic_u32_inc_seq(&rg.release);
-        CHECK(wait_flag_until_nonzero(&cg.hit, TEST_WATCHDOG_MS) == 1);
+        arcx_plat_atomic_u32_inc_seq(&dg.first.release);
+        CHECK(wait_flag_until_nonzero(&dg.second.hit, TEST_WATCHDOG_MS) == 1);
 
         arcx_coord_reset_waiter_deltas_for_test(c);
         arcx_coord_commit_permit hold = ARCX_COORD_COMMIT_PERMIT_INIT;
@@ -646,7 +684,7 @@ static void test_w2_w3_q5(void) {
         CHECK(arcx_coord_latch_poison(c) == ARCX_COORD_CTRL_OK);
         CHECK(arcx_coord_get_state_for_test(c) == ARCX_COORD_POISONING);
 
-        arcx_plat_atomic_u32_inc_seq(&cg.release);
+        arcx_plat_atomic_u32_inc_seq(&dg.second.release);
         int wrc = -1;
         CHECK(test_thread_join(&wt, &wrc) == 0 && wrc == 0);
         arcx_coord_set_pause_hook_for_test(NULL, NULL);
@@ -942,12 +980,74 @@ static void test_in_flight_release(void) {
     }
 }
 
+/* ==========================================================================
+ * 5. IR-L-04 / E-M-03: Post-Wake Cancellation Precedence (cancel + deadline)
+ * ========================================================================== */
+static void test_post_wake_cancel_precedence(void) {
+    clear_all_hooks();
+    arcx_backend_coordinator *c = alloc_coord();
+    CHECK(arcx_coord_zip_gate_acquire(c, NULL, 0u, 1000u) == ARCX_COORD_STATUS_OK);
+
+    tclock ck;
+    memset(&ck, 0, sizeof(ck));
+    arcx_plat_atomic_u32_init(&ck.jump, 0u);
+    arcx_plat_atomic_u32_init(&ck.fail, 0u);
+    ck.base_ns = UINT64_C(10000000000);
+    ck.jump_ns = UINT64_C(5000000000); /* +5000 ms > cap_ms (1000 ms) & ctx deadline (2000 ms) */
+
+    dual_pause_gate dg;
+    dual_pause_gate_init(
+        &dg,
+        c,
+        ARCX_COORD_PAUSE_REGISTERED_BEFORE_FIRST_SLEEP,
+        ARCX_COORD_PAUSE_BEFORE_WAITER_REACQUIRE_COMMIT
+    );
+    arcx_coord_set_pause_hook_for_test(dual_pause_gate_cb, &dg);
+
+    arcx_context *ctx = make_ctx(2000u);
+    CHECK(ctx != NULL);
+    w_arg wa;
+    memset(&wa, 0, sizeof(wa));
+    wa.c = c;
+    wa.ctx = ctx;
+    wa.start_ns = ck.base_ns;
+    wa.wait_ms = 1000u;
+    wa.ck = &ck;
+
+    test_thread wt;
+    CHECK(test_thread_start(&wt, waiter_fn, &wa) == 0);
+    /* Step 1: Waiter is registered (0 locks, 0 permits held). Advance zip_gate_seq. */
+    CHECK(wait_flag_until_nonzero(&dg.first.hit, TEST_WATCHDOG_MS) == 1);
+    CHECK(arcx_coord_zip_gate_release(c) == ARCX_COORD_STATUS_OK);
+    arcx_plat_atomic_u32_inc_seq(&dg.first.release);
+
+    /* Step 2: Waiter slept and is paused just before re-acquiring permit to observe seq change. */
+    CHECK(wait_flag_until_nonzero(&dg.second.hit, TEST_WATCHDOG_MS) == 1);
+    /* Simultaneously trigger BOTH cancellation and deadline expiration before post-wake check. */
+    arcx_plat_atomic_u32_inc_seq(&ck.jump);
+    arcx_context_request_cancel(ctx);
+    arcx_plat_atomic_u32_inc_seq(&dg.second.release);
+
+    int wrc = -1;
+    CHECK(test_thread_join(&wt, &wrc) == 0 && wrc == 0);
+    arcx_coord_set_pause_hook_for_test(NULL, NULL);
+
+    /* T-CTX-10 / E-M-03 contract: CANCELLED must strictly beat RESOURCE_LIMIT and OK. */
+    CHECK(wa.rc == ARCX_COORD_STATUS_CANCELLED);
+    CHECK(arcx_coord_get_zip_gate_waiters_for_test(c) == 0u);
+    CHECK(arcx_coord_get_commits_for_test(c) == 0u);
+    CHECK(arcx_coord_shutdown(c) == ARCX_COORD_STATUS_OK);
+    CHECK(arcx_coord_get_state_for_test(c) == ARCX_COORD_DESTROYED);
+    arcx_context_destroy(ctx);
+}
+
 int main(void) {
     arcx_plat_atomic_u32_init(&g_failures, 0u);
     test_w1_and_v11_m01();
     test_w2_w3_q5();
     test_sf_budget_wait_step();
     test_in_flight_release();
+    test_post_wake_cancel_precedence();
     clear_all_hooks();
 
     uint32_t fails = arcx_plat_atomic_u32_load_seq(&g_failures);

@@ -37,14 +37,14 @@ static void coord_cnt_inc(arcx_plat_atomic_u32 *field) {
 }
 #endif
 
-static void coord_waiter_end_commit(
+static arcx_coord_ctrl_status coord_waiter_end_commit(
     struct arcx_backend_coordinator *c,
     arcx_coord_commit_permit *p
 ) {
 #if defined(ARCX_INTERNAL_TESTS)
     coord_cnt_inc(&c->test_cnt.waiter_end_commit_calls);
 #endif
-    (void)arcx_coord_end_commit(c, p, NULL);
+    return arcx_coord_end_commit(c, p, NULL);
 }
 
 /*
@@ -226,17 +226,22 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
     if (cap_ms > 0u) {
         /* E-M-03 / IR-L-01: preserve T-CTX-10 cancel precedence before registration. */
         if (opt_ctx != NULL && arcx_context_is_cancelled(opt_ctx) != 0) {
-            coord_waiter_end_commit(c, &p);
+            if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+                return ARCX_COORD_STATUS_INTERNAL;
+            }
             return ARCX_COORD_STATUS_CANCELLED;
         }
 
         if (!coord_calc_local_rem_ms(cap_ms, local_start_ns, &rem_ms, &clock_fault)) {
             if (clock_fault != 0) {
                 (void)arcx_coord_latch_poison(c);
-                coord_waiter_end_commit(c, &p);
+                /* IR-L-02: already poisoned and returning INTERNAL. */
+                (void)coord_waiter_end_commit(c, &p);
                 return ARCX_COORD_STATUS_INTERNAL;
             }
-            coord_waiter_end_commit(c, &p);
+            if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+                return ARCX_COORD_STATUS_INTERNAL;
+            }
             return ARCX_COORD_STATUS_RESOURCE_LIMIT;
         }
     }
@@ -282,13 +287,16 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
             if (c->zip_gate_waiters == UINT32_MAX) {
                 if (arcx_plat_mutex_unlock(&c->zip_gate_mutex) != 0) {
                     (void)arcx_coord_latch_poison(c);
-                    coord_waiter_end_commit(c, &p);
+                    /* IR-L-02: already poisoned and returning INTERNAL. */
+                    (void)coord_waiter_end_commit(c, &p);
                     return ARCX_COORD_STATUS_INTERNAL;
                 }
 #if defined(ARCX_INTERNAL_TESTS)
                 coord_cnt_inc(&c->test_cnt.zip_unlock_count);
 #endif
-                coord_waiter_end_commit(c, &p);
+                if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+                    return ARCX_COORD_STATUS_INTERNAL;
+                }
                 return ARCX_COORD_STATUS_RESOURCE_LIMIT;
             }
 #if defined(ARCX_INTERNAL_TESTS)
@@ -306,13 +314,16 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
         seen = arcx_plat_atomic_u32_load_seq(&c->zip_gate_seq);
         if (arcx_plat_mutex_unlock(&c->zip_gate_mutex) != 0) {
             (void)arcx_coord_latch_poison(c);
-            coord_waiter_end_commit(c, &p);
+            /* IR-L-02: already poisoned and returning INTERNAL. */
+            (void)coord_waiter_end_commit(c, &p);
             return ARCX_COORD_STATUS_INTERNAL;
         }
 #if defined(ARCX_INTERNAL_TESTS)
         coord_cnt_inc(&c->test_cnt.zip_unlock_count);
 #endif
-        coord_waiter_end_commit(c, &p);
+        if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+            return ARCX_COORD_STATUS_INTERNAL;
+        }
 
         /* E-M-04: fire REGISTERED_BEFORE_FIRST_SLEEP with 0 locks & 0 permits held. */
         if (just_registered != 0) {
@@ -371,12 +382,16 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
             if (arcx_plat_atomic_u32_load_seq(&c->zip_gate_seq) != seen) {
                 break;
             }
-            coord_waiter_end_commit(c, &p);
+            if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+                return ARCX_COORD_STATUS_INTERNAL;
+            }
         }
 
         /* E-M-03: preserve T-CTX-10 cancel precedence immediately after wake. */
         if (opt_ctx != NULL && arcx_context_is_cancelled(opt_ctx) != 0) {
-            coord_waiter_end_commit(c, &p);
+            if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+                return ARCX_COORD_STATUS_INTERNAL;
+            }
             exit_rc = ARCX_COORD_STATUS_CANCELLED;
             goto cleanup_waiter;
         }
@@ -384,10 +399,13 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
         if (!coord_calc_local_rem_ms(cap_ms, local_start_ns, &rem_ms, &clock_fault)) {
             if (clock_fault != 0) {
                 (void)arcx_coord_latch_poison(c);
-                coord_waiter_end_commit(c, &p);
+                /* IR-L-02: already poisoned and returning INTERNAL. */
+                (void)coord_waiter_end_commit(c, &p);
                 return ARCX_COORD_STATUS_INTERNAL;
             }
-            coord_waiter_end_commit(c, &p);
+            if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+                return ARCX_COORD_STATUS_INTERNAL;
+            }
             exit_rc = ARCX_COORD_STATUS_RESOURCE_LIMIT;
             goto cleanup_waiter;
         }
@@ -407,10 +425,13 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
             if (lrc == ARCX_COORD_LOCK_ERR_SLEEP_FAIL ||
                 lrc == ARCX_COORD_LOCK_ERR_CLOCK_FAIL) {
                 (void)arcx_coord_latch_poison(c);
-                coord_waiter_end_commit(c, &p);
+                /* IR-L-02: already poisoned and returning INTERNAL. */
+                (void)coord_waiter_end_commit(c, &p);
                 return ARCX_COORD_STATUS_INTERNAL;
             }
-            coord_waiter_end_commit(c, &p);
+            if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+                return ARCX_COORD_STATUS_INTERNAL;
+            }
             if (lrc == ARCX_COORD_LOCK_ERR_CANCELLED) {
                 exit_rc = ARCX_COORD_STATUS_CANCELLED;
                 goto cleanup_waiter;
@@ -439,7 +460,8 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
 #endif
         }
         (void)arcx_coord_latch_poison(c);
-        coord_waiter_end_commit(c, &p);
+        /* IR-L-02: already poisoned and returning INTERNAL. */
+        (void)coord_waiter_end_commit(c, &p);
         return ARCX_COORD_STATUS_INTERNAL;
     }
 
@@ -456,14 +478,17 @@ arcx_coord_status arcx_coord_zip_gate_acquire(
 
     if (arcx_plat_mutex_unlock(&c->zip_gate_mutex) != 0) {
         (void)arcx_coord_latch_poison(c);
-        coord_waiter_end_commit(c, &p);
+        /* IR-L-02: already poisoned and returning INTERNAL. */
+        (void)coord_waiter_end_commit(c, &p);
         return ARCX_COORD_STATUS_INTERNAL;
     }
 #if defined(ARCX_INTERNAL_TESTS)
     coord_cnt_inc(&c->test_cnt.zip_unlock_count);
     coord_pause(ARCX_COORD_PAUSE_BEFORE_END_COMMIT, c);
 #endif
-    coord_waiter_end_commit(c, &p);
+    if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+        return ARCX_COORD_STATUS_INTERNAL;
+    }
     return ARCX_COORD_STATUS_OK;
 
 cleanup_waiter:
@@ -537,7 +562,9 @@ cleanup_waiter:
         coord_pause(ARCX_COORD_PAUSE_AFTER_INC_SEQ_BEFORE_END_COMMIT, c);
 #endif
     }
-    coord_waiter_end_commit(c, &p);
+    if (coord_waiter_end_commit(c, &p) != ARCX_COORD_CTRL_OK) {
+        return ARCX_COORD_STATUS_INTERNAL;
+    }
     return exit_rc;
 }
 
@@ -617,7 +644,9 @@ arcx_coord_status arcx_coord_zip_gate_release(
 #if defined(ARCX_INTERNAL_TESTS)
     coord_pause(ARCX_COORD_PAUSE_AFTER_INC_SEQ_BEFORE_END_COMMIT, c);
 #endif
-    (void)arcx_coord_end_commit(c, &p, NULL);
+    if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+        return ARCX_COORD_STATUS_INTERNAL;
+    }
     return ARCX_COORD_STATUS_OK;
 }
 
@@ -660,7 +689,10 @@ arcx_coord_status arcx_coord_sf_budget_wait_step(
 
     cur_seq = arcx_plat_atomic_u32_load_seq(&c->sf_budget_seq);
     *out_seq_changed = (cur_seq != seen_seq) ? 1 : 0;
-    (void)arcx_coord_end_commit(c, &p, NULL);
+    if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+        *out_seq_changed = 0;
+        return ARCX_COORD_STATUS_INTERNAL;
+    }
     return ARCX_COORD_STATUS_OK;
 }
 
@@ -722,7 +754,9 @@ arcx_coord_status arcx_coord_in_flight_release(
 #if defined(ARCX_INTERNAL_TESTS)
         coord_cnt_inc(&c->test_cnt.cache_unlock_count);
 #endif
-        (void)arcx_coord_end_commit(c, &p, NULL);
+        if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+            return ARCX_COORD_STATUS_INTERNAL;
+        }
         return ARCX_COORD_STATUS_OK;
     }
 
@@ -761,7 +795,9 @@ arcx_coord_status arcx_coord_in_flight_release(
 #if defined(ARCX_INTERNAL_TESTS)
         coord_cnt_inc(&c->test_cnt.cache_unlock_count);
 #endif
-        (void)arcx_coord_end_commit(c, &p, NULL);
+        if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+            return ARCX_COORD_STATUS_INTERNAL;
+        }
         return ARCX_COORD_STATUS_OK;
     }
 
@@ -791,7 +827,9 @@ arcx_coord_status arcx_coord_in_flight_release(
 #if defined(ARCX_INTERNAL_TESTS)
     coord_pause(ARCX_COORD_PAUSE_AFTER_INC_SEQ_BEFORE_END_COMMIT, c);
 #endif
-    (void)arcx_coord_end_commit(c, &p, NULL);
+    if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+        return ARCX_COORD_STATUS_INTERNAL;
+    }
     return ARCX_COORD_STATUS_OK;
 }
 
@@ -857,7 +895,10 @@ arcx_coord_status arcx_coord_budget_try_reserve(
             (void)arcx_coord_end_commit(c, &p, NULL);
             return ARCX_COORD_STATUS_INTERNAL;
         }
-        (void)arcx_coord_end_commit(c, &p, NULL);
+        if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+            *out_acquired = 0;
+            return ARCX_COORD_STATUS_INTERNAL;
+        }
         return coord_map_lock_rc_no_reg(lrc);
     }
 
@@ -866,13 +907,17 @@ arcx_coord_status arcx_coord_budget_try_reserve(
         if (arcx_plat_mutex_unlock(&c->cache_mutex) != 0) {
             *out_acquired = 0;
             (void)arcx_coord_latch_poison(c);
+            /* IR-L-02: already poisoned and returning INTERNAL. */
             (void)arcx_coord_end_commit(c, &p, NULL);
             return ARCX_COORD_STATUS_INTERNAL;
         }
 #if defined(ARCX_INTERNAL_TESTS)
         coord_cnt_inc(&c->test_cnt.cache_unlock_count);
 #endif
-        (void)arcx_coord_end_commit(c, &p, NULL);
+        if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+            *out_acquired = 0;
+            return ARCX_COORD_STATUS_INTERNAL;
+        }
         return ARCX_COORD_STATUS_RESOURCE_LIMIT;
     }
 
@@ -881,13 +926,17 @@ arcx_coord_status arcx_coord_budget_try_reserve(
         if (arcx_plat_mutex_unlock(&c->cache_mutex) != 0) {
             *out_acquired = 0;
             (void)arcx_coord_latch_poison(c);
+            /* IR-L-02: already poisoned and returning INTERNAL. */
             (void)arcx_coord_end_commit(c, &p, NULL);
             return ARCX_COORD_STATUS_INTERNAL;
         }
 #if defined(ARCX_INTERNAL_TESTS)
         coord_cnt_inc(&c->test_cnt.cache_unlock_count);
 #endif
-        (void)arcx_coord_end_commit(c, &p, NULL);
+        if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+            *out_acquired = 0;
+            return ARCX_COORD_STATUS_INTERNAL;
+        }
         return ARCX_COORD_STATUS_OK;
     }
 
@@ -962,6 +1011,7 @@ arcx_coord_status arcx_coord_budget_release(
 #endif
         }
         (void)arcx_coord_latch_poison(c);
+        /* IR-L-02: already poisoned and returning INTERNAL. */
         (void)arcx_coord_end_commit(c, &p, NULL);
         return ARCX_COORD_STATUS_INTERNAL;
     }
@@ -978,6 +1028,7 @@ arcx_coord_status arcx_coord_budget_release(
 
     if (arcx_plat_mutex_unlock(&c->cache_mutex) != 0) {
         (void)arcx_coord_latch_poison(c);
+        /* IR-L-02: already poisoned and returning INTERNAL. */
         (void)arcx_coord_end_commit(c, &p, NULL);
         return ARCX_COORD_STATUS_INTERNAL;
     }
@@ -998,6 +1049,8 @@ arcx_coord_status arcx_coord_budget_release(
 #if defined(ARCX_INTERNAL_TESTS)
     coord_pause(ARCX_COORD_PAUSE_AFTER_INC_SEQ_BEFORE_END_COMMIT, c);
 #endif
-    (void)arcx_coord_end_commit(c, &p, NULL);
+    if (arcx_coord_end_commit(c, &p, NULL) != ARCX_COORD_CTRL_OK) {
+        return ARCX_COORD_STATUS_INTERNAL;
+    }
     return ARCX_COORD_STATUS_OK;
 }
